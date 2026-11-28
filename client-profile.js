@@ -193,13 +193,64 @@
     $('#cpSave').onclick = save;
     $('#cpSaveData').onclick = saveContactData;
 
-    $('#cpDeleteAccount').onclick = () => {
-      toast(
-        'Todavía no hemos activado la eliminación de la cuenta.'
-      );
-    };
+    $('#cpDeleteAccount').onclick = deleteMyAccount;
+  }
+async function deleteMyAccount() {
+  const firstConfirm = confirm(
+    '¿Seguro que quieres eliminar tu cuenta?\n\n' +
+    'Dejarás de poder acceder a la web de cliente.\n\n' +
+    'Tus reservas, bonos, caballos y el histórico necesario ' +
+    'se conservarán en la Hípica.'
+  );
+
+  if (!firstConfirm) return;
+
+  const secondConfirm = confirm(
+    'Esta acción eliminará tu acceso web.\n\n' +
+    '¿Confirmas que quieres continuar?'
+  );
+
+  if (!secondConfirm) return;
+
+  const btn = $('#cpDeleteAccount');
+
+  btn.disabled = true;
+  btn.textContent = 'Eliminando cuenta…';
+
+  const { data, error } = await db.functions.invoke(
+    'customer-delete-own-account',
+    {
+      body: {}
+    }
+  );
+
+  if (error || !data?.ok) {
+    console.error(
+      'Error eliminando cuenta:',
+      error,
+      data
+    );
+
+    btn.disabled = false;
+    btn.textContent = 'Eliminar mi cuenta';
+
+    return toast(
+      'No se pudo eliminar la cuenta. Inténtalo de nuevo.'
+    );
   }
 
+  // Limpiar la sesión local después de eliminar
+  // el usuario de Authentication.
+  await db.auth.signOut();
+
+  state.user = null;
+  state.profile = null;
+
+  $('#privateView').classList.add('hidden');
+  $('#loginView').classList.remove('hidden');
+
+  toast('Tu cuenta ha sido eliminada.');
+}
   async function saveContactData() {
     const name = $('#cpName').value.trim();
 
