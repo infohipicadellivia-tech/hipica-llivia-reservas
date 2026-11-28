@@ -163,8 +163,83 @@
       if (!reason || !reason.trim()) return;
       rpc = 'reject_booking'; args = { p_booking_id: id, p_reason: reason.trim(), p_admin_notes: null }; success = 'Reserva rechazada.';
     } else if (action === 'cancel') {
-      { const b=adminBookings.find(x=>x.id===id); const late=b?.time_slots?.starts_at && (new Date(b.time_slots.starts_at).getTime()-Date.now()<=6*3600000); const msg=late?'Faltan 6 horas o menos. Si cancelas, se descontará 1 sesión del bono. ¿Continuar?':'¿Cancelar esta reserva? No se descontará ninguna sesión.'; if(!confirm(msg)) return; }
-      rpc = 'cancel_booking'; args = { p_booking_id: id, p_reason: 'Cancelada desde panel de administración' }; success = 'Reserva cancelada.';
+  const b = adminBookings.find(x => x.id === id);
+
+  if (!b) {
+    return toast('No se pudo cargar la reserva.');
+  }
+
+  const startsAt = b.time_slots?.starts_at
+    ? new Date(b.time_slots.starts_at)
+    : null;
+
+  const isLate =
+    startsAt &&
+    (
+      startsAt.getTime() - Date.now()
+      <= 6 * 3600000
+    );
+
+  const hasPass =
+    Boolean(b.pass_id) &&
+    Number(b.credit_cost || 0) > 0;
+
+  const reason = prompt('Motivo de cancelación:');
+
+  if (!reason || !reason.trim()) return;
+
+  let waiveLateCharge = false;
+
+  if (
+    isLate &&
+    hasPass &&
+    b.status === 'confirmed'
+  ) {
+    waiveLateCharge = confirm(
+      'Esta reserva está dentro de las 6 horas y tiene bono.\n\n' +
+      'ACEPTAR = hacer una EXCEPCIÓN y NO consumir crédito.\n\n' +
+      'CANCELAR = aplicar la política habitual y consumir el crédito.'
+    );
+  }
+
+  if (
+    isLate &&
+    hasPass &&
+    !waiveLateCharge
+  ) {
+    if (!confirm(
+      '¿Confirmas la cancelación?\n\n' +
+      'Se consumirá el crédito correspondiente.'
+    )) return;
+  } else if (
+    isLate &&
+    hasPass &&
+    waiveLateCharge
+  ) {
+    if (!confirm(
+      '¿Confirmas la cancelación con EXCEPCIÓN?\n\n' +
+      'No se consumirá ningún crédito.'
+    )) return;
+  } else {
+    if (!confirm(
+      '¿Confirmas la cancelación de esta reserva?'
+    )) return;
+  }
+
+  rpc = 'admin_cancel_booking';
+
+  args = {
+    p_booking_id: id,
+    p_reason: reason.trim(),
+    p_waive_late_charge: waiveLateCharge
+  };
+
+  success =
+    isLate && hasPass && waiveLateCharge
+      ? 'Reserva cancelada con excepción. No se ha consumido crédito.'
+      : isLate && hasPass
+        ? 'Reserva cancelada y crédito consumido.'
+        : 'Reserva cancelada.';
     } else if (action === 'modify') {
       await startReschedule(id);
       return;
