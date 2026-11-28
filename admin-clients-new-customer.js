@@ -6,7 +6,9 @@
   function installNewCustomerButton(){
     const check=()=>{
       if(!isStaff())return;
-      const heading=[...content.querySelectorAll('h2')].find(x=>x.textContent.trim()==='Clientes y bonos');
+     const heading=[...content.querySelectorAll('h2')].find(
+  x => ['Clientes', 'Clientes y bonos'].includes(x.textContent.trim())
+);
       if(!heading||document.querySelector('#newStandaloneCustomer'))return;
       const b=document.createElement('button');
       b.id='newStandaloneCustomer';b.type='button';b.className='primary calendar-launch';b.textContent='＋ Nuevo cliente';
