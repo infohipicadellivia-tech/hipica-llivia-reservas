@@ -38,48 +38,80 @@
   }
 
  async function cancelBooking(bookingId){
-  const r = await db
-    .from('booking_schedule')
-    .select('*')
-    .eq('booking_id', bookingId)
-    .single();
+  const [scheduleResult, bookingResult] = await Promise.all([
+    db
+      .from('booking_schedule')
+      .select('*')
+      .eq('booking_id', bookingId)
+      .single(),
 
-  if(r.error){
-    console.error(r.error);
+    db
+      .from('bookings')
+      .select('id,pass_id,credit_cost,status')
+      .eq('id', bookingId)
+      .single()
+  ]);
+
+  if(scheduleResult.error || bookingResult.error){
+    console.error(
+      scheduleResult.error,
+      bookingResult.error
+    );
     return toast('No se pudo cargar la reserva.');
   }
 
-  const booking = r.data;
-  const startsAt = new Date(booking.starts_at);
+  const schedule = scheduleResult.data;
+  const booking = bookingResult.data;
+
+  const startsAt = new Date(schedule.starts_at);
   const hoursUntil =
     (startsAt.getTime() - Date.now()) / (1000 * 60 * 60);
 
   const isLate = hoursUntil <= 6;
-const hasPass =
-  Boolean(booking.pass_id) &&
-  Number(booking.credit_cost || 0) > 0;
 
-const lateWithPass = isLate && hasPass;
+  const hasPass =
+    Boolean(booking.pass_id) &&
+    Number(booking.credit_cost || 0) > 0;
+
+  const lateWithPass =
+    isLate &&
+    hasPass &&
+    booking.status === 'confirmed';
+
   const reason = prompt('Motivo de cancelación:');
+
   if(!reason?.trim()) return;
 
   let waiveLateCharge = false;
 
   if(lateWithPass){
     waiveLateCharge = confirm(
-      'Esta reserva está dentro de las 6 horas.\n\n' +
-      'Aceptar = EXCEPCIÓN: no consumir crédito.\n\n' +
-      'Cancelar = aplicar la política habitual y consumir el crédito.'
+      'Esta reserva está dentro de las 6 horas y tiene bono.\n\n' +
+      'ACEPTAR = hacer una excepción y NO consumir crédito.\n\n' +
+      'CANCELAR = aplicar la política habitual y consumir el crédito.'
     );
   }
 
-  const message = lateWithPass
-    ? waiveLateCharge
-      ? '¿Confirmas la cancelación con EXCEPCIÓN? No se consumirá el crédito.'
-      : '¿Confirmas la cancelación? Se consumirá el crédito correspondiente.'
-    : '¿Confirmas la cancelación de esta reserva?';
+  let confirmationMessage;
 
-  if(!confirm(message)) return;
+  if(lateWithPass && waiveLateCharge){
+    confirmationMessage =
+      '¿Confirmas la cancelación con excepción?\n\n' +
+      'El crédito NO se consumirá.';
+  } else if(lateWithPass){
+    confirmationMessage =
+      '¿Confirmas la cancelación?\n\n' +
+      'Se consumirá el crédito correspondiente.';
+  } else if(isLate && !hasPass){
+    confirmationMessage =
+      '¿Confirmas la cancelación?\n\n' +
+      'La reserva está dentro de las 6 horas, pero no tiene bono asociado.';
+  } else {
+    confirmationMessage =
+      '¿Confirmas la cancelación de esta reserva?';
+  }
+
+  if(!confirm(confirmationMessage)) return;
 
   const { error } = await db.rpc(
     'admin_cancel_booking',
@@ -92,20 +124,29 @@ const lateWithPass = isLate && hasPass;
 
   if(error){
     console.error(error);
+
+    const message = error.message || '';
+
+    if(message.includes('INSUFFICIENT_CREDITS')){
+      return toast(
+        'El bono no tiene créditos suficientes para aplicar la penalización.'
+      );
+    }
+
     return toast('No se pudo cancelar la reserva.');
   }
 
-  toast(
-    lateWithPass && waiveLateCharge
-      ? 'Reserva cancelada con excepción. No se ha consumido crédito.'
-      : lateWithPass
-        ? 'Reserva cancelada. Se ha aplicado el consumo de crédito.'
-        : 'Reserva cancelada correctamente.'
-  );
+  if(lateWithPass && waiveLateCharge){
+    toast(
+      'Reserva cancelada con excepción. No se ha consumido crédito.'
+    );
+  } else if(lateWithPass){
+    toast(
+      'Reserva cancelada. Se ha aplicado el consumo de crédito.'
+    );
+  } else {
+    toast('Reserva cancelada correctamente.');
+  }
 
   window.reopenAdminCalendar?.('today');
 }
-
-  const observer=new MutationObserver(()=>setTimeout(install,0));
-  observer.observe(content,{childList:true,subtree:true});
-})();
