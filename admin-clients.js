@@ -99,12 +99,20 @@
     );
 
     if (error || !data?.ok) {
-      console.error(error || data);
-      button.disabled = false;
-      button.innerHTML = originalHtml;
-      toast('No se pudo eliminar el acceso web.');
-      return;
-    }
+  console.error('Error eliminando acceso web:', error, data);
+
+  button.disabled = false;
+  button.innerHTML = originalHtml;
+
+  const detail =
+    data?.message ||
+    data?.error ||
+    error?.message ||
+    'Error desconocido';
+
+  toast(`No se pudo eliminar el acceso web: ${detail}`);
+  return;
+}
 
     toast('Acceso web eliminado correctamente.');
 
