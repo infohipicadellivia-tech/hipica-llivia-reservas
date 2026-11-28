@@ -397,7 +397,139 @@ return `<section
       document.querySelector('#jumpBtn').onclick=()=>{const v=document.querySelector('#jumpDate').value;if(!v)return toast('Selecciona una fecha.');const d=startOfDay(new Date(v+'T12:00:00'));if(!withinTwoMonthWindow(d))return toast('Selecciona una fecha dentro de los próximos 2 meses.');anchorDate=d;openCalendar('today')};
     }catch(e){console.error(e);content.innerHTML='<button id="calendarBack" class="ghost">← Volver</button><div class="card error">No se pudo cargar la vista de 2 meses.</div>';document.querySelector('#calendarBack').onclick=()=>setView('admin')}
   }
+async function openCalendarHistory(){
+  content.innerHTML =
+    '<div class="card muted">Cargando histórico…</div>';
 
+  const today = startOfDay(new Date());
+
+  const from = new Date(today);
+  from.setMonth(from.getMonth() - 3);
+
+  try {
+    const { data, error } = await db
+      .from('booking_schedule')
+      .select('*')
+      .in('status', [
+        'completed',
+        'cancelled',
+        'cancelled_late',
+        'no_show',
+        'rejected'
+      ])
+      .gte('starts_at', from.toISOString())
+      .lt('starts_at', today.toISOString())
+      .order('starts_at', { ascending: false });
+
+    if (error) throw error;
+
+    const rows = data || [];
+
+    content.innerHTML = `
+      <button
+        id="historyBack"
+        class="ghost calendar-back"
+        type="button"
+      >
+        ← Volver al calendario
+      </button>
+
+      <h2>📚 Histórico del calendario</h2>
+
+      <div class="notice">
+        Se muestran las actividades de los últimos 3 meses.
+        Esta vista es únicamente de consulta.
+      </div>
+
+      ${
+        rows.length
+          ? rows.map(booking => `
+              <article class="card">
+                <div class="row">
+                  <div>
+                    <strong>
+                      ${esc(booking.service_name || 'Actividad')}
+                    </strong>
+
+                    <div class="muted">
+                      ${
+                        new Date(
+                          booking.starts_at
+                        ).toLocaleDateString(
+                          'es-ES',
+                          {
+                            weekday: 'long',
+                            day: 'numeric',
+                            month: 'long'
+                          }
+                        )
+                      }
+                      · ${hhmm(booking.starts_at)}
+                    </div>
+
+                    <div class="muted">
+                      ${esc(booking.client_name || 'Cliente')}
+                      · ${booking.participant_count || 1}
+                      participante(s)
+                    </div>
+                  </div>
+
+                  <span class="status ${esc(booking.status)}">
+                    ${historyStatusLabel(booking.status)}
+                  </span>
+                </div>
+              </article>
+            `).join('')
+          : `
+            <div class="card muted">
+              No hay actividades históricas
+              en los últimos 3 meses.
+            </div>
+          `
+      }
+    `;
+
+    $('#pageTitle').textContent =
+      'Histórico del calendario';
+
+    $('#historyBack').onclick = () => {
+      anchorDate = startOfDay(new Date());
+      openCalendar('today');
+    };
+
+  } catch (error) {
+    console.error(error);
+
+    content.innerHTML = `
+      <button
+        id="historyBack"
+        class="ghost"
+        type="button"
+      >
+        ← Volver al calendario
+      </button>
+
+      <div class="card error">
+        No se pudo cargar el histórico.
+      </div>
+    `;
+
+    $('#historyBack').onclick = () =>
+      openCalendar('today');
+  }
+}
+
+function historyStatusLabel(status){
+  const labels = {
+    completed: 'Realizada',
+    cancelled: 'Cancelada',
+    cancelled_late: 'Cancelada fuera de plazo',
+    no_show: 'No presentado',
+    rejected: 'Rechazada'
+  };
+
+  return esc(labels[status] || status);
+}
   async function openCalendar(mode=calendarMode){
     if(mode==='months') return openTwoMonths();
     calendarMode=mode;
