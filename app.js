@@ -1128,7 +1128,17 @@ async function enter(session) {
 
   setView(initialView);
 }
+$('#showRegisterBtn').onclick = () => {
+  $('#loginForm').classList.add('hidden');
+  $('.register-access').classList.add('hidden');
+  $('#registerForm').classList.remove('hidden');
+};
 
+$('#backToLoginBtn').onclick = () => {
+  $('#registerForm').classList.add('hidden');
+  $('#loginForm').classList.remove('hidden');
+  $('.register-access').classList.remove('hidden');
+};
 $('#loginForm').onsubmit = async event => {
   event.preventDefault();
 
