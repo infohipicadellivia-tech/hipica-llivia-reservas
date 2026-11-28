@@ -74,6 +74,44 @@
     $('#contactPrefs').onclick=()=>window.openCustomerContactPreferences?window.openCustomerContactPreferences(id):toast('No se ha cargado Preferencias de contacto.');
     $('#clientFiles').onclick=()=>window.openCustomerFiles?window.openCustomerFiles(id):toast('No se ha cargado el módulo de archivos. Revisa index.html.');
     $('#clientHorses').onclick=()=>window.openCustomerHorses?window.openCustomerHorses(id):toast('No se ha cargado el módulo de Caballos. Revisa index.html.');
+    if (selected.auth_user_id) {
+  $('#deleteWebAccess').onclick = async () => {
+    const confirmed = confirm(
+      `¿Seguro que quieres eliminar el acceso web de ${selected.full_name}?\n\n` +
+      `La ficha del cliente, sus reservas, bonos, caballos e historial se conservarán.`
+    );
+
+    if (!confirmed) return;
+
+    const button = $('#deleteWebAccess');
+    button.disabled = true;
+
+    const originalHtml = button.innerHTML;
+    button.innerHTML = '<strong>Eliminando acceso…</strong>';
+
+    const { data, error } = await db.functions.invoke(
+      'admin-delete-web-user',
+      {
+        body: {
+          client_id: selected.client_id
+        }
+      }
+    );
+
+    if (error || !data?.ok) {
+      console.error(error || data);
+      button.disabled = false;
+      button.innerHTML = originalHtml;
+      toast('No se pudo eliminar el acceso web.');
+      return;
+    }
+
+    toast('Acceso web eliminado correctamente.');
+
+    await openClients();
+    await openClient(id);
+  };
+}
     $('#issuePass').onclick=()=>issuePass(id);
     content.querySelectorAll('[data-adjust]').forEach(b=>b.onclick=()=>adjustPass(b.dataset.adjust,Number(b.dataset.delta)));
     content.querySelectorAll('[data-moves]').forEach(b=>b.onclick=()=>showMovements(b.dataset.moves));
