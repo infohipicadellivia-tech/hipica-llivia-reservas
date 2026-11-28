@@ -52,6 +52,17 @@
         <button id="clientFiles" class="secondary service-card" type="button"><strong>📎 Archivos</strong><div class="muted">Fotos y documentos internos</div></button>
         <button id="clientHorses" class="secondary service-card" type="button"><strong>🐴 Caballos</strong><div class="muted">Pupilaje y ficha equina</div></button>
       </div>
+      ${selected.auth_user_id ? `
+  <button id="deleteWebAccess" class="secondary service-card" type="button">
+    <strong>🌐 Usuario web: Sí</strong>
+    <div class="muted">Eliminar acceso a la web de cliente</div>
+  </button>
+` : `
+  <div class="service-card">
+    <strong>🌐 Usuario web: No</strong>
+    <div class="muted">Este cliente no tiene cuenta para acceder a la web</div>
+  </div>
+`}
       <div class="grid"><div class="card"><div class="metric">${Number(selected.visible_credit_total||0)}</div><strong>Créditos disponibles</strong></div><div class="card"><div class="metric">${selected.booking_count||0}</div><strong>Reservas</strong></div></div>
       <h2>Bonos</h2>
       <div class="card"><label>Crear bono<select id="productSelect">${(products.data||[]).map(p=>`<option value="${p.code}">${esc(p.name)} · ${p.price} €</option>`).join('')}</select></label><label>Caducidad opcional<input id="passExpiry" type="date"></label><button id="issuePass" class="primary" type="button">Crear bono</button></div>
