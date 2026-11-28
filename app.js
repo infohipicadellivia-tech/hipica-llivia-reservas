@@ -1160,12 +1160,12 @@ $('#registerForm').onsubmit = async event => {
   }
 });
 
-  if (error) {
-    console.error(error);
-    $('#registerError').textContent =
-      'No hemos podido crear la cuenta. Revisa los datos e inténtalo de nuevo.';
-    return;
-  }
+ if (error) {
+  console.error(error);
+  $('#registerError').textContent =
+    error.message || 'No hemos podido crear la cuenta.';
+  return;
+}
 
   if (data.session) {
     await enter(data.session);
