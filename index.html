@@ -29,6 +29,50 @@
     Crear cuenta
   </button>
 </div>
+        <form id="registerForm" class="hidden">
+  <h2>Crear cuenta</h2>
+
+  <label>
+    Nombre y apellidos
+    <input
+      id="registerName"
+      type="text"
+      autocomplete="name"
+      required
+    />
+  </label>
+
+  <label>
+    Email
+    <input
+      id="registerEmail"
+      type="email"
+      autocomplete="email"
+      required
+    />
+  </label>
+
+  <label>
+    Contraseña
+    <input
+      id="registerPassword"
+      type="password"
+      autocomplete="new-password"
+      required
+      minlength="6"
+    />
+  </label>
+
+  <button class="primary" type="submit">
+    Crear cuenta
+  </button>
+
+  <button id="backToLoginBtn" class="ghost" type="button">
+    ← Volver
+  </button>
+
+  <p id="registerError" class="error"></p>
+</form>
       </div>
     </section>
     <section id="privateView" class="hidden app-shell">
