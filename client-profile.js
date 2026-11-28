@@ -39,9 +39,26 @@
         <label><input id="cpPhone" type="checkbox" style="width:auto" ${client.booking_phone_enabled?'checked':''}> Teléfono</label>
         <label>Canal preferido<select id="cpPreferred"><option value="whatsapp">WhatsApp</option><option value="email">Email</option><option value="phone">Teléfono</option></select></label>
         <button id="cpSave" class="primary" type="button">Guardar preferencias</button>
-      </section>`;
+      </section>`<section class="card">
+  <h3>Mi cuenta</h3>
+
+  <p class="muted">
+    Si eliminas tu cuenta, dejarás de poder acceder a la web de cliente.
+    La Hípica conservará la información necesaria de tus reservas,
+    bonos y actividades.
+  </p>
+
+  <button
+    id="cpDeleteAccount"
+    class="danger"
+    type="button"
+  >
+    Eliminar mi cuenta
+  </button>
+</section>;
     $('#cpPreferred').value=client.preferred_contact_channel||'whatsapp';
     $('#cpSave').onclick=save;$('#cpSaveData').onclick=saveContactData;
+    $('#cpDeleteAccount').onclick=deleteMyAccount;
   }
 
   async function saveContactData(){
