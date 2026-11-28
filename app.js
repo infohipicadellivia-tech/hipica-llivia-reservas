@@ -1148,15 +1148,17 @@ $('#registerForm').onsubmit = async event => {
   const email = $('#registerEmail').value.trim();
   const password = $('#registerPassword').value;
 
-  const { data, error } = await db.auth.signUp({
-    email,
-    password,
-    options: {
-      data: {
-        full_name: name
-      }
-    }
-  });
+ const { data, error } = await db.auth.signUp({
+  email,
+  password,
+  options: {
+    data: {
+      full_name: name
+    },
+    emailRedirectTo:
+      'https://infohipicadellivia-tech.github.io/hipica-llivia-reservas/'
+  }
+});
 
   if (error) {
     console.error(error);
