@@ -287,12 +287,32 @@ return `<section
     content.querySelectorAll('[data-day-open]').forEach(b=>b.onclick=()=>setDayException(b.dataset.date,'open',0));
   }
 
-  async function changeFlexibleService(date,time,currentServiceId){
-    const currentData=await loadCalendarData(new Date(date+'T00:00:00'),addDays(new Date(date+'T00:00:00'),1));
-    const alternatives=currentData.services.filter(x=>x.id!==currentServiceId && (/clase/i.test(x.name)||/ruta|paseo/i.test(x.name)));
-    if(!alternatives.length) return toast('No hay otra actividad disponible.');
-    showFlexibleServicePicker(date,time,alternatives);
+async function changeFlexibleService(
+  date,
+  time,
+  currentServiceId
+) {
+  const currentData = await loadCalendarData(
+    new Date(date + 'T00:00:00'),
+    addDays(new Date(date + 'T00:00:00'), 1)
+  );
+
+  const alternatives = currentData.services.filter(
+    service => service.id !== currentServiceId
+  );
+
+  if (!alternatives.length) {
+    return toast(
+      'No hay otra actividad disponible.'
+    );
   }
+
+  showFlexibleServicePicker(
+    date,
+    time,
+    alternatives
+  );
+}
 
   function showFlexibleServicePicker(date,time,alternatives){
     content.innerHTML=`<button id="backFlexible" class="ghost" type="button">← Volver al calendario</button>
