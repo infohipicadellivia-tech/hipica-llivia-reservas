@@ -180,3 +180,20 @@
   overflow:hidden;
   text-overflow:ellipsis;
 }
+.register-access{
+  margin-top:18px;
+  padding-top:16px;
+  border-top:1px solid var(--line);
+  text-align:center;
+}
+
+.register-access p{
+  margin:0 0 10px;
+  color:var(--muted);
+  font-size:14px;
+}
+
+.register-access .secondary{
+  width:100%;
+  min-height:44px;
+}
