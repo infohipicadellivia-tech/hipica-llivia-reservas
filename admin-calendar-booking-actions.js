@@ -55,13 +55,17 @@
     (startsAt.getTime() - Date.now()) / (1000 * 60 * 60);
 
   const isLate = hoursUntil <= 6;
+const hasPass =
+  Boolean(booking.pass_id) &&
+  Number(booking.credit_cost || 0) > 0;
 
+const lateWithPass = isLate && hasPass;
   const reason = prompt('Motivo de cancelación:');
   if(!reason?.trim()) return;
 
   let waiveLateCharge = false;
 
-  if(isLate){
+  if(lateWithPass){
     waiveLateCharge = confirm(
       'Esta reserva está dentro de las 6 horas.\n\n' +
       'Aceptar = EXCEPCIÓN: no consumir crédito.\n\n' +
@@ -69,7 +73,7 @@
     );
   }
 
-  const message = isLate
+  const message = lateWithPass
     ? waiveLateCharge
       ? '¿Confirmas la cancelación con EXCEPCIÓN? No se consumirá el crédito.'
       : '¿Confirmas la cancelación? Se consumirá el crédito correspondiente.'
@@ -92,9 +96,9 @@
   }
 
   toast(
-    isLate && waiveLateCharge
+    lateWithPass && waiveLateCharge
       ? 'Reserva cancelada con excepción. No se ha consumido crédito.'
-      : isLate
+      : lateWithPass
         ? 'Reserva cancelada. Se ha aplicado el consumo de crédito.'
         : 'Reserva cancelada correctamente.'
   );
