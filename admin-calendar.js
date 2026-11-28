@@ -28,6 +28,8 @@
     .calendar-slot-actions button{padding:7px 10px;font-size:12px}
     .calendar-details{margin-top:5px;color:var(--muted);font-size:13px}
     .calendar-back{margin-bottom:8px}
+    .calendar-day.calendar-today{border:2px solid var(--green);}
+    .calendar-day.calendar-today .calendar-day-head{background:#dceee5;}
     .two-months{display:grid;grid-template-columns:1fr 1fr;gap:16px}.month-card{border:1px solid var(--line);border-radius:15px;padding:12px;background:#fff}.month-card h3{text-align:center;margin:4px 0 12px}.month-weekdays,.month-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.month-weekdays div{text-align:center;font-size:11px;font-weight:800;color:var(--muted);padding:4px}.month-cell{min-height:76px;border:1px solid var(--line);border-radius:8px;background:#fff;padding:5px;text-align:left;cursor:pointer;overflow:hidden}.month-cell.empty{border-color:transparent;background:transparent;cursor:default}.month-cell.closed{background:#fde8e8}.month-cell.has-booking{background:#f3f8f5}.month-num{font-weight:850}.month-event{font-size:10px;line-height:1.25;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.month-event.pending{color:#866609}.month-event.confirmed{color:#176b3a}.month-more{font-size:10px;color:var(--muted);margin-top:3px}.jump-date{display:flex;gap:8px;align-items:end;flex-wrap:wrap}.jump-date label{margin:0}.jump-date input{margin-top:4px}.jump-date button{margin-bottom:0}.calendar-limit{font-size:12px;color:var(--muted)}.period-card.inactive{opacity:.62}.period-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.period-form{border:1px solid var(--line);border-radius:15px;padding:14px;margin:12px 0;background:#fff}@media(max-width:700px){.two-months{grid-template-columns:1fr}}
     @media(max-width:520px){.calendar-entry{grid-template-columns:72px 1fr}.calendar-slot-time{min-width:72px}.calendar-toolbar>button{width:100%}}
   `;
@@ -41,6 +43,13 @@
   function minutesBetween(a,b){return Math.round((new Date(b)-new Date(a))/60000)}
   function hhmm(v){return new Intl.DateTimeFormat('es-ES',{hour:'2-digit',minute:'2-digit'}).format(new Date(v))}
   function isAdminUser(){return !!state.profile && ADMIN_ROLES.includes(state.profile.role)}
+  function changeCalendarMode(mode){
+    if(mode==='today'||mode==='week'){
+    anchorDate=startOfDay(new Date());
+  }
+
+  openCalendar(mode);
+}
 
   function installCalendarButton(){
     if(!isAdminUser() || document.querySelector('#openAdminCalendar')) return;
@@ -50,7 +59,7 @@
       if(!hero || document.querySelector('#openAdminCalendar')) return;
       const btn=document.createElement('button');
       btn.id='openAdminCalendar';btn.type='button';btn.className='primary calendar-launch';btn.textContent='📅 Abrir calendario';
-      btn.onclick=()=>openCalendar('today');
+      btn.onclick=()=>changeCalendarMode('today');
       hero.insertAdjacentElement('afterend',btn);
     };
     const observer=new MutationObserver(check);observer.observe(content,{childList:true,subtree:true});check();
@@ -183,8 +192,60 @@ const conflict = activityGroups.size > 1;
     const unslotted=dayBookings.filter(b=>!rules.some(r=>Math.abs(localDateTime(date,r.start_time.slice(0,5))-new Date(b.starts_at))<60000));
     for(const b of unslotted){pieces.push(`<div class="calendar-slot calendar-booked"><div class="calendar-entry"><div class="calendar-slot-time">${hhmm(b.starts_at)}</div><div><strong>${esc(b.service_name)}</strong><div class="calendar-details">${hhmm(b.starts_at)}–${hhmm(b.ends_at)} · ${b.participant_count||1} participante(s) · ${esc(b.status)}</div></div></div></div>`)}
     const dayClosed=isDayClosed(date,data);
-    return `<section class="calendar-day ${dayClosed?'closed-day':''}"><div class="calendar-day-head"><h3>${DAY_NAMES[isoDay(date)]} ${date.toLocaleDateString('es-ES',{day:'numeric',month:'short'})}${dayClosed?' · CERRADO':''}</h3><div class="calendar-day-actions"><span>${dayBookings.length} reserva(s)</span>${dayClosed?`<button class="secondary" data-day-open="1" data-date="${localDateKey(date)}" type="button">Abrir día</button>`:`<button class="ghost" data-day-close="1" data-date="${localDateKey(date)}" data-bookings="${dayBookings.length}" type="button">Cerrar día</button>`}</div></div>${pieces.length?pieces.join(''):'<div class="calendar-slot calendar-free">Día cerrado o sin reglas.</div>'}</section>`;
+
+const isToday =
+  localDateKey(date) ===
+  localDateKey(new Date());
+
+return `<section
+  class="calendar-day ${dayClosed?'closed-day':''} ${isToday?'calendar-today':''}"
+  data-calendar-date="${localDateKey(date)}"
+>
+  <div class="calendar-day-head">
+    <h3>
+      ${DAY_NAMES[isoDay(date)]}
+      ${date.toLocaleDateString('es-ES',{
+        day:'numeric',
+        month:'short'
+      })}
+      ${dayClosed?' · CERRADO':''}
+    </h3>
+
+    <div class="calendar-day-actions">
+      <span>${dayBookings.length} reserva(s)</span>
+
+      ${
+        dayClosed
+          ? `<button
+              class="secondary"
+              data-day-open="1"
+              data-date="${localDateKey(date)}"
+              type="button"
+            >
+              Abrir día
+            </button>`
+          : `<button
+              class="ghost"
+              data-day-close="1"
+              data-date="${localDateKey(date)}"
+              data-bookings="${dayBookings.length}"
+              type="button"
+            >
+              Cerrar día
+            </button>`
+      }
+    </div>
+  </div>
+
+  ${
+    pieces.length
+      ? pieces.join('')
+      : `<div class="calendar-slot calendar-free">
+          Día cerrado o sin reglas.
+        </div>`
   }
+</section>`;
+}
 
   async function setSlotException(date,time,type){
     if(!isAdminUser()) return toast('No tienes permisos de administración.');
@@ -322,7 +383,15 @@ const conflict = activityGroups.size > 1;
         <div class="two-months">${renderMonth(first,data)}${renderMonth(second,data)}</div>`;
       document.querySelector('#pageTitle').textContent='Calendario · 2 meses';
       document.querySelector('#calendarBack').onclick=()=>setView('admin');
-      content.querySelectorAll('[data-calendar-mode]').forEach(x=>x.onclick=()=>openCalendar(x.dataset.calendarMode));
+      content
+  .querySelectorAll('[data-calendar-mode]')
+  .forEach(button=>{
+    button.onclick=()=>{
+      changeCalendarMode(
+        button.dataset.calendarMode
+      );
+    };
+  });
       document.querySelector('#specialPeriodsBtn').onclick=openSpecialPeriods;
       content.querySelectorAll('[data-month-day]').forEach(x=>x.onclick=()=>{anchorDate=startOfDay(new Date(x.dataset.monthDay+'T12:00:00'));openCalendar('today')});
       document.querySelector('#jumpBtn').onclick=()=>{const v=document.querySelector('#jumpDate').value;if(!v)return toast('Selecciona una fecha.');const d=startOfDay(new Date(v+'T12:00:00'));if(!withinTwoMonthWindow(d))return toast('Selecciona una fecha dentro de los próximos 2 meses.');anchorDate=d;openCalendar('today')};
@@ -343,13 +412,37 @@ const conflict = activityGroups.size > 1;
         ${Array.from({length:days},(_,i)=>renderDay(addDays(from,i),data)).join('')}`;
       document.querySelector('#pageTitle').textContent='Calendario';
       document.querySelector('#calendarBack').onclick=()=>setView('admin');
-      content.querySelectorAll('[data-calendar-mode]').forEach(x=>x.onclick=()=>openCalendar(x.dataset.calendarMode));
+      content
+  .querySelectorAll('[data-calendar-mode]')
+  .forEach(button => {
+    button.onclick = () => {
+      changeCalendarMode(
+        button.dataset.calendarMode
+      );
+    };
+  });
       document.querySelector('#calendarPrev').onclick=()=>{anchorDate=addDays(anchorDate,mode==='today'?-1:-7);openCalendar(mode)};
       document.querySelector('#calendarNext').onclick=()=>{anchorDate=addDays(anchorDate,mode==='today'?1:7);openCalendar(mode)};
       document.querySelector('#calendarCurrent').onclick=()=>{anchorDate=startOfDay(new Date());openCalendar(mode)};
       bindSlotActions();
       bindDayActions();
       bindFlexibleActions();
+      if(mode==='week'){
+  const todayKey=localDateKey(new Date());
+
+  const todaySection=content.querySelector(
+    `[data-calendar-date="${todayKey}"]`
+  );
+
+  if(todaySection){
+    requestAnimationFrame(()=>{
+      todaySection.scrollIntoView({
+        behavior:'smooth',
+        block:'start'
+      });
+    });
+  }
+}
     }catch(e){console.error(e);content.innerHTML='<button id="calendarBack" class="ghost" type="button">← Volver</button><div class="card error">No se pudo cargar el calendario. Verifica que ejecutaste motor_calendario_v1.sql.</div>';document.querySelector('#calendarBack').onclick=()=>setView('admin')}
   }
 window.reopenAdminCalendar = (mode = calendarMode) =>
