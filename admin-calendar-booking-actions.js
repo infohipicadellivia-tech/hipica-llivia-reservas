@@ -37,14 +37,70 @@
     };
   }
 
-  async function cancelBooking(bookingId){
-    const reason=prompt('Motivo de cancelación:');if(!reason)return;
-    if(!confirm('¿Confirmas la cancelación de esta reserva? Se aplicará la política de cancelación configurada.'))return;
-    const {error}=await db.rpc('cancel_booking',{p_booking_id:bookingId,p_reason:reason.trim()});
-    if(error){console.error(error);return toast('No se pudo cancelar la reserva.');}
-    toast('Reserva cancelada. Google Calendar se actualizará automáticamente.');
-    window.reopenAdminCalendar?.('today');
+ async function cancelBooking(bookingId){
+  const r = await db
+    .from('booking_schedule')
+    .select('*')
+    .eq('booking_id', bookingId)
+    .single();
+
+  if(r.error){
+    console.error(r.error);
+    return toast('No se pudo cargar la reserva.');
   }
+
+  const booking = r.data;
+  const startsAt = new Date(booking.starts_at);
+  const hoursUntil =
+    (startsAt.getTime() - Date.now()) / (1000 * 60 * 60);
+
+  const isLate = hoursUntil <= 6;
+
+  const reason = prompt('Motivo de cancelación:');
+  if(!reason?.trim()) return;
+
+  let waiveLateCharge = false;
+
+  if(isLate){
+    waiveLateCharge = confirm(
+      'Esta reserva está dentro de las 6 horas.\n\n' +
+      'Aceptar = EXCEPCIÓN: no consumir crédito.\n\n' +
+      'Cancelar = aplicar la política habitual y consumir el crédito.'
+    );
+  }
+
+  const message = isLate
+    ? waiveLateCharge
+      ? '¿Confirmas la cancelación con EXCEPCIÓN? No se consumirá el crédito.'
+      : '¿Confirmas la cancelación? Se consumirá el crédito correspondiente.'
+    : '¿Confirmas la cancelación de esta reserva?';
+
+  if(!confirm(message)) return;
+
+  const { error } = await db.rpc(
+    'admin_cancel_booking',
+    {
+      p_booking_id: bookingId,
+      p_reason: reason.trim(),
+      p_waive_late_charge: waiveLateCharge
+    }
+  );
+
+  if(error){
+    console.error(error);
+    return toast('No se pudo cancelar la reserva.');
+  }
+
+  toast(
+    isLate && waiveLateCharge
+      ? 'Reserva cancelada con excepción. No se ha consumido crédito.'
+      : isLate
+        ? 'Reserva cancelada. Se ha aplicado el consumo de crédito.'
+        : 'Reserva cancelada correctamente.'
+  );
+
+  window.reopenAdminCalendar?.('today');
+}
 
   const observer=new MutationObserver(()=>setTimeout(install,0));
   observer.observe(content,{childList:true,subtree:true});
