@@ -28,110 +28,20 @@
   }
 
   async function renderProfile(){
-    content.**nerHTML=`
-  <h2>Mi perfil</h2>
-
- **section class="card">
-    <h3>Dat** de contacto</h3>
-
-    <label>
-  **  Nombre y apellidos *
-      <inp** id="cpName" value="${esc(client.**ll_name||'')}">
-    </label>
-
-   **label>
-      Teléfono *
-      <in**t
-        id="cpContactPhone"
-   **   type="tel"
-        value="${es**client.phone||'')}"
-      >
-    <**abel>
-
-    <label>
-      Email
-  **  <input
-        id="cpContactEma**"
-        type="email"
-        va**e="${esc(client.email||'')}"
-    **>
-    </label>
-
-    <button id="c**aveData" class="secondary" type="**tton">
-      Guardar datos
-    </**tton>
-  </section>
-
-  <div class=**otice">
-    Estas preferencias se**tilizan únicamente para comunicac**nes
-    relacionadas con tus rese**as y bonos.
-  </div>
-
-  <section **ass="card">
-    <h3>Cómo quiero r**ibir avisos</h3>
-
-    <label>
-   ** <input
-        id="cpWhatsapp"
- **     type="checkbox"
-        styl**"width:auto"
-        ${client.boo**ng_whatsapp_enabled?'checked':''}**     >
-      WhatsApp
-    </label**
-    <label>
-      <input
-       **d="cpEmail"
-        type="checkbo**
-        style="width:auto"
-     ** ${client.booking_email_enabled?'**ecked':''}
-        ${client.email**':'disabled'}
-      >
-      Email**{client.email?'':'(no tienes emai**informado)'}
-    </label>
-
-    <l**el>
-      <input
-        id="cpPh**e"
-        type="checkbox"
-      **style="width:auto"
-        ${clie**.booking_phone_enabled?'checked':**}
-      >
-      Teléfono
-    </la**l>
-
-    <label>
-      Canal prefe**do
-      <select id="cpPreferred"**        <option value="whatsapp">**atsApp</option>
-        <option v**ue="email">Email</option>
-       **option value="phone">Teléfono</op**on>
-      </select>
-    </label>
-**   <button id="cpSave" class="pri**ry" type="button">
-      Guardar **eferencias
-    </button>
-  </sect**n>
-
-  <section class="card">
-    <h3>Mi cuenta</h3>
-
-    <p class="muted">
-      Si eliminas tu cuenta, dejarás de poder acceder a la web de cliente.
-      La Hípica conservará la información necesaria de tus reservas,
-      bonos y actividades.
-    </p>
-
-    <button
-      id="cpDeleteAccount"
-      class="danger"
-      type="button"
-    >
-      Eliminar mi cuenta
-    </button>
-  </section>
-`;
+    content.innerHTML='<div class="card muted">Cargando perfil…</div>';
+    try{await loadClient()}catch(e){console.error(e);content.innerHTML='<div class="card error">No se pudo cargar tu ficha de cliente.</div>';return}
+    content.innerHTML=`<h2>Mi perfil</h2>
+      <section class="card"><h3>Datos de contacto</h3><label>Nombre y apellidos *<input id="cpName" value="${esc(client.full_name||'')}"></label><label>Teléfono *<input id="cpContactPhone" type="tel" value="${esc(client.phone||'')}"></label><label>Email<input id="cpContactEmail" type="email" value="${esc(client.email||'')}"></label><button id="cpSaveData" class="secondary" type="button">Guardar datos</button></section>
+      <div class="notice">Estas preferencias se utilizan únicamente para comunicaciones relacionadas con tus reservas y bonos.</div>
+      <section class="card"><h3>Cómo quiero recibir avisos</h3>
+        <label><input id="cpWhatsapp" type="checkbox" style="width:auto" ${client.booking_whatsapp_enabled?'checked':''}> WhatsApp</label>
+        <label><input id="cpEmail" type="checkbox" style="width:auto" ${client.booking_email_enabled?'checked':''} ${client.email?'':'disabled'}> Email ${client.email?'':'(no tienes email informado)'}</label>
+        <label><input id="cpPhone" type="checkbox" style="width:auto" ${client.booking_phone_enabled?'checked':''}> Teléfono</label>
+        <label>Canal preferido<select id="cpPreferred"><option value="whatsapp">WhatsApp</option><option value="email">Email</option><option value="phone">Teléfono</option></select></label>
+        <button id="cpSave" class="primary" type="button">Guardar preferencias</button>
+      </section>`;
     $('#cpPreferred').value=client.preferred_contact_channel||'whatsapp';
     $('#cpSave').onclick=save;$('#cpSaveData').onclick=saveContactData;
-    
   }
 
   async function saveContactData(){
@@ -170,4 +80,3 @@
 
   const timer=setInterval(()=>{if(state?.profile){installProfileNav();clearInterval(timer)}},150);
 })();
-
