@@ -397,33 +397,67 @@ return `<section
       document.querySelector('#jumpBtn').onclick=()=>{const v=document.querySelector('#jumpDate').value;if(!v)return toast('Selecciona una fecha.');const d=startOfDay(new Date(v+'T12:00:00'));if(!withinTwoMonthWindow(d))return toast('Selecciona una fecha dentro de los próximos 2 meses.');anchorDate=d;openCalendar('today')};
     }catch(e){console.error(e);content.innerHTML='<button id="calendarBack" class="ghost">← Volver</button><div class="card error">No se pudo cargar la vista de 2 meses.</div>';document.querySelector('#calendarBack').onclick=()=>setView('admin')}
   }
-async function openCalendarHistory(){
+async function openCalendarHistory(
+  fromValue = null,
+  toValue = null,
+  statusValue = 'all'
+){
   content.innerHTML =
     '<div class="card muted">Cargando histórico…</div>';
 
   const today = startOfDay(new Date());
 
-  const from = new Date(today);
-  from.setMonth(from.getMonth() - 3);
+  const defaultFrom = new Date(today);
+  defaultFrom.setMonth(defaultFrom.getMonth() - 3);
+
+  const from = fromValue
+    ? startOfDay(new Date(fromValue + 'T12:00:00'))
+    : defaultFrom;
+
+  const to = toValue
+    ? addDays(
+        startOfDay(
+          new Date(toValue + 'T12:00:00')
+        ),
+        1
+      )
+    : addDays(today, 1);
+
+  if (from >= to) {
+    toast('La fecha desde debe ser anterior a la fecha hasta.');
+    return openCalendarHistory();
+  }
 
   try {
-    const { data, error } = await db
+    let query = db
       .from('booking_schedule')
       .select('*')
-      .in('status', [
+      .gte('starts_at', from.toISOString())
+      .lt('starts_at', to.toISOString())
+      .order('starts_at', { ascending: false });
+
+    if (statusValue === 'all') {
+      query = query.in('status', [
         'completed',
         'cancelled',
         'cancelled_late',
         'no_show',
         'rejected'
-      ])
-      .gte('starts_at', from.toISOString())
-      .lt('starts_at', today.toISOString())
-      .order('starts_at', { ascending: false });
+      ]);
+    } else {
+      query = query.eq('status', statusValue);
+    }
+
+    const { data, error } = await query;
 
     if (error) throw error;
 
     const rows = data || [];
+
+    const fromKey = localDateKey(from);
+
+    const displayTo = addDays(to, -1);
+    const toKey = localDateKey(displayTo);
 
     content.innerHTML = `
       <button
@@ -436,8 +470,73 @@ async function openCalendarHistory(){
 
       <h2>📚 Histórico del calendario</h2>
 
+      <section class="card">
+        <div class="grid">
+          <label>
+            Desde
+            <input
+              id="historyFrom"
+              type="date"
+              value="${fromKey}"
+              max="${localDateKey(today)}"
+            >
+          </label>
+
+          <label>
+            Hasta
+            <input
+              id="historyTo"
+              type="date"
+              value="${toKey}"
+              max="${localDateKey(today)}"
+            >
+          </label>
+        </div>
+
+        <label>
+          Estado
+          <select id="historyStatus">
+            <option value="all">
+              Todos los estados
+            </option>
+
+            <option value="completed">
+              Realizada
+            </option>
+
+            <option value="cancelled">
+              Cancelada
+            </option>
+
+            <option value="cancelled_late">
+              Cancelada fuera de plazo
+            </option>
+
+            <option value="no_show">
+              No presentado
+            </option>
+
+            <option value="rejected">
+              Rechazada
+            </option>
+          </select>
+        </label>
+
+        <button
+          id="historyApply"
+          class="primary"
+          type="button"
+        >
+          Aplicar filtros
+        </button>
+      </section>
+
       <div class="notice">
-        Se muestran las actividades de los últimos 3 meses.
+        ${rows.length} ${
+          rows.length === 1
+            ? 'actividad encontrada'
+            : 'actividades encontradas'
+        }.
         Esta vista es únicamente de consulta.
       </div>
 
@@ -448,7 +547,10 @@ async function openCalendarHistory(){
                 <div class="row">
                   <div>
                     <strong>
-                      ${esc(booking.service_name || 'Actividad')}
+                      ${esc(
+                        booking.service_name ||
+                        'Actividad'
+                      )}
                     </strong>
 
                     <div class="muted">
@@ -460,7 +562,8 @@ async function openCalendarHistory(){
                           {
                             weekday: 'long',
                             day: 'numeric',
-                            month: 'long'
+                            month: 'long',
+                            year: 'numeric'
                           }
                         )
                       }
@@ -468,22 +571,30 @@ async function openCalendarHistory(){
                     </div>
 
                     <div class="muted">
-                      ${esc(booking.client_name || 'Cliente')}
-                      · ${booking.participant_count || 1}
-                      participante(s)
+                      ${esc(
+                        booking.client_name ||
+                        'Cliente'
+                      )}
+                      · ${
+                        booking.participant_count || 1
+                      } participante(s)
                     </div>
                   </div>
 
-                  <span class="status ${esc(booking.status)}">
-                    ${historyStatusLabel(booking.status)}
+                  <span
+                    class="status ${esc(booking.status)}"
+                  >
+                    ${historyStatusLabel(
+                      booking.status
+                    )}
                   </span>
                 </div>
               </article>
             `).join('')
           : `
             <div class="card muted">
-              No hay actividades históricas
-              en los últimos 3 meses.
+              No hay actividades que coincidan
+              con estos filtros.
             </div>
           `
       }
@@ -492,9 +603,35 @@ async function openCalendarHistory(){
     $('#pageTitle').textContent =
       'Histórico del calendario';
 
+    $('#historyStatus').value =
+      statusValue;
+
     $('#historyBack').onclick = () => {
       anchorDate = startOfDay(new Date());
       openCalendar('today');
+    };
+
+    $('#historyApply').onclick = () => {
+      const newFrom =
+        $('#historyFrom').value;
+
+      const newTo =
+        $('#historyTo').value;
+
+      const newStatus =
+        $('#historyStatus').value;
+
+      if (!newFrom || !newTo) {
+        return toast(
+          'Selecciona las dos fechas.'
+        );
+      }
+
+      openCalendarHistory(
+        newFrom,
+        newTo,
+        newStatus
+      );
     };
 
   } catch (error) {
