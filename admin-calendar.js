@@ -539,7 +539,9 @@ function historyStatusLabel(status){
     try{
       const data=await loadCalendarData(from,to);
       content.innerHTML=`<button id="calendarBack" class="ghost calendar-back" type="button">← Volver a solicitudes</button>
-        <div class="calendar-toolbar"><div class="calendar-toolbar-group"><button class="${mode==='today'?'secondary':'ghost'}" data-calendar-mode="today" type="button">Hoy</button><button class="${mode==='week'?'secondary':'ghost'}" data-calendar-mode="week" type="button">Semana</button><button class="ghost" data-calendar-mode="months" type="button">2 meses</button></div><div class="calendar-toolbar-group"><button id="calendarPrev" class="ghost" type="button">←</button><button id="calendarCurrent" class="ghost" type="button">Hoy</button><button id="calendarNext" class="ghost" type="button">→</button></div></div>
+        <div class="calendar-toolbar"><div class="calendar-toolbar-group"><button class="${mode==='today'?'secondary':'ghost'}" data-calendar-mode="today" type="button">Hoy</button><button class="${mode==='week'?'secondary':'ghost'}" data-calendar-mode="week" type="button">Semana</button><button class="ghost" data-calendar-mode="months" type="button">2 meses</button><button id="calendarHistory" class="ghost" type="button">
+  📚 Histórico
+</button></div><div class="calendar-toolbar-group"><button id="calendarPrev" class="ghost" type="button">←</button><button id="calendarCurrent" class="ghost" type="button">Hoy</button><button id="calendarNext" class="ghost" type="button">→</button></div></div>
         <div class="notice">El calendario muestra el patrón de invierno y bloquea visualmente los solapamientos por la duración real de cada reserva.</div>
         ${Array.from({length:days},(_,i)=>renderDay(addDays(from,i),data)).join('')}`;
       document.querySelector('#pageTitle').textContent='Calendario';
@@ -555,6 +557,9 @@ function historyStatusLabel(status){
   });
       document.querySelector('#calendarPrev').onclick=()=>{anchorDate=addDays(anchorDate,mode==='today'?-1:-7);openCalendar(mode)};
       document.querySelector('#calendarNext').onclick=()=>{anchorDate=addDays(anchorDate,mode==='today'?1:7);openCalendar(mode)};
+      document.querySelector('#calendarHistory').onclick=()=>{
+  openCalendarHistory();
+};
       document.querySelector('#calendarCurrent').onclick=()=>{anchorDate=startOfDay(new Date());openCalendar(mode)};
       bindSlotActions();
       bindDayActions();
