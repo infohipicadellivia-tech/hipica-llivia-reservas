@@ -1139,6 +1139,40 @@ $('#backToLoginBtn').onclick = () => {
   $('#loginForm').classList.remove('hidden');
   $('.register-access').classList.remove('hidden');
 };
+$('#registerForm').onsubmit = async event => {
+  event.preventDefault();
+
+  $('#registerError').textContent = '';
+
+  const name = $('#registerName').value.trim();
+  const email = $('#registerEmail').value.trim();
+  const password = $('#registerPassword').value;
+
+  const { data, error } = await db.auth.signUp({
+    email,
+    password,
+    options: {
+      data: {
+        full_name: name
+      }
+    }
+  });
+
+  if (error) {
+    console.error(error);
+    $('#registerError').textContent =
+      'No hemos podido crear la cuenta. Revisa los datos e inténtalo de nuevo.';
+    return;
+  }
+
+  if (data.session) {
+    await enter(data.session);
+    return;
+  }
+
+  $('#registerError').textContent =
+    'Cuenta creada. Revisa tu email para confirmar tu cuenta.';
+};
 $('#loginForm').onsubmit = async event => {
   event.preventDefault();
 
