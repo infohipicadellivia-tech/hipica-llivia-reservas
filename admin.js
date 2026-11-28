@@ -114,7 +114,14 @@
     content.innerHTML = '<div class="card muted">Cargando solicitudes…</div>';
     try {
       await loadAdminBookings();
-      const rows = adminBookings.filter(x => filter === 'all' || x.status === filter);
+      const rows = adminBookings
+  .filter(x => filter === 'all' || x.status === filter)
+  .sort((a, b) => {
+    const dateA = new Date(a.time_slots?.starts_at || 0);
+    const dateB = new Date(b.time_slots?.starts_at || 0);
+
+    return dateA - dateB;
+  });
       content.innerHTML = `
         <section class="hero"><h2>Panel de la Hípica</h2><div>${adminBookings.filter(x => x.status === 'pending').length} solicitudes pendientes</div></section>
         <div class="admin-tabs">
