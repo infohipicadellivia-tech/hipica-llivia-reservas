@@ -29,16 +29,13 @@
    content.innerHTML=`<button id="clBack" class="ghost">← Volver</button>
 <h2>Clientes</h2>
 
-<button id="newAdminClient" class="primary calendar-launch" type="button">
-  ＋ Nuevo cliente
-</button>
+
       <label>Buscar por nombre, teléfono o email<input id="clSearch" value="${esc(filter)}" placeholder="Ej. Maria o 600123123"></label>
       <div id="clRows">${rows.map(c=>`<button class="service-card" data-client="${c.client_id}" type="button"><div class="row"><div><h3>${esc(c.full_name)}</h3><div class="muted">${esc(c.phone||'Sin teléfono')}${c.email?' · '+esc(c.email):''}</div><div class="muted">
   ${c.auth_user_id ? '🌐 Usuario web: Sí' : 'Usuario web: No'}
 </div></div><div style="text-align:right"><strong>${Number(c.visible_credit_total||0)} créditos</strong><div class="muted">${c.active_pass_count} bono(s)</div></div></div></button>`).join('')||'<div class="card muted">No hay clientes.</div>'}</div>`;
     $('#clBack').onclick=()=>setView('admin');
-    $('#newAdminClient').onclick = renderNewClient;
-    $('#clSearch').oninput=e=>renderList(e.target.value);
+      $('#clSearch').oninput=e=>renderList(e.target.value);
     content.querySelectorAll('[data-client]').forEach(b=>b.onclick=()=>openClient(b.dataset.client));
   }
 
