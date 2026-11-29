@@ -160,6 +160,195 @@
   flow.step = 4;
   renderStep();
 }
-  async function submit(){const btn=$('#rSubmit');btn.disabled=true;btn.textContent='Enviando…';const {error}=await db.rpc('request_booking_web_v3',{p_service_id:flow.service.id,p_start_at:flow.slot.toISOString(),p_duration_minutes:flow.duration,p_contact_phone:flow.phone,p_participants:flow.participants,p_pass_id:flow.passId,p_customer_notes:$('#rNotes').value.trim()||null});if(error){console.error(error);btn.disabled=false;btn.textContent='Solicitar reserva';return toast('No se pudo crear la solicitud: '+(error.message||''));}await loadBase();toast('Solicitud enviada. Pendiente de confirmación.');reset();setView('bookings')}
-  const oldSetView=setView;setView=function(v){if(v==='reserve'&&isCustomer())reset();return oldSetView(v)};
-})();
+async function submit() {
+  const btn = $('#rSubmit');
+
+  btn.disabled = true;
+  btn.textContent = 'Preparando reserva…';
+
+  let stripeGuarantee = null;
+
+  try {
+    /*
+      Antes de crear la reserva comprobamos si
+      necesita garantía con tarjeta.
+
+      Si hay bono seleccionado no necesitamos Stripe.
+    */
+    if (!flow.passId) {
+      if (
+        !window.HipicaStripeGuarantee ||
+        typeof window.HipicaStripeGuarantee.prepare !==
+          'function'
+      ) {
+        throw new Error(
+          'STRIPE_MODULE_NOT_AVAILABLE'
+        );
+      }
+
+      stripeGuarantee =
+        await window.HipicaStripeGuarantee.prepare({
+          serviceId: flow.service.id,
+          durationMinutes: Number(flow.duration),
+          participantCount: Number(flow.count),
+        });
+    }
+
+    btn.textContent = 'Enviando…';
+
+    const rpcArgs = {
+      p_service_id:
+        flow.service.id,
+
+      p_start_at:
+        flow.slot.toISOString(),
+
+      p_duration_minutes:
+        Number(flow.duration),
+
+      p_contact_phone:
+        flow.phone,
+
+      p_participants:
+        flow.participants,
+
+      p_pass_id:
+        flow.passId || null,
+
+      p_customer_notes:
+        $('#rNotes').value.trim() || null,
+
+      p_stripe_customer_id:
+        stripeGuarantee?.required
+          ? stripeGuarantee.stripeCustomerId
+          : null,
+
+      p_stripe_payment_method_id:
+        stripeGuarantee?.required
+          ? stripeGuarantee.paymentMethodId
+          : null,
+
+      p_stripe_setup_intent_id:
+        stripeGuarantee?.required
+          ? stripeGuarantee.setupIntentId
+          : null,
+
+      p_guarantee_consent_accepted:
+        stripeGuarantee?.required
+          ? stripeGuarantee.consentAccepted === true
+          : false,
+    };
+
+    const {
+      data,
+      error,
+    } = await db.rpc(
+      'request_booking_web_v3',
+      rpcArgs
+    );
+
+    if (error) {
+      console.error(
+        'Error creando reserva:',
+        error
+      );
+
+      throw new Error(
+        error.message ||
+        'BOOKING_CREATE_FAILED'
+      );
+    }
+
+    await loadBase();
+
+    if (stripeGuarantee?.required) {
+      toast(
+        'Solicitud enviada. Tarjeta registrada como garantía. No se ha realizado ningún cobro.'
+      );
+    } else {
+      toast(
+        'Solicitud enviada. Pendiente de confirmación.'
+      );
+    }
+
+    reset();
+    setView('bookings');
+
+  } catch (error) {
+    console.error(
+      'Error en la solicitud:',
+      error
+    );
+
+    const message =
+      error instanceof Error
+        ? error.message
+        : '';
+
+    /*
+      Si el cliente simplemente ha cerrado
+      el formulario de Stripe, no mostramos
+      un error técnico.
+    */
+    if (
+      message ===
+      'STRIPE_GUARANTEE_CANCELLED'
+    ) {
+      toast(
+        'Reserva no enviada. Falta completar la garantía con tarjeta.'
+      );
+    } else if (
+      message.includes(
+        'GUARANTEE_CONSENT_REQUIRED'
+      )
+    ) {
+      toast(
+        'Debes aceptar las condiciones de la garantía.'
+      );
+    } else if (
+      message.includes(
+        'STRIPE_PAYMENT_METHOD_REQUIRED'
+      )
+    ) {
+      toast(
+        'No se ha podido registrar correctamente la tarjeta.'
+      );
+    } else if (
+      message.includes(
+        'STRIPE_CUSTOMER'
+      )
+    ) {
+      toast(
+        'No se ha podido vincular la garantía con tu cuenta.'
+      );
+    } else if (
+      message.includes(
+        'STRIPE_SETUP_INTENT'
+      )
+    ) {
+      toast(
+        'No se ha podido validar la garantía de la tarjeta.'
+      );
+    } else if (
+      message.includes(
+        'OUTSIDE_OPENING_HOURS'
+      )
+    ) {
+      toast(
+        'El horario seleccionado queda fuera del horario de apertura.'
+      );
+    } else {
+      toast(
+        'No se pudo crear la solicitud: ' +
+        (
+          message ||
+          'Error desconocido'
+        )
+      );
+    }
+
+    btn.disabled = false;
+    btn.textContent =
+      'Solicitar reserva';
+  }
+}
