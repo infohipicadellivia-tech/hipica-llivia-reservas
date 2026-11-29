@@ -306,6 +306,9 @@ $('#chargeDate').value = new Intl.DateTimeFormat('sv-SE').format(new Date());
     $('#horseDetailBack').onclick = () => openHorses(horseClientId);
     $('#uploadHorsePhoto').onclick = uploadPhoto;
     $('#addCharge').onclick = addCharge;
+    content.querySelectorAll('[data-charge-paid]').forEach(b => {
+  b.onclick = () => markChargePaid(b.dataset.chargePaid);
+});
     $('#addHealth').onclick = addHealth;
     $('#saveHorseCare').onclick = saveCareNotes;
     $('#uploadHorseDoc').onclick = uploadHorseDocument;
@@ -314,7 +317,27 @@ $('#chargeDate').value = new Intl.DateTimeFormat('sv-SE').format(new Date());
     content.querySelectorAll('[data-hdoc-delete]').forEach(b => b.onclick = () => deleteHorseDocument(b.dataset.hdocDelete, documents));
     if (photo) renderSignedPhoto(photo);
   }
-async function addCharge() {
+async function markChargePaid(chargeId) {
+  if (!confirm('¿Marcar este cargo como pagado?')) return;
+
+  const { error } = await db
+    .from('horse_charges')
+    .update({
+      status: 'paid',
+      paid_at: new Date().toISOString(),
+      updated_at: new Date().toISOString()
+    })
+    .eq('id', chargeId);
+
+  if (error) {
+    console.error('Error al marcar el cargo como pagado:', error);
+    return toast('No se pudo marcar el cargo como pagado.');
+  }
+
+  toast('Cargo marcado como pagado.');
+  await openHorse(currentHorseId);
+}
+  async function addCharge() {
   const chargeDate = $('#chargeDate').value;
   const amountValue = $('#chargeAmount').value;
   const amount = Number(amountValue);
