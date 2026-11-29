@@ -257,7 +257,14 @@ ${horseCharges.length
         </div>
 
         <h3>${Number(x.amount).toFixed(2)} €</h3>
-
+${x.status === 'pending' ? `
+  <button
+    class="secondary"
+    type="button"
+    data-charge-paid="${x.id}">
+    ✅ Marcar como pagado
+  </button>
+` : ''}
         ${x.notes ? `<p class="muted">${esc(x.notes)}</p>` : ''}
       </article>
     `).join('')
