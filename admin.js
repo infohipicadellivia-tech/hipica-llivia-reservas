@@ -37,7 +37,7 @@
   async function loadAdminBookings() {
   const result = await db
     .from('bookings')
-    .select('*, time_slots(starts_at,ends_at,services(name,duration_minutes))')
+    .select('*, time_slots(service_id,starts_at,ends_at,services(name,duration_minutes,recommended_capacity))')
     .in('status', ['pending', 'confirmed'])
     .order('requested_at', { ascending: true });
 
@@ -206,9 +206,65 @@
 
   async function runAdminAction(action, id) {
     let rpc, args, success;
-    if (action === 'confirm') {
-      if (!confirm('¿Confirmar esta reserva?')) return;
-      rpc = 'confirm_booking'; args = { p_booking_id: id, p_admin_notes: null }; success = 'Reserva confirmada.';
+   if (action === 'confirm') {
+  const booking = adminBookings.find(x => x.id === id);
+
+  if (!booking) {
+    return toast('No se pudo recuperar la reserva.');
+  }
+
+  const participants = booking.participants || [];
+
+  const participantCount =
+    participants.length ||
+    Number(booking.participant_count || 1);
+
+  const riderLevels = participants
+    .map(p => p.rider_level)
+    .filter(Boolean);
+
+  const serviceId = booking.time_slots?.service_id;
+  const startsAt = booking.time_slots?.starts_at;
+
+  if (!serviceId || !startsAt) {
+    return toast(
+      'No se pudo comprobar el aforo y los niveles de esta reserva.'
+    );
+  }
+
+  if (
+    typeof window.checkAdminCapacityBeforeCreate !== 'function'
+  ) {
+    return toast(
+      'No se ha cargado el módulo de validación de aforo y niveles.'
+    );
+  }
+
+  const validation =
+    await window.checkAdminCapacityBeforeCreate(
+      serviceId,
+      startsAt,
+      participantCount,
+      riderLevels
+    );
+
+  if (!validation.allow) return;
+
+  if (!confirm('¿Confirmar definitivamente esta reserva?')) {
+    return;
+  }
+
+  rpc = 'confirm_booking';
+
+  args = {
+    p_booking_id: id,
+    p_admin_notes:
+      validation.warning
+        ? 'Confirmada por administración tras advertencia de aforo o niveles.'
+        : null
+  };
+
+  success = 'Reserva confirmada.';
     } else if (action === 'reject') {
       const reason = prompt('Motivo del rechazo:');
       if (!reason || !reason.trim()) return;
