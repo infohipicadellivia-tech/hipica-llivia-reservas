@@ -294,7 +294,13 @@ ${horseCharges.length
 
       ${documents.map(x=>`<article class="card"><div class="row"><div><strong>${esc(x.original_name)}</strong><div class="muted">${docLabels[x.document_type]||x.document_type} · ${(Number(x.size_bytes)/1024/1024).toFixed(2)} MB · ${new Date(x.created_at).toLocaleDateString('es-ES')}</div></div><span>${x.visible_to_customer?'👤':'🔒'}</span></div>${x.notes?`<p>${esc(x.notes)}</p>`:''}<div class="admin-actions"><button class="secondary" data-hdoc-view="${x.id}">Ver</button><button class="danger" data-hdoc-delete="${x.id}">Eliminar</button></div></article>`).join('') || '<div class="card muted">Sin documentos.</div>'}
     `;
+const today = new Date();
+const localToday =
+  today.getFullYear() + '-' +
+  String(today.getMonth() + 1).padStart(2, '0') + '-' +
+  String(today.getDate()).padStart(2, '0');
 
+$('#chargeDate').value = localToday;
     $('#horseDetailBack').onclick = () => openHorses(horseClientId);
     $('#uploadHorsePhoto').onclick = uploadPhoto;
     $('#addCharge').onclick = addCharge;
