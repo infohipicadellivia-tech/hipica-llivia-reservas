@@ -198,8 +198,13 @@
     $('#horseDirectoryBack').onclick = () =>
       setView('admin');
 
-    $('#horseDirectoryNew').onclick =
-      openCustomerPickerForHorse;
+   const newHorseButton = document.querySelector('#horseDirectoryNew');
+
+if (newHorseButton) {
+  newHorseButton.onclick = () => {
+    openCustomerPickerForHorse('');
+  };
+}
 
     $('#horseDirectorySearch').oninput = event =>
       renderHorseDirectory(event.target.value);
