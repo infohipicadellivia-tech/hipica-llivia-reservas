@@ -488,7 +488,8 @@ const participantsHtml = participants.length
       serviceId,
       startsAt,
       participantCount,
-      riderLevels
+      riderLevels,
+      booking.id
     );
 
   if (!validation.allow) return;
