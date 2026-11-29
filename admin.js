@@ -38,7 +38,14 @@
   const result = await db
     .from('bookings')
     .select('*, time_slots(service_id,starts_at,ends_at,services(name,duration_minutes,recommended_capacity))')
-    .in('status', ['pending', 'confirmed'])
+    .in(
+  'status',
+  [
+    'pending',
+    'pending_guarantee',
+    'confirmed'
+  ]
+)
     .order('requested_at', { ascending: true });
 
   if (result.error) throw result.error;
@@ -119,6 +126,16 @@
     const slot = b.time_slots || {};
     const service = slot.services || {};
     const customer = b.customer || {};
+    const adminStatusLabels = {
+  pending: 'Pendiente',
+  pending_guarantee: 'Pendiente de garantía',
+  confirmed: 'Confirmada',
+  rejected: 'Rechazada',
+  cancelled: 'Cancelada',
+  cancelled_late: 'Cancelada fuera de plazo',
+  completed: 'Realizada',
+  no_show: 'No presentado'
+};
     const levelLabels = {
   none: 'Sin experiencia',
   beginner: 'Iniciación',
@@ -166,17 +183,123 @@ const participantsHtml = participants.length
       </div>
     </div>
   `;
-    const actions = b.status === 'pending'
-      ? `<div class="admin-actions">
-           <button class="primary" data-action="confirm" data-id="${b.id}" type="button">Confirmar</button>
-           <button class="danger" data-action="reject" data-id="${b.id}" type="button">Rechazar</button>
-         </div>`
-      : `<div class="admin-actions">
-           <button class="primary" data-action="complete" data-id="${b.id}" type="button">Realizada</button>
-           ${new Date(slot.starts_at).getTime()-Date.now()>6*3600000 ? `<button class="secondary" data-action="modify" data-id="${b.id}" type="button">Modificar</button>` : `<button class="secondary" type="button" disabled title="No se puede modificar cuando faltan 6 horas o menos">Modificar · fuera de plazo</button>`}
-           <button class="secondary" data-action="cancel" data-id="${b.id}" type="button">Cancelar</button>
-           <button class="danger" data-action="no-show" data-id="${b.id}" type="button">No presentado</button>
-         </div>`;
+let actions = '';
+
+if (b.status === 'pending') {
+  actions = `
+    <div class="admin-actions">
+      <button
+        class="primary"
+        data-action="confirm"
+        data-id="${b.id}"
+        type="button"
+      >
+        Confirmar
+      </button>
+
+      <button
+        class="danger"
+        data-action="reject"
+        data-id="${b.id}"
+        type="button"
+      >
+        Rechazar
+      </button>
+    </div>
+  `;
+} else if (
+  b.status === 'pending_guarantee'
+) {
+  actions = `
+    <div
+      class="notice"
+      style="
+        margin-top:12px;
+        border-left:4px solid #755817;
+      "
+    >
+      <strong>
+        💳 Pendiente de garantía
+      </strong>
+
+      <div
+        class="muted"
+        style="margin-top:5px"
+      >
+        La reserva se confirmará automáticamente
+        cuando el cliente registre la tarjeta.
+      </div>
+    </div>
+
+    <div class="admin-actions">
+      <button
+        class="primary"
+        data-action="guarantee-link"
+        data-id="${b.id}"
+        type="button"
+      >
+        💳 Generar / renovar enlace
+      </button>
+    </div>
+  `;
+} else {
+  actions = `
+    <div class="admin-actions">
+      <button
+        class="primary"
+        data-action="complete"
+        data-id="${b.id}"
+        type="button"
+      >
+        Realizada
+      </button>
+
+      ${
+        new Date(slot.starts_at).getTime() -
+          Date.now() >
+        6 * 3600000
+          ? `
+            <button
+              class="secondary"
+              data-action="modify"
+              data-id="${b.id}"
+              type="button"
+            >
+              Modificar
+            </button>
+          `
+          : `
+            <button
+              class="secondary"
+              type="button"
+              disabled
+              title="No se puede modificar cuando faltan 6 horas o menos"
+            >
+              Modificar · fuera de plazo
+            </button>
+          `
+      }
+
+      <button
+        class="secondary"
+        data-action="cancel"
+        data-id="${b.id}"
+        type="button"
+      >
+        Cancelar
+      </button>
+
+      <button
+        class="danger"
+        data-action="no-show"
+        data-id="${b.id}"
+        type="button"
+      >
+        No presentado
+      </button>
+    </div>
+  `;
+}
 
     return `<article class="card">
       <div class="row">
@@ -184,7 +307,7 @@ const participantsHtml = participants.length
           <h3>${esc(customer.full_name || 'Cliente')}</h3>
           <div class="muted">${esc(service.name || 'Actividad')}</div>
         </div>
-        <span class="status ${b.status}">${esc(statusLabel[b.status] || b.status)}</span>
+        <span class="status ${b.status}">${esc(adminStatusLabels[b.status] || b.status)}</span>
       </div>
       <div class="admin-meta">
         <div><strong>Fecha</strong><br>${slot.starts_at ? esc(formatDate(slot.starts_at)) : 'Sin fecha'}</div>
@@ -231,10 +354,21 @@ const participantsHtml = participants.length
     const internalAlerts = alertsRes.data || [];
 
     const rows = adminBookings
-      .filter(x =>
-        filter === 'all' ||
-        x.status === filter
-      )
+  .filter(x => {
+    if (filter === 'all') {
+      return true;
+    }
+
+    if (filter === 'pending') {
+      return (
+        x.status === 'pending' ||
+        x.status ===
+          'pending_guarantee'
+      );
+    }
+
+    return x.status === filter;
+  })
       .sort((a, b) => {
         const dateA =
           new Date(a.time_slots?.starts_at || 0);
@@ -325,8 +459,11 @@ const participantsHtml = participants.length
         <div>
           ${
             adminBookings.filter(
-              x => x.status === 'pending'
-            ).length
+  x =>
+    x.status === 'pending' ||
+    x.status ===
+      'pending_guarantee'
+).length
           }
           solicitudes pendientes
         </div>
@@ -526,8 +663,174 @@ const { error } = await db.rpc(
     toast('Reserva modificada correctamente.');
     await loadBase(); await renderAdmin('confirmed');
   }
+async function generateGuaranteeLink(
+  bookingId
+) {
+  const button =
+    content.querySelector(
+      `[data-action="guarantee-link"][data-id="${bookingId}"]`
+    );
 
+  if (button) {
+    button.disabled = true;
+    button.textContent =
+      'Generando enlace…';
+  }
+
+  try {
+    const {
+      data,
+      error
+    } = await db.rpc(
+      'admin_create_booking_guarantee_link',
+      {
+        p_booking_id:
+          bookingId,
+
+        p_valid_hours:
+          48
+      }
+    );
+
+    if (error) {
+      console.error(
+        'Error generando enlace:',
+        error
+      );
+
+      throw new Error(
+        error.message ||
+        'GUARANTEE_LINK_FAILED'
+      );
+    }
+
+    const result =
+      Array.isArray(data)
+        ? data[0]
+        : data;
+
+    if (!result?.token) {
+      throw new Error(
+        'GUARANTEE_TOKEN_MISSING'
+      );
+    }
+
+    const guaranteeUrl =
+      'https://infohipicadellivia-tech.github.io/hipica-llivia-reservas/' +
+      '?guarantee=' +
+      encodeURIComponent(
+        result.token
+      );
+
+    const total =
+      Number(
+        result.total_amount || 0
+      );
+
+    const late =
+      Number(
+        result.late_cancel_amount || 0
+      );
+
+    const noShow =
+      Number(
+        result.no_show_amount || 0
+      );
+
+    let copied = false;
+
+    try {
+      await navigator.clipboard.writeText(
+        guaranteeUrl
+      );
+
+      copied = true;
+    } catch (clipboardError) {
+      console.warn(
+        'El navegador no permitió copiar:',
+        clipboardError
+      );
+    }
+
+    alert(
+      '💳 ENLACE DE GARANTÍA GENERADO\n\n' +
+      `Importe total: ${total.toFixed(2)} €\n` +
+      `Cancelación con 6 h o menos: ${late.toFixed(2)} €\n` +
+      `No-show: ${noShow.toFixed(2)} €\n\n` +
+      'Caducidad del enlace: 48 horas.\n\n' +
+      (
+        copied
+          ? 'El enlace se ha copiado al portapapeles.'
+          : 'Copia el enlace que aparece a continuación.'
+      ) +
+      '\n\n' +
+      guaranteeUrl
+    );
+
+    if (!copied) {
+      window.prompt(
+        'Copia el enlace y envíalo al cliente:',
+        guaranteeUrl
+      );
+    }
+
+    toast(
+      copied
+        ? 'Enlace renovado y copiado.'
+        : 'Enlace renovado correctamente.'
+    );
+
+  } catch (error) {
+    console.error(
+      'Error renovando garantía:',
+      error
+    );
+
+    const message =
+      error instanceof Error
+        ? error.message
+        : '';
+
+    if (
+      message.includes(
+        'GUARANTEE_ALREADY_COMPLETED'
+      )
+    ) {
+      toast(
+        'La garantía de esta reserva ya está completada.'
+      );
+    } else if (
+      message.includes(
+        'GUARANTEE_NOT_REQUIRED'
+      )
+    ) {
+      toast(
+        'Esta reserva no necesita garantía con tarjeta.'
+      );
+    } else {
+      toast(
+        'No se pudo generar el enlace de garantía: ' +
+        (
+          message ||
+          'Error desconocido'
+        )
+      );
+    }
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent =
+        '💳 Generar / renovar enlace';
+    }
+  }
+}
   async function runAdminAction(action, id) {
+    if (
+  action === 'guarantee-link'
+) {
+  await generateGuaranteeLink(id);
+  return;
+}
     let rpc, args, success;
    if (action === 'confirm') {
   const booking = adminBookings.find(x => x.id === id);
