@@ -170,7 +170,55 @@
     if(ps.some(x=>!x.full_name))return toast('Indica todos los nombres.');
     const srv=services.find(x=>x.id===service);
     if(ps.some(x=>x.is_minor&&Number(x.age)<Number(srv.minimum_age||0)))return toast(`Edad mínima: ${srv.minimum_age} años.`);
-    const startAt=new Date(`${date}T${time}:00`);
+    const startAt=new Date(`${date}T${time}:00`);const openingHoursCheck = await db.rpc(
+  'booking_within_opening_hours',
+  {
+    p_start_at: startAt.toISOString(),
+    p_duration_minutes: duration
+  }
+);
+
+if (openingHoursCheck.error) {
+  console.error(
+    'Error comprobando horario de apertura:',
+    openingHoursCheck.error
+  );
+
+  return toast(
+    'No se pudo comprobar el horario de apertura. La reserva no se creará.'
+  );
+}
+
+const outsideOpeningHours =
+  openingHoursCheck.data !== true;
+
+if (outsideOpeningHours) {
+  const endAt = new Date(
+    startAt.getTime() + duration * 60000
+  );
+
+  const startLabel =
+    new Intl.DateTimeFormat('es-ES', {
+      hour: '2-digit',
+      minute: '2-digit'
+    }).format(startAt);
+
+  const endLabel =
+    new Intl.DateTimeFormat('es-ES', {
+      hour: '2-digit',
+      minute: '2-digit'
+    }).format(endAt);
+
+  const allowException = confirm(
+    '⚠️ Esta actividad queda fuera del horario de apertura.\n\n' +
+    `Horario solicitado: ${startLabel}–${endLabel}\n` +
+    `Duración: ${duration} minutos\n\n` +
+    'ACEPTAR = autorizar excepcionalmente esta reserva.\n\n' +
+    'CANCELAR = no crear la reserva.'
+  );
+
+  if (!allowException) return;
+}
     if(typeof window.checkAdminCapacityBeforeCreate==='function'){
       const check=await window.checkAdminCapacityBeforeCreate(service,startAt.toISOString(),count,ps.map(x=>x.rider_level));
       if(!check.allow)return;
