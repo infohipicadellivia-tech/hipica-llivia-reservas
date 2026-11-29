@@ -183,7 +183,82 @@ const allDocs = docs.data || [];
         <label>Seleccionar foto<input id="horsePhotoInput" type="file" accept="image/jpeg,image/png,image/webp"></label>
         <button id="uploadHorsePhoto" class="secondary">Subir foto</button>
       </section>
+<h2>💶 Cargos y pagos</h2>
 
+<section class="card">
+  <label>Concepto
+    <select id="chargeType">
+      <option value="boarding">Pupilaje</option>
+      <option value="vaccine">Vacuna</option>
+      <option value="deworming">Desparasitación</option>
+      <option value="farrier">Herrador</option>
+      <option value="dentist">Dentista</option>
+      <option value="veterinary">Veterinario</option>
+      <option value="medication">Medicación</option>
+      <option value="other">Otro</option>
+    </select>
+  </label>
+
+  <label>Descripción
+    <input id="chargeDescription" placeholder="Ej. Pupilaje noviembre">
+  </label>
+
+  <div class="grid">
+    <label>Fecha
+      <input id="chargeDate" type="date">
+    </label>
+
+    <label>Importe (€)
+      <input id="chargeAmount" type="number" min="0" step="0.01">
+    </label>
+  </div>
+
+  <label>Estado
+    <select id="chargeStatus">
+      <option value="pending">Pendiente</option>
+      <option value="paid">Pagado</option>
+    </select>
+  </label>
+
+  <label>Notas
+    <textarea id="chargeNotes" rows="2"></textarea>
+  </label>
+
+  <button id="addCharge" class="primary" type="button">
+    Añadir cargo
+  </button>
+</section>
+
+${horseCharges.length
+  ? horseCharges.map(x => `
+      <article class="card">
+        <div class="row">
+          <div>
+            <strong>${({
+              boarding: 'Pupilaje',
+              vaccine: 'Vacuna',
+              deworming: 'Desparasitación',
+              farrier: 'Herrador',
+              dentist: 'Dentista',
+              veterinary: 'Veterinario',
+              medication: 'Medicación',
+              other: 'Otro'
+            })[x.charge_type] || x.charge_type}</strong>
+
+            <div class="muted">
+              ${new Date(x.charge_date + 'T12:00:00').toLocaleDateString('es-ES')}
+              ${x.description ? ' · ' + esc(x.description) : ''}
+            </div>
+          </div>
+
+          <span class="status ${x.status === 'paid' ? 'confirmed' : 'pending'}">
+            ${x.status === 'paid' ? '✅ Pagado' : '⏳ Pendiente'}
+          </span>
+        </div>
+
+        <h3>${Number(x.amount).toFixed(2)} €</h3>
+
+        ${x.notes ? `<p class="muted">${esc(x.notes)
       <h2>🩺 Salud</h2>
       <section class="card">
         <label>Tipo<select id="healthType">${Object.entries(healthLabel).map(([v,l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>
