@@ -562,15 +562,23 @@ const { error } = await db.rpc(
       'No se ha cargado el módulo de validación de aforo y niveles.'
     );
   }
-
-  const validation =
-    await window.checkAdminCapacityBeforeCreate(
-      serviceId,
-      startsAt,
-      participantCount,
-      riderLevels,
-      booking.id
-    );
+const durationMinutes =
+  Number(
+    booking.duration_minutes ||
+    booking.time_slots
+      ?.services
+      ?.duration_minutes ||
+    60
+  );
+const validation =
+  await window.checkAdminCapacityBeforeCreate(
+    serviceId,
+    startsAt,
+    durationMinutes,
+    participantCount,
+    riderLevels,
+    booking.id
+  );
 
   if (!validation.allow) return;
 
