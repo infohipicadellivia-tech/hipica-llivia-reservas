@@ -301,6 +301,14 @@ const localToday =
   String(today.getDate()).padStart(2, '0');
 
 $('#chargeDate').value = localToday;
+    const now = new Date();
+
+const localToday =
+  now.getFullYear() + '-' +
+  String(now.getMonth() + 1).padStart(2, '0') + '-' +
+  String(now.getDate()).padStart(2, '0');
+
+$('#chargeDate').value = localToday;
     $('#horseDetailBack').onclick = () => openHorses(horseClientId);
     $('#uploadHorsePhoto').onclick = uploadPhoto;
     $('#addCharge').onclick = addCharge;
