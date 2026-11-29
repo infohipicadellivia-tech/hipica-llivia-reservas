@@ -171,14 +171,78 @@ const allDocs = docs.data || [];
     const photos = allDocs.filter(x => x.document_type === 'photo');
     const documents = allDocs.filter(x => x.document_type !== 'photo');
     const photo = photos.find(x => x.id === horse.primary_photo_document_id) || photos[0];
-    const docLabels = {passport:'Pasaporte',vaccine:'Vacunación',veterinary_report:'Informe veterinario',insurance:'Seguro',authorization:'Autorización',other:'Otro'};
+    const docLabels = {
+  passport: 'Pasaporte',
+  vaccine: 'Vacunación',
+  veterinary_report: 'Informe veterinario',
+  insurance: 'Seguro',
+  authorization: 'Autorización',
+  other: 'Otro'
+};
 
-    content.innerHTML = `
-      <button id="horseDetailBack" class="ghost">← Caballos</button>
-      <h2>🐴 ${esc(horse.name)}</h2>
+content.innerHTML = `
+  <button id="horseDetailBack" class="ghost" type="button">
+    ← Caballos
+  </button>
 
-      <section class="card">
-        <h3>📷 Foto principal</h3>
+  <h2>🐴 ${esc(horse.name)}</h2>
+
+<section class="card">
+  <h3>🐴 Datos del caballo</h3>
+
+  <div class="grid">
+    <div>
+      <strong>Sexo</strong>
+      <div class="muted">${sexLabel[horse.sex] || horse.sex}</div>
+    </div>
+
+    <div>
+      <strong>Raza</strong>
+      <div class="muted">${esc(horse.breed || 'No informada')}</div>
+    </div>
+
+    <div>
+      <strong>Capa</strong>
+      <div class="muted">${esc(horse.coat || 'No informada')}</div>
+    </div>
+
+    <div>
+      <strong>Microchip</strong>
+      <div class="muted">${esc(horse.microchip_number || 'No informado')}</div>
+    </div>
+
+    <div>
+      <strong>Pasaporte</strong>
+      <div class="muted">${esc(horse.passport_number || 'No informado')}</div>
+    </div>
+
+    <div>
+      <strong>Nacimiento</strong>
+      <div class="muted">
+        ${
+          horse.birth_date
+            ? new Date(horse.birth_date + 'T12:00:00').toLocaleDateString('es-ES')
+            : horse.approximate_birth_year
+              ? 'Aprox. ' + horse.approximate_birth_year
+              : 'No informado'
+        }
+      </div>
+    </div>
+  </div>
+
+  ${
+    horse.general_notes
+      ? `<p class="muted">${esc(horse.general_notes)}</p>`
+      : ''
+  }
+
+  <button id="editHorseData" class="secondary" type="button">
+    ✏️ Editar datos
+  </button>
+</section>
+
+<section class="card">
+  <h3>📷 Foto principal</h3>
         <div id="horsePhoto">${photo ? '<div class="muted">Cargando foto…</div>' : '<div class="muted">Sin foto principal</div>'}</div>
         <label>Seleccionar foto<input id="horsePhotoInput" type="file" accept="image/jpeg,image/png,image/webp"></label>
         <button id="uploadHorsePhoto" class="secondary">Subir foto</button>
@@ -314,6 +378,7 @@ $('#chargeDate').value = new Intl.DateTimeFormat('sv-SE').format(new Date());
 
 
     $('#horseDetailBack').onclick = () => openHorses(horseClientId);
+    $('#editHorseData').onclick = () => renderEditHorse(horse);
     $('#uploadHorsePhoto').onclick = uploadPhoto;
     $('#addCharge').onclick = addCharge;
    content.querySelectorAll('[data-charge-paid]').forEach(b => {
@@ -330,6 +395,232 @@ $('#chargeDate').value = new Intl.DateTimeFormat('sv-SE').format(new Date());
     content.querySelectorAll('[data-hdoc-delete]').forEach(b => b.onclick = () => deleteHorseDocument(b.dataset.hdocDelete, documents));
     if (photo) renderSignedPhoto(photo);
   }
+function renderEditHorse(horse) {
+  content.innerHTML = `
+    <button
+      id="editHorseBack"
+      class="ghost"
+      type="button"
+    >
+      ← Volver a la ficha
+    </button>
+
+    <h2>✏️ Editar datos de ${esc(horse.name)}</h2>
+
+    <section class="card">
+      <label>
+        Nombre *
+        <input
+          id="editHorseName"
+          value="${esc(horse.name || '')}"
+        >
+      </label>
+
+      <div class="grid">
+        <label>
+          Fecha de nacimiento
+          <input
+            id="editHorseBirthDate"
+            type="date"
+            value="${horse.birth_date || ''}"
+          >
+        </label>
+
+        <label>
+          Año aproximado de nacimiento
+          <input
+            id="editHorseBirthYear"
+            type="number"
+            min="1970"
+            max="${new Date().getFullYear()}"
+            value="${horse.approximate_birth_year || ''}"
+          >
+        </label>
+      </div>
+
+      <div class="notice">
+        Indica la fecha exacta o el año aproximado,
+        pero no ambos.
+      </div>
+
+      <label>
+        Sexo
+        <select id="editHorseSex">
+          <option value="unknown">
+            Sin especificar
+          </option>
+
+          <option value="mare">
+            Yegua
+          </option>
+
+          <option value="stallion">
+            Caballo
+          </option>
+
+          <option value="gelding">
+            Castrado
+          </option>
+        </select>
+      </label>
+
+      <label>
+        Raza
+        <input
+          id="editHorseBreed"
+          value="${esc(horse.breed || '')}"
+        >
+      </label>
+
+      <label>
+        Capa
+        <input
+          id="editHorseCoat"
+          value="${esc(horse.coat || '')}"
+        >
+      </label>
+
+      <label>
+        Microchip
+        <input
+          id="editHorseMicrochip"
+          value="${esc(horse.microchip_number || '')}"
+        >
+      </label>
+
+      <label>
+        Pasaporte
+        <input
+          id="editHorsePassport"
+          value="${esc(horse.passport_number || '')}"
+        >
+      </label>
+
+      <label>
+        Observaciones generales
+        <textarea
+          id="editHorseNotes"
+          rows="4"
+        >${esc(horse.general_notes || '')}</textarea>
+      </label>
+
+      <button
+        id="saveHorseData"
+        class="primary"
+        type="button"
+      >
+        Guardar cambios
+      </button>
+    </section>
+  `;
+
+  $('#editHorseSex').value =
+    horse.sex || 'unknown';
+
+  $('#editHorseBack').onclick = () =>
+    openHorse(horse.id);
+
+  $('#saveHorseData').onclick =
+    saveHorseData;
+}
+
+async function saveHorseData() {
+  const name =
+    $('#editHorseName').value.trim();
+
+  const birthDate =
+    $('#editHorseBirthDate').value || null;
+
+  const birthYearValue =
+    $('#editHorseBirthYear').value;
+
+  const approximateBirthYear =
+    birthYearValue
+      ? Number(birthYearValue)
+      : null;
+
+  if (!name) {
+    return toast(
+      'Indica el nombre del caballo.'
+    );
+  }
+
+  if (
+    birthDate &&
+    approximateBirthYear !== null
+  ) {
+    return toast(
+      'Indica la fecha de nacimiento o el año aproximado, no ambos.'
+    );
+  }
+
+  if (
+    approximateBirthYear !== null &&
+    (
+      !Number.isInteger(approximateBirthYear) ||
+      approximateBirthYear < 1970 ||
+      approximateBirthYear >
+        new Date().getFullYear()
+    )
+  ) {
+    return toast(
+      'Indica un año aproximado válido.'
+    );
+  }
+
+  const button = $('#saveHorseData');
+
+  button.disabled = true;
+  button.textContent = 'Guardando…';
+
+  const { error } = await db.rpc(
+    'admin_update_horse',
+    {
+      p_horse_id: currentHorseId,
+      p_name: name,
+      p_birth_date: birthDate,
+      p_approximate_birth_year:
+        approximateBirthYear,
+      p_sex: $('#editHorseSex').value,
+      p_breed:
+        $('#editHorseBreed').value.trim() ||
+        null,
+      p_coat:
+        $('#editHorseCoat').value.trim() ||
+        null,
+      p_microchip_number:
+        $('#editHorseMicrochip').value.trim() ||
+        null,
+      p_passport_number:
+        $('#editHorsePassport').value.trim() ||
+        null,
+      p_general_notes:
+        $('#editHorseNotes').value.trim() ||
+        null
+    }
+  );
+
+  button.disabled = false;
+  button.textContent = 'Guardar cambios';
+
+  if (error) {
+    console.error(
+      'Error actualizando el caballo:',
+      error
+    );
+
+    return toast(
+      'No se pudieron guardar los datos del caballo.'
+    );
+  }
+
+  toast(
+    'Datos del caballo actualizados correctamente.'
+  );
+
+  await openHorse(currentHorseId);
+}
+  
 async function markChargePaid(chargeId) {
   if (!confirm('¿Marcar este cargo como pagado?')) return;
 
