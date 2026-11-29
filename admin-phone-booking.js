@@ -163,73 +163,580 @@
     const selected=customers.find(x=>x.id===$('#pbCustomer')?.value);if(selected)prefillFirstParticipant(selected.full_name);
   }
 
-  async function createBooking(){
-    const source=$('#pbSource').value,customer=$('#pbCustomer').value,service=$('#pbService').value,phone=$('#pbPhone').value.trim(),date=$('#pbDate').value,time=$('#pbTime').value,duration=Number($('#pbDuration').value),count=Number($('#pbCount').value),pass=$('#pbPass').value||null;
-    if(!customer||!service||!phone||!date||!time||!duration)return toast('Completa cliente, teléfono, actividad, duración, fecha y hora.');
-    const ps=Array.from({length:count},(_,i)=>({full_name:document.querySelector(`[data-p-name="${i}"]`).value.trim(),is_minor:document.querySelector(`[data-p-minor="${i}"]`).checked,age:document.querySelector(`[data-p-age="${i}"]`).value||null,rider_level:document.querySelector(`[data-p-level="${i}"]`).value,notes:null}));
-    if(ps.some(x=>!x.full_name))return toast('Indica todos los nombres.');
-    const srv=services.find(x=>x.id===service);
-    if(ps.some(x=>x.is_minor&&Number(x.age)<Number(srv.minimum_age||0)))return toast(`Edad mínima: ${srv.minimum_age} años.`);
-    const startAt=new Date(`${date}T${time}:00`);const openingHoursCheck = await db.rpc(
-  'booking_within_opening_hours',
-  {
-    p_start_at: startAt.toISOString(),
-    p_duration_minutes: duration
+ async function createBooking() {
+  const source =
+    $('#pbSource').value;
+
+  const customer =
+    $('#pbCustomer').value;
+
+  const service =
+    $('#pbService').value;
+
+  const phone =
+    $('#pbPhone').value.trim();
+
+  const date =
+    $('#pbDate').value;
+
+  const time =
+    $('#pbTime').value;
+
+  const duration =
+    Number($('#pbDuration').value);
+
+  const count =
+    Number($('#pbCount').value);
+
+  const pass =
+    $('#pbPass').value || null;
+
+  if (
+    !customer ||
+    !service ||
+    !phone ||
+    !date ||
+    !time ||
+    !duration
+  ) {
+    return toast(
+      'Completa cliente, teléfono, actividad, duración, fecha y hora.'
+    );
   }
-);
 
-if (openingHoursCheck.error) {
-  console.error(
-    'Error comprobando horario de apertura:',
-    openingHoursCheck.error
-  );
+  const participants =
+    Array.from(
+      { length: count },
+      (_, index) => ({
+        full_name:
+          document
+            .querySelector(
+              `[data-p-name="${index}"]`
+            )
+            .value
+            .trim(),
 
-  return toast(
-    'No se pudo comprobar el horario de apertura. La reserva no se creará.'
-  );
-}
+        is_minor:
+          document
+            .querySelector(
+              `[data-p-minor="${index}"]`
+            )
+            .checked,
 
-const outsideOpeningHours =
-  openingHoursCheck.data !== true;
+        age:
+          document
+            .querySelector(
+              `[data-p-age="${index}"]`
+            )
+            .value || null,
 
-if (outsideOpeningHours) {
-  const endAt = new Date(
-    startAt.getTime() + duration * 60000
-  );
+        rider_level:
+          document
+            .querySelector(
+              `[data-p-level="${index}"]`
+            )
+            .value,
 
-  const startLabel =
-    new Intl.DateTimeFormat('es-ES', {
-      hour: '2-digit',
-      minute: '2-digit'
-    }).format(startAt);
+        notes: null,
+      })
+    );
 
-  const endLabel =
-    new Intl.DateTimeFormat('es-ES', {
-      hour: '2-digit',
-      minute: '2-digit'
-    }).format(endAt);
+  if (
+    participants.some(
+      participant =>
+        !participant.full_name
+    )
+  ) {
+    return toast(
+      'Indica todos los nombres.'
+    );
+  }
 
-  const allowException = confirm(
-    '⚠️ Esta actividad queda fuera del horario de apertura.\n\n' +
-    `Horario solicitado: ${startLabel}–${endLabel}\n` +
-    `Duración: ${duration} minutos\n\n` +
-    'ACEPTAR = autorizar excepcionalmente esta reserva.\n\n' +
-    'CANCELAR = no crear la reserva.'
-  );
+  const selectedService =
+    services.find(
+      item => item.id === service
+    );
 
-  if (!allowException) return;
-}
-    if(typeof window.checkAdminCapacityBeforeCreate==='function'){
-      const check=await window.checkAdminCapacityBeforeCreate(service,startAt.toISOString(),count,ps.map(x=>x.rider_level));
-      if(!check.allow)return;
+  if (
+    participants.some(
+      participant =>
+        participant.is_minor &&
+        Number(participant.age) <
+          Number(
+            selectedService
+              .minimum_age || 0
+          )
+    )
+  ) {
+    return toast(
+      `Edad mínima: ${selectedService.minimum_age} años.`
+    );
+  }
+
+  const startAt =
+    new Date(
+      `${date}T${time}:00`
+    );
+
+  /*
+    Comprobar si la reserva requiere
+    garantía antes de crearla.
+
+    Si utiliza bono, no necesita Stripe.
+  */
+  let guaranteeCalculation = null;
+
+  if (!pass) {
+    const {
+      data: guaranteeData,
+      error: guaranteeError,
+    } = await db.rpc(
+      'get_stripe_guarantee',
+      {
+        p_service_id:
+          service,
+
+        p_duration_minutes:
+          duration,
+
+        p_participant_count:
+          count,
+      }
+    );
+
+    if (guaranteeError) {
+      console.error(
+        'Error calculando garantía:',
+        guaranteeError
+      );
+
+      return toast(
+        'No se pudo comprobar si la reserva necesita garantía.'
+      );
     }
-    const c=customers.find(x=>x.id===customer),btn=$('#pbCreate');btn.disabled=true;btn.textContent='Creando…';
-    const {error}=await db.rpc('admin_create_booking',{p_customer_id:customer,p_full_name:c.full_name,p_contact_phone:phone,p_service_id:service,p_start_at:startAt.toISOString(),p_duration_minutes:duration,p_participants:ps,p_pass_id:pass,p_customer_notes:$('#pbNotes').value.trim()||null,p_booking_source:source});
-    btn.disabled=false;btn.textContent='Crear reserva confirmada';
-    if(error){console.error(error);const m=error.message||'';if(m.includes('TIME_OVERLAP'))return toast('El horario se solapa.');if(m.includes('PASS_REQUIRED'))return toast('Esta actividad requiere bono. Para un cliente nuevo, crea o asigna primero un bono.');if(m.includes('INSUFFICIENT_CREDITS'))return toast('El bono no tiene créditos suficientes.');return toast('No se pudo crear la reserva.');}
-    toast('Reserva creada y confirmada.');await loadBase();
-    if(calendarContext&&typeof window.reopenAdminCalendar==='function')window.reopenAdminCalendar(calendarContext.calendarMode||'today');else setView('admin');
+
+    guaranteeCalculation =
+      Array.isArray(guaranteeData)
+        ? guaranteeData[0]
+        : guaranteeData;
   }
+
+  /*
+    Comprobar horario de apertura.
+  */
+  const openingHoursCheck =
+    await db.rpc(
+      'booking_within_opening_hours',
+      {
+        p_start_at:
+          startAt.toISOString(),
+
+        p_duration_minutes:
+          duration,
+      }
+    );
+
+  if (openingHoursCheck.error) {
+    console.error(
+      'Error comprobando horario de apertura:',
+      openingHoursCheck.error
+    );
+
+    return toast(
+      'No se pudo comprobar el horario de apertura. La reserva no se creará.'
+    );
+  }
+
+  const outsideOpeningHours =
+    openingHoursCheck.data !== true;
+
+  let allowOpeningHoursException =
+    false;
+
+  if (outsideOpeningHours) {
+    const endAt =
+      new Date(
+        startAt.getTime() +
+          duration * 60000
+      );
+
+    const startLabel =
+      new Intl.DateTimeFormat(
+        'es-ES',
+        {
+          hour: '2-digit',
+          minute: '2-digit',
+        }
+      ).format(startAt);
+
+    const endLabel =
+      new Intl.DateTimeFormat(
+        'es-ES',
+        {
+          hour: '2-digit',
+          minute: '2-digit',
+        }
+      ).format(endAt);
+
+    allowOpeningHoursException =
+      confirm(
+        '⚠️ Esta actividad queda fuera del horario de apertura.\n\n' +
+          `Horario solicitado: ${startLabel}–${endLabel}\n` +
+          `Duración: ${duration} minutos\n\n` +
+          'ACEPTAR = autorizar excepcionalmente esta reserva.\n\n' +
+          'CANCELAR = no crear la reserva.'
+      );
+
+    if (
+      !allowOpeningHoursException
+    ) {
+      return;
+    }
+  }
+
+  /*
+    Comprobar capacidad.
+  */
+  if (
+    typeof window
+      .checkAdminCapacityBeforeCreate ===
+    'function'
+  ) {
+    const capacityCheck =
+      await window
+        .checkAdminCapacityBeforeCreate(
+          service,
+          startAt.toISOString(),
+          count,
+          participants.map(
+            item =>
+              item.rider_level
+          )
+        );
+
+    if (!capacityCheck.allow) {
+      return;
+    }
+  }
+
+  const selectedCustomer =
+    customers.find(
+      item => item.id === customer
+    );
+
+  const button =
+    $('#pbCreate');
+
+  button.disabled = true;
+  button.textContent =
+    'Creando…';
+
+  /*
+    Crear la reserva telefónica.
+  */
+  const {
+    data: createdBookingData,
+    error: createError,
+  } = await db.rpc(
+    'admin_create_booking',
+    {
+      p_customer_id:
+        customer,
+
+      p_full_name:
+        selectedCustomer.full_name,
+
+      p_contact_phone:
+        phone,
+
+      p_service_id:
+        service,
+
+      p_start_at:
+        startAt.toISOString(),
+
+      p_duration_minutes:
+        duration,
+
+      p_participants:
+        participants,
+
+      p_pass_id:
+        pass,
+
+      p_customer_notes:
+        $('#pbNotes')
+          .value
+          .trim() || null,
+
+      p_booking_source:
+        source,
+    }
+  );
+
+  if (createError) {
+    console.error(
+      'Error creando reserva:',
+      createError
+    );
+
+    button.disabled = false;
+    button.textContent =
+      'Crear reserva confirmada';
+
+    const message =
+      createError.message || '';
+
+    if (
+      message.includes(
+        'TIME_OVERLAP'
+      )
+    ) {
+      return toast(
+        'El horario se solapa.'
+      );
+    }
+
+    if (
+      message.includes(
+        'PASS_REQUIRED'
+      )
+    ) {
+      return toast(
+        'Esta actividad requiere bono. Para un cliente nuevo, crea o asigna primero un bono.'
+      );
+    }
+
+    if (
+      message.includes(
+        'INSUFFICIENT_CREDITS'
+      )
+    ) {
+      return toast(
+        'El bono no tiene créditos suficientes.'
+      );
+    }
+
+    return toast(
+      'No se pudo crear la reserva.'
+    );
+  }
+
+  /*
+    El RPC puede devolver una fila directamente
+    o dentro de un array.
+  */
+  const createdBooking =
+    Array.isArray(
+      createdBookingData
+    )
+      ? createdBookingData[0]
+      : createdBookingData;
+
+  const bookingId =
+    createdBooking?.id ||
+    createdBooking?.booking_id ||
+    null;
+
+  const requiresGuarantee =
+    !pass &&
+    guaranteeCalculation
+      ?.requires_card === true;
+
+  let guaranteeUrl = null;
+
+  /*
+    Si necesita tarjeta, generar inmediatamente
+    el enlace de garantía.
+  */
+  if (requiresGuarantee) {
+    if (!bookingId) {
+      console.error(
+        'Reserva creada sin booking_id:',
+        createdBookingData
+      );
+
+      button.disabled = false;
+      button.textContent =
+        'Crear reserva confirmada';
+
+      toast(
+        'La reserva se ha creado, pero no se pudo obtener su identificador para generar la garantía.'
+      );
+
+      await loadBase();
+      return;
+    }
+
+    button.textContent =
+      'Generando enlace…';
+
+    const {
+      data: linkData,
+      error: linkError,
+    } = await db.rpc(
+      'admin_create_booking_guarantee_link',
+      {
+        p_booking_id:
+          bookingId,
+
+        p_valid_hours:
+          48,
+      }
+    );
+
+    if (linkError) {
+      console.error(
+        'Error generando enlace de garantía:',
+        linkError
+      );
+
+      button.disabled = false;
+      button.textContent =
+        'Crear reserva confirmada';
+
+      toast(
+        'La reserva se ha creado, pero no se pudo generar el enlace de garantía.'
+      );
+
+      await loadBase();
+      return;
+    }
+
+    const linkResult =
+      Array.isArray(linkData)
+        ? linkData[0]
+        : linkData;
+
+    if (!linkResult?.token) {
+      console.error(
+        'Respuesta sin token:',
+        linkData
+      );
+
+      button.disabled = false;
+      button.textContent =
+        'Crear reserva confirmada';
+
+      toast(
+        'La reserva se ha creado, pero el enlace de garantía no es válido.'
+      );
+
+      await loadBase();
+      return;
+    }
+
+    guaranteeUrl =
+      'https://infohipicadellivia-tech.github.io/hipica-llivia-reservas/' +
+      '?guarantee=' +
+      encodeURIComponent(
+        linkResult.token
+      );
+
+    /*
+      Intentar copiar automáticamente.
+    */
+    let copied = false;
+
+    try {
+      await navigator
+        .clipboard
+        .writeText(
+          guaranteeUrl
+        );
+
+      copied = true;
+    } catch (clipboardError) {
+      console.warn(
+        'No se pudo copiar automáticamente:',
+        clipboardError
+      );
+    }
+
+    const totalAmount =
+      Number(
+        linkResult.total_amount ||
+        guaranteeCalculation
+          .total_amount ||
+        0
+      );
+
+    const lateCancelAmount =
+      Number(
+        linkResult
+          .late_cancel_amount ||
+        guaranteeCalculation
+          .late_cancel_amount ||
+        0
+      );
+
+    const noShowAmount =
+      Number(
+        linkResult
+          .no_show_amount ||
+        guaranteeCalculation
+          .no_show_amount ||
+        0
+      );
+
+    const summary =
+      '💳 GARANTÍA CON TARJETA REQUERIDA\n\n' +
+      `Importe total: ${totalAmount.toFixed(2)} €\n` +
+      `Cancelación con 6 h o menos: ${lateCancelAmount.toFixed(2)} €\n` +
+      `No-show: ${noShowAmount.toFixed(2)} €\n\n` +
+      (
+        copied
+          ? 'El enlace se ha copiado al portapapeles.'
+          : 'Copia este enlace y envíalo al cliente:'
+      );
+
+    alert(
+      `${summary}\n\n${guaranteeUrl}`
+    );
+
+    /*
+      Si el navegador no permitió copiar,
+      mostrar un prompt seleccionable.
+    */
+    if (!copied) {
+      window.prompt(
+        'Copia el enlace de garantía:',
+        guaranteeUrl
+      );
+    }
+  }
+
+  button.disabled = false;
+  button.textContent =
+    'Crear reserva confirmada';
+
+  if (requiresGuarantee) {
+    toast(
+      'Reserva creada. Enlace de garantía generado para enviar al cliente.'
+    );
+  } else {
+    toast(
+      'Reserva creada y confirmada.'
+    );
+  }
+
+  await loadBase();
+
+  if (
+    calendarContext &&
+    typeof window
+      .reopenAdminCalendar ===
+      'function'
+  ) {
+    window.reopenAdminCalendar(
+      calendarContext
+        .calendarMode ||
+      'today'
+    );
+  } else {
+    setView('admin');
+  }
+}
 
   window.openAdminPhoneBooking=(prefill=null)=>start(prefill);
   const timer=setInterval(()=>{if(state.profile){install();clearInterval(timer);}},250);
