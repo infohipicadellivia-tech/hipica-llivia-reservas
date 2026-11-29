@@ -257,12 +257,22 @@ ${horseCharges.length
         </div>
 
         <h3>${Number(x.amount).toFixed(2)} €</h3>
-<button
-  class="secondary"
-  type="button"
-  data-charge-paid="${x.id}">
-  ✅ Marcar como pagado
-</button>
+${x.status === 'pending' ? `
+  <button
+    class="secondary"
+    type="button"
+    data-charge-paid="${x.id}">
+    ✅ Marcar como pagado
+  </button>
+` : `
+  <button
+    class="secondary"
+    type="button"
+    data-charge-pending="${x.id}">
+    ↩️ Volver a pendiente
+  </button>
+`}
+
         ${x.notes ? `<p class="muted">${esc(x.notes)}</p>` : ''}
       </article>
     `).join('')
@@ -309,6 +319,9 @@ $('#chargeDate').value = new Intl.DateTimeFormat('sv-SE').format(new Date());
    content.querySelectorAll('[data-charge-paid]').forEach(b => {
   b.onclick = () => markChargePaid(b.dataset.chargePaid);
 });
+    content.querySelectorAll('[data-charge-pending]').forEach(b => {
+  b.onclick = () => markChargePending(b.dataset.chargePending);
+});
     $('#addHealth').onclick = addHealth;
     $('#saveHorseCare').onclick = saveCareNotes;
     $('#uploadHorseDoc').onclick = uploadHorseDocument;
@@ -335,6 +348,27 @@ async function markChargePaid(chargeId) {
   }
 
   toast('Cargo marcado como pagado.');
+  await openHorse(currentHorseId);
+}
+ 
+  async function markChargePending(chargeId) {
+  if (!confirm('¿Volver a marcar este cargo como pendiente?')) return;
+
+  const { error } = await db
+    .from('horse_charges')
+    .update({
+      status: 'pending',
+      paid_at: null,
+      updated_at: new Date().toISOString()
+    })
+    .eq('id', chargeId);
+
+  if (error) {
+    console.error('Error al volver el cargo a pendiente:', error);
+    return toast('No se pudo volver el cargo a pendiente.');
+  }
+
+  toast('Cargo marcado como pendiente.');
   await openHorse(currentHorseId);
 }
   async function addCharge() {
