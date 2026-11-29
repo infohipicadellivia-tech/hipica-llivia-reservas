@@ -352,3 +352,17 @@ async function submit() {
       'Solicitar reserva';
   }
 }
+  const oldSetView = setView;
+
+  setView = function (view) {
+    if (
+      view === 'reserve' &&
+      isCustomer()
+    ) {
+      reset();
+    }
+
+    return oldSetView(view);
+  };
+
+})();
