@@ -94,10 +94,68 @@
     refreshPassOptions();participants();
   }
 
-  function refreshPassOptions(){
-    const serviceId=$('#pbService')?.value;const compatible=serviceId?passes.filter(p=>p.pass_services?.some(ps=>ps.service_id===serviceId)):passes;
-    $('#pbPass').innerHTML='<option value="">Actividad suelta / sin bono</option>'+compatible.map(x=>`<option value="${x.id}">${esc(x.name)} · ${Number(x.remaining_credits)} créditos disp.</option>`).join('');
+  function refreshPassOptions() {
+  const serviceId = $('#pbService')?.value;
+  const passSelect = $('#pbPass');
+
+  if (!passSelect) return;
+
+  const compatible = passes
+    .filter(p => {
+      const compatibleWithService =
+        !serviceId ||
+        p.pass_services?.some(
+          ps => ps.service_id === serviceId
+        );
+
+      const hasCredits =
+        Number(p.remaining_credits || 0) > 0;
+
+      return compatibleWithService && hasCredits;
+    })
+    .sort((a, b) => {
+      // Los bonos con caducidad van primero.
+      // Entre ellos, primero el que caduca antes.
+      if (a.expires_at && b.expires_at) {
+        return (
+          new Date(a.expires_at + 'T12:00:00') -
+          new Date(b.expires_at + 'T12:00:00')
+        );
+      }
+
+      if (a.expires_at && !b.expires_at) return -1;
+      if (!a.expires_at && b.expires_at) return 1;
+
+      return 0;
+    });
+
+  passSelect.innerHTML =
+    '<option value="">Actividad suelta / sin bono</option>' +
+    compatible
+      .map(p => `
+        <option value="${p.id}">
+          ${esc(p.name)}
+          · ${Number(p.remaining_credits)} créditos disp.
+          ${
+            p.expires_at
+              ? ' · caduca ' +
+                new Date(
+                  p.expires_at + 'T12:00:00'
+                ).toLocaleDateString('es-ES')
+              : ' · sin caducidad'
+          }
+        </option>
+      `)
+      .join('');
+
+  // Si existe un bono compatible,
+  // seleccionamos automáticamente el que caduca antes.
+  if (compatible.length) {
+    passSelect.value = compatible[0].id;
+  } else {
+    passSelect.value = '';
   }
+}
 
   function participants(){
     const n=Math.max(1,Math.min(20,Number($('#pbCount')?.value||1))),box=$('#pbParticipants');if(!box)return;
