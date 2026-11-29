@@ -119,6 +119,53 @@
     const slot = b.time_slots || {};
     const service = slot.services || {};
     const customer = b.customer || {};
+    const levelLabels = {
+  none: 'Sin experiencia',
+  beginner: 'Iniciación',
+  intermediate: 'Intermedio',
+  advanced: 'Avanzado'
+};
+
+const participants = b.participants || [];
+
+const participantsHtml = participants.length
+  ? `
+    <section class="notice">
+      <strong>
+        👥 ${participants.length}
+        ${participants.length === 1 ? 'participante' : 'participantes'}
+      </strong>
+
+      <div style="margin-top:8px">
+        ${participants.map(p => `
+          <div style="margin-top:6px">
+            <strong>${esc(p.full_name)}</strong>
+            · ${esc(levelLabels[p.rider_level] || p.rider_level)}
+
+            ${
+              p.is_minor
+                ? ` · Menor${p.age ? ` · ${Number(p.age)} años` : ''}`
+                : ''
+            }
+
+            ${
+              p.notes
+                ? `<div class="muted">${esc(p.notes)}</div>`
+                : ''
+            }
+          </div>
+        `).join('')}
+      </div>
+    </section>
+  `
+  : `
+    <div class="notice">
+      <strong>👥 1 participante</strong>
+      <div class="muted">
+        No hay detalle individual registrado.
+      </div>
+    </div>
+  `;
     const actions = b.status === 'pending'
       ? `<div class="admin-actions">
            <button class="primary" data-action="confirm" data-id="${b.id}" type="button">Confirmar</button>
@@ -145,6 +192,7 @@
         <div><strong>Saldo a consumir</strong><br>${Number(b.credit_cost || 0)} sesión(es)</div>
         <div><strong>Teléfono</strong><br>${esc(customer.phone || 'No informado')}</div>
       </div>
+       ${participantsHtml}
       ${b.customer_notes ? `<div class="notice"><strong>Observaciones:</strong> ${esc(b.customer_notes)}</div>` : ''}
       ${actions}
     </article>`;
