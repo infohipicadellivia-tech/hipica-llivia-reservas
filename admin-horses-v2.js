@@ -547,9 +547,11 @@ async function markChargePaid(chargeId) {
   }
 
   window.reopenHorseDetail = openHorse;
-  window.openCustomerHorses = openHorses;
-  window.openNewHorseForClient = async clientId => {
-  await openHorses(clientId);
+window.openCustomerHorses = openHorses;
+
+window.openNewHorseForClient = async (clientId) => {
+  horseClientId = clientId;
   renderNewHorse();
 };
+
 })();
