@@ -150,3 +150,4 @@
 
   window.reopenAdminCalendar?.('today');
 }
+})();
