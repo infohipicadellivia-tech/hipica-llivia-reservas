@@ -78,7 +78,412 @@
   async function chooseService(id){const r=await db.from('services').select('*,service_durations(duration_minutes)').eq('id',id).single();if(r.error)return toast('No se pudo cargar la actividad.');flow.service=r.data;flow.duration=r.data.service_durations?.[0]?.duration_minutes||r.data.duration_minutes;flow.step=2;renderStep()}
   function renderPeople(){const n=Math.max(1,Math.min(20,Number($('#rCount').value||1)));flow.count=n;const box=$('#rPeople');box.innerHTML=Array.from({length:n},(_,i)=>`<div class="card"><h3>Participante ${i+1}</h3><label>Nombre *<input data-r-name="${i}" value="${i===0?esc(state.profile?.full_name||''):''}"></label><label><input style="width:auto" type="checkbox" data-r-minor="${i}"> Menor</label><label>Edad si es menor<input type="number" min="1" max="17" data-r-age="${i}"></label><label>Nivel<select data-r-level="${i}">${LEVELS.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label></div>`).join('')}
   function collectPeople(){return Array.from({length:flow.count},(_,i)=>({full_name:document.querySelector(`[data-r-name="${i}"]`).value.trim(),is_minor:document.querySelector(`[data-r-minor="${i}"]`).checked,age:document.querySelector(`[data-r-age="${i}"]`).value||null,rider_level:document.querySelector(`[data-r-level="${i}"]`).value,notes:null}))}
-  async function loadAvailability(){flow.duration=Number($('#rDuration').value);flow.phone=$('#rPhone').value.trim();flow.participants=collectPeople();if(!flow.phone||flow.phone.replace(/\D/g,'').length<9)return toast('Indica un teléfono válido.');if(flow.participants.some(x=>!x.full_name))return toast('Indica el nombre de todos los participantes.');if(flow.participants.some(x=>x.is_minor&&!x.age))return toast('Indica la edad de los menores.');if(flow.participants.some(x=>x.is_minor&&Number(x.age)<Number(flow.service.minimum_age||0)))return toast(`Edad mínima: ${flow.service.minimum_age} años.`);const start=new Date(),end=new Date(Date.now()+60*86400000);const [rules,periods,exceptions,overrides,bookings]=await Promise.all([db.from('schedule_rules').select('*').eq('active',true),db.from('special_periods').select('*').eq('active',true),db.from('calendar_exceptions').select('*').gte('exception_date',start.toISOString().slice(0,10)).lte('exception_date',end.toISOString().slice(0,10)),db.from('slot_service_overrides').select('*').gte('override_date',start.toISOString().slice(0,10)).lte('override_date',end.toISOString().slice(0,10)),db.from('booking_schedule').select('*').in('status',['pending','confirmed']).gte('starts_at',start.toISOString()).lt('starts_at',end.toISOString())]);flow.slots=[];for(let d=new Date(start);d<end;d.setDate(d.getDate()+1)){for(const h of ['10:00','11:00','12:00','13:00','16:00','17:00']){const st=new Date(`${d.toISOString().slice(0,10)}T${h}:00`);if(st<=new Date())continue;const iso=((st.getDay()||7)),special=periods.data?.some(p=>st.toISOString().slice(0,10)>=p.starts_on&&st.toISOString().slice(0,10)<=p.ends_on&&p.open_all_days),rule=rules.data?.find(r=>r.start_time.slice(0,5)===h&&(r.weekday===iso||(special&&[2,3].includes(iso)&&r.weekday===4)));if(!rule)continue;const ov=overrides.data?.find(o=>o.override_date===st.toISOString().slice(0,10)&&o.start_time.slice(0,5)===h),sid=ov?.service_id||rule.preferred_service_id;if(sid!==flow.service.id)continue;const ex=(exceptions.data||[]).filter(e=>e.exception_date===st.toISOString().slice(0,10)&&(!e.start_time||e.start_time.slice(0,5)===h)).sort((a,b)=>new Date(a.created_at)-new Date(b.created_at)).pop();if(ex?.exception_type==='closed')continue;const en=new Date(st.getTime()+flow.duration*60000),busy=(bookings.data||[]).some(b=>st<new Date(b.ends_at)&&en>new Date(b.starts_at));if(!busy)flow.slots.push({start:new Date(st)})}}flow.step=3;renderStep()}
+  async function loadAvailability() {
+  flow.duration = Number(
+    $('#rDuration').value
+  );
+
+  flow.phone =
+    $('#rPhone').value.trim();
+
+  flow.participants =
+    collectPeople();
+
+  // -----------------------------
+  // Validaciones de datos
+  // -----------------------------
+
+  if (
+    !flow.phone ||
+    flow.phone.replace(/\D/g, '').length < 9
+  ) {
+    return toast(
+      'Indica un teléfono válido.'
+    );
+  }
+
+  if (
+    flow.participants.some(
+      participant => !participant.full_name
+    )
+  ) {
+    return toast(
+      'Indica el nombre de todos los participantes.'
+    );
+  }
+
+  if (
+    flow.participants.some(
+      participant =>
+        participant.is_minor &&
+        !participant.age
+    )
+  ) {
+    return toast(
+      'Indica la edad de los menores.'
+    );
+  }
+
+  if (
+    flow.participants.some(
+      participant =>
+        participant.is_minor &&
+        Number(participant.age) <
+          Number(
+            flow.service.minimum_age || 0
+          )
+    )
+  ) {
+    return toast(
+      `Edad mínima: ${flow.service.minimum_age} años.`
+    );
+  }
+
+  // -----------------------------
+  // Periodo de búsqueda
+  // -----------------------------
+
+  const start = new Date();
+
+  const end = new Date(
+    Date.now() +
+      60 * 24 * 60 * 60 * 1000
+  );
+
+  // -----------------------------
+  // Cargar configuración
+  // -----------------------------
+
+  const [
+    rules,
+    periods,
+    exceptions,
+    overrides,
+    bookings
+  ] = await Promise.all([
+    db
+      .from('schedule_rules')
+      .select('*')
+      .eq('active', true),
+
+    db
+      .from('special_periods')
+      .select('*')
+      .eq('active', true),
+
+    db
+      .from('calendar_exceptions')
+      .select('*')
+      .gte(
+        'exception_date',
+        start
+          .toISOString()
+          .slice(0, 10)
+      )
+      .lte(
+        'exception_date',
+        end
+          .toISOString()
+          .slice(0, 10)
+      ),
+
+    db
+      .from('slot_service_overrides')
+      .select('*')
+      .gte(
+        'override_date',
+        start
+          .toISOString()
+          .slice(0, 10)
+      )
+      .lte(
+        'override_date',
+        end
+          .toISOString()
+          .slice(0, 10)
+      ),
+
+    db
+      .from('booking_schedule')
+      .select('*')
+      .in(
+        'status',
+        [
+          'pending',
+          'confirmed'
+        ]
+      )
+      .gte(
+        'starts_at',
+        start.toISOString()
+      )
+      .lt(
+        'starts_at',
+        end.toISOString()
+      )
+  ]);
+
+  if (
+    rules.error ||
+    periods.error ||
+    exceptions.error ||
+    overrides.error ||
+    bookings.error
+  ) {
+    console.error(
+      'Error cargando disponibilidad:',
+      rules.error ||
+        periods.error ||
+        exceptions.error ||
+        overrides.error ||
+        bookings.error
+    );
+
+    return toast(
+      'No se pudo cargar la disponibilidad.'
+    );
+  }
+
+  flow.slots = [];
+
+  // -----------------------------
+  // Recorrer próximos 60 días
+  // -----------------------------
+
+  for (
+    let day = new Date(start);
+    day < end;
+    day.setDate(
+      day.getDate() + 1
+    )
+  ) {
+    const dateString =
+      day
+        .toISOString()
+        .slice(0, 10);
+
+    /*
+      Horas candidatas.
+
+      Después booking_within_opening_hours()
+      decidirá si la actividad completa cabe.
+    */
+    const candidateHours = [
+      '10:00',
+      '11:00',
+      '12:00',
+      '13:00',
+      '16:00',
+      '17:00'
+    ];
+
+    for (
+      const hour of candidateHours
+    ) {
+      const slotStart =
+        new Date(
+          `${dateString}T${hour}:00`
+        );
+
+      // No mostrar horas pasadas.
+      if (
+        slotStart <= new Date()
+      ) {
+        continue;
+      }
+
+      const weekday =
+        slotStart.getDay() || 7;
+
+      const special =
+        (periods.data || [])
+          .some(period =>
+            dateString >=
+              period.starts_on &&
+            dateString <=
+              period.ends_on &&
+            period.open_all_days
+          );
+
+      const rule =
+        (rules.data || [])
+          .find(scheduleRule =>
+            scheduleRule
+              .start_time
+              .slice(0, 5) ===
+              hour &&
+            (
+              scheduleRule.weekday ===
+                weekday ||
+              (
+                special &&
+                [2, 3].includes(
+                  weekday
+                ) &&
+                scheduleRule.weekday ===
+                  4
+              )
+            )
+          );
+
+      if (!rule) {
+        continue;
+      }
+
+      // -----------------------------
+      // Override de actividad
+      // -----------------------------
+
+      const override =
+        (overrides.data || [])
+          .find(item =>
+            item.override_date ===
+              dateString &&
+            item
+              .start_time
+              .slice(0, 5) ===
+              hour
+          );
+
+      const serviceId =
+        override?.service_id ||
+        rule.preferred_service_id;
+
+      if (
+        serviceId !==
+        flow.service.id
+      ) {
+        continue;
+      }
+
+      // -----------------------------
+      // Excepciones de calendario
+      // -----------------------------
+
+      const exception =
+        (exceptions.data || [])
+          .filter(item =>
+            item.exception_date ===
+              dateString &&
+            (
+              !item.start_time ||
+              item
+                .start_time
+                .slice(0, 5) ===
+                hour
+            )
+          )
+          .sort(
+            (a, b) =>
+              new Date(
+                a.created_at
+              ) -
+              new Date(
+                b.created_at
+              )
+          )
+          .pop();
+
+      if (
+        exception?.exception_type ===
+        'closed'
+      ) {
+        continue;
+      }
+
+      // -----------------------------
+      // NUEVO:
+      // comprobar horario completo
+      // antes de mostrarlo
+      // -----------------------------
+
+      const {
+        data:
+          withinOpeningHours,
+        error:
+          openingHoursError
+      } = await db.rpc(
+        'booking_within_opening_hours',
+        {
+          p_start_at:
+            slotStart.toISOString(),
+
+          p_duration_minutes:
+            Number(flow.duration)
+        }
+      );
+
+      if (openingHoursError) {
+        console.error(
+          'Error comprobando horario:',
+          openingHoursError
+        );
+
+        continue;
+      }
+
+      /*
+        Si la actividad no cabe entera
+        dentro del tramo de apertura,
+        directamente no mostramos la hora.
+      */
+      if (
+        withinOpeningHours !== true
+      ) {
+        continue;
+      }
+
+      // -----------------------------
+      // Comprobar solapamientos
+      // -----------------------------
+
+      const slotEnd =
+        new Date(
+          slotStart.getTime() +
+          Number(flow.duration) *
+            60 *
+            1000
+        );
+
+      const busy =
+        (bookings.data || [])
+          .some(booking => {
+            const bookingStart =
+              new Date(
+                booking.starts_at
+              );
+
+            const bookingEnd =
+              new Date(
+                booking.ends_at
+              );
+
+            return (
+              slotStart <
+                bookingEnd &&
+              slotEnd >
+                bookingStart
+            );
+          });
+
+      if (busy) {
+        continue;
+      }
+
+      // -----------------------------
+      // Horario válido
+      // -----------------------------
+
+      flow.slots.push({
+        start:
+          new Date(slotStart)
+      });
+    }
+  }
+
+  flow.step = 3;
+  renderStep();
+}
   async function chooseSlot(iso) {
   flow.slot = new Date(iso);
 
