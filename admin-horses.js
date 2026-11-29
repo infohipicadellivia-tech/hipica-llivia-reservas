@@ -308,7 +308,7 @@ const localToday =
 $('#chargeDate').value = localToday;
   
 
-$('#chargeDate').value = localToday;
+
     $('#horseDetailBack').onclick = () => openHorses(horseClientId);
     $('#uploadHorsePhoto').onclick = uploadPhoto;
     $('#addCharge').onclick = addCharge;
