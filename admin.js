@@ -439,9 +439,88 @@ const participantsHtml = participants.length
     const pick=prompt(`Nuevo horario para ${currentService||'la actividad'}:\n\n${choices}\n\nEscribe el número de la opción:`);
     const n=Number(pick);
     if(!Number.isInteger(n)||n<1||n>Math.min(av.data.length,12)) return;
-    const target=av.data[n-1];
-    if(!confirm(`Cambiar a ${formatDate(target.starts_at)} · ${formatHour(target.starts_at)}?`)) return;
-    const {error}=await db.rpc('reschedule_booking',{p_booking_id:id,p_new_time_slot_id:target.time_slot_id,p_admin_notes:'Modificada desde panel de administración'});
+    const target = av.data[n - 1];
+
+const duration =
+  Number(
+    b.time_slots?.services?.duration_minutes || 60
+  );
+
+const openingHoursCheck = await db.rpc(
+  'booking_within_opening_hours',
+  {
+    p_start_at: target.starts_at,
+    p_duration_minutes: duration
+  }
+);
+
+if (openingHoursCheck.error) {
+  console.error(
+    'Error comprobando horario:',
+    openingHoursCheck.error
+  );
+
+  return toast(
+    'No se pudo comprobar el horario de apertura. No se modificará la reserva.'
+  );
+}
+
+const outsideOpeningHours =
+  openingHoursCheck.data !== true;
+
+let adminNotes =
+  'Modificada desde panel de administración';
+
+if (outsideOpeningHours) {
+  const newStart = new Date(target.starts_at);
+
+  const newEnd = new Date(
+    newStart.getTime() + duration * 60000
+  );
+
+  const startLabel =
+    new Intl.DateTimeFormat('es-ES', {
+      hour: '2-digit',
+      minute: '2-digit'
+    }).format(newStart);
+
+  const endLabel =
+    new Intl.DateTimeFormat('es-ES', {
+      hour: '2-digit',
+      minute: '2-digit'
+    }).format(newEnd);
+
+  const allowException = confirm(
+    '⚠️ Esta modificación queda fuera del horario de apertura.\n\n' +
+    `Nuevo horario: ${startLabel}–${endLabel}\n` +
+    `Duración: ${duration} minutos\n\n` +
+    'ACEPTAR = autorizar excepcionalmente esta modificación.\n\n' +
+    'CANCELAR = mantener la reserva actual.'
+  );
+
+  if (!allowException) return;
+
+  adminNotes =
+    'Modificada desde panel de administración. ' +
+    'Excepción autorizada fuera del horario de apertura.';
+} else {
+  if (
+    !confirm(
+      `Cambiar a ${formatDate(target.starts_at)} · ${formatHour(target.starts_at)}?`
+    )
+  ) {
+    return;
+  }
+}
+
+const { error } = await db.rpc(
+  'reschedule_booking',
+  {
+    p_booking_id: id,
+    p_new_time_slot_id: target.time_slot_id,
+    p_admin_notes: adminNotes
+  }
+);
     if(error){console.error(error);return toast((error.message||'').includes('RESCHEDULE_CUTOFF_REACHED')?'Ya no se puede modificar: faltan 6 horas o menos.':'No se pudo modificar la reserva.');}
     toast('Reserva modificada correctamente.');
     await loadBase(); await renderAdmin('confirmed');
