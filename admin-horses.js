@@ -258,7 +258,13 @@ ${horseCharges.length
 
         <h3>${Number(x.amount).toFixed(2)} €</h3>
 
-        ${x.notes ? `<p class="muted">${esc(x.notes)
+        ${x.notes ? `<p class="muted">${esc(x.notes)}</p>` : ''}
+      </article>
+    `).join('')
+  : '<div class="card muted">Todavía no hay cargos registrados.</div>'
+}
+
+<h2>🩺 Salud</h2>
       <h2>🩺 Salud</h2>
       <section class="card">
         <label>Tipo<select id="healthType">${Object.entries(healthLabel).map(([v,l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>
