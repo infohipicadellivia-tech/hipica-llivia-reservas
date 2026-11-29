@@ -150,4 +150,13 @@
 
   window.reopenAdminCalendar?.('today');
 }
+    const observer = new MutationObserver(() => install());
+
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true
+  });
+
+  install();
+})();
 })();
