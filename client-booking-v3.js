@@ -396,42 +396,80 @@
       // comprobar horario completo
       // antes de mostrarlo
       // -----------------------------
+/*
+  Filtro rápido en el navegador.
 
-      const {
-        data:
-          withinOpeningHours,
-        error:
-          openingHoursError
-      } = await db.rpc(
-        'booking_within_opening_hours',
-        {
-          p_start_at:
-            slotStart.toISOString(),
+  La comprobación definitiva se vuelve a realizar
+  en Supabase al crear la reserva.
+*/
 
-          p_duration_minutes:
-            Number(flow.duration)
-        }
-      );
+const durationMinutes =
+  Number(flow.duration);
 
-      if (openingHoursError) {
-        console.error(
-          'Error comprobando horario:',
-          openingHoursError
-        );
+const startHour =
+  Number(hour.split(':')[0]);
 
-        continue;
-      }
+const startMinute =
+  Number(hour.split(':')[1]);
 
-      /*
-        Si la actividad no cabe entera
-        dentro del tramo de apertura,
-        directamente no mostramos la hora.
-      */
-      if (
-        withinOpeningHours !== true
-      ) {
-        continue;
-      }
+const startTotalMinutes =
+  startHour * 60 + startMinute;
+
+const endTotalMinutes =
+  startTotalMinutes + durationMinutes;
+
+/*
+  Tramo de mañana:
+  10:00 - 14:00
+*/
+const fitsMorning =
+  startTotalMinutes >= 10 * 60 &&
+  endTotalMinutes <= 14 * 60;
+
+/*
+  Para el tramo de tarde dejamos que schedule_rules
+  determine qué horas existen.
+
+  Solo comprobamos que la actividad no sobrepase
+  18:00 en invierno o 19:00 en verano.
+*/
+
+const madridParts =
+  new Intl.DateTimeFormat(
+    'en-US',
+    {
+      timeZone: 'Europe/Madrid',
+      timeZoneName: 'shortOffset'
+    }
+  ).formatToParts(slotStart);
+
+const offset =
+  madridParts.find(
+    part => part.type === 'timeZoneName'
+  )?.value || '';
+
+const isSummer =
+  offset.includes('+2');
+
+const afternoonOpenMinutes =
+  (isSummer ? 17 : 16) * 60;
+
+const afternoonCloseMinutes =
+  (isSummer ? 19 : 18) * 60;
+
+const fitsAfternoon =
+  startTotalMinutes >=
+    afternoonOpenMinutes &&
+  endTotalMinutes <=
+    afternoonCloseMinutes;
+
+if (
+  !fitsMorning &&
+  !fitsAfternoon
+) {
+  continue;
+}
+    
 
       // -----------------------------
       // Comprobar solapamientos
