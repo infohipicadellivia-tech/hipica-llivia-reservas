@@ -198,38 +198,129 @@ const participantsHtml = participants.length
     </article>`;
   }
 
-  async function renderAdmin(filter = 'pending') {
-    if (!isAdmin()) {
-      content.innerHTML = '<div class="card error">No tienes permisos de administración.</div>';
-      return;
-    }
-    content.innerHTML = '<div class="card muted">Cargando solicitudes…</div>';
-    try {
-      await loadAdminBookings();
-      const rows = adminBookings
-  .filter(x => filter === 'all' || x.status === filter)
-  .sort((a, b) => {
-    const dateA = new Date(a.time_slots?.starts_at || 0);
-    const dateB = new Date(b.time_slots?.starts_at || 0);
-
-    return dateA - dateB;
-  });
-      content.innerHTML = `
-        <section class="hero"><h2>Panel de la Hípica</h2><div>${adminBookings.filter(x => x.status === 'pending').length} solicitudes pendientes</div></section>
-        <div class="admin-tabs">
-          <button type="button" class="${filter === 'pending' ? 'secondary' : 'ghost'}" data-filter="pending">Pendientes</button>
-          <button type="button" class="${filter === 'confirmed' ? 'secondary' : 'ghost'}" data-filter="confirmed">Confirmadas</button>
-          <button type="button" class="${filter === 'all' ? 'secondary' : 'ghost'}" data-filter="all">Todas activas</button>
-        </div>
-        ${rows.length ? rows.map(adminCard).join('') : '<div class="card admin-empty">No hay reservas en esta categoría.</div>'}`;
-      content.querySelectorAll('[data-filter]').forEach(x => x.onclick = () => renderAdmin(x.dataset.filter));
-      content.querySelectorAll('[data-action]').forEach(x => x.onclick = () => runAdminAction(x.dataset.action, x.dataset.id));
-    } catch (e) {
-      console.error(e);
-      content.innerHTML = '<div class="card error">No se ha podido cargar el panel. Revisa los permisos RLS y vuelve a intentarlo.</div>';
-    }
+ async function renderAdmin(filter = 'pending') {
+  if (!isAdmin()) {
+    content.innerHTML =
+      '<div class="card error">No tienes permisos de administración.</div>';
+    return;
   }
 
+  content.innerHTML =
+    '<div class="card muted">Cargando solicitudes…</div>';
+
+  try {
+    const [, alertsRes] = await Promise.all([
+      loadAdminBookings(),
+
+      db
+        .from('operational_alerts')
+        .select('id,title,message,created_at,alert_type')
+        .eq('audience', 'internal')
+        .eq('status', 'pending')
+        .order('created_at', { ascending: false })
+        .limit(20)
+    ]);
+
+    if (alertsRes.error) {
+      console.error('Error cargando avisos internos:', alertsRes.error);
+    }
+
+    const internalAlerts = alertsRes.data || [];
+
+    const rows = adminBookings
+      .filter(x =>
+        filter === 'all' || x.status === filter
+      )
+      .sort((a, b) => {
+        const dateA =
+          new Date(a.time_slots?.starts_at || 0);
+
+        const dateB =
+          new Date(b.time_slots?.starts_at || 0);
+
+        return dateA - dateB;
+      });
+
+    const visibleAlerts =
+      internalAlerts.slice(0, 3);
+
+    const alertsHtml = internalAlerts.length
+      ? `
+        <section class="card" style="border-left:5px solid #755817">
+          <div class="row">
+            <div>
+              <h3>
+                🔔 ${internalAlerts.length}
+                ${
+                  internalAlerts.length === 1
+                    ? 'aviso interno pendiente'
+                    : 'avisos internos pendientes'
+                }
+              </h3>
+              <div class="muted">
+                Cambios que requieren atención de la Hípica
+              </div>
+            </div>
+          </div>
+
+          ${visibleAlerts.map(a => `
+            <div
+              style="
+                padding:10px 0;
+                border-top:1px solid var(--line);
+              "
+            >
+              <strong>${esc(a.title)}</strong>
+
+              <div class="muted" style="margin-top:4px">
+                ${esc(a.message)}
+              </div>
+
+              <div
+                class="muted"
+                style="font-size:12px;margin-top:4px"
+              >
+                ${new Date(a.created_at).toLocaleString(
+                  'es-ES'
+                )}
+              </div>
+            </div>
+          `).join('')}
+
+          ${
+            internalAlerts.length > 3
+              ? `
+                <div class="muted" style="margin-top:8px">
+                  + ${internalAlerts.length - 3}
+                  aviso(s) más
+                </div>
+              `
+              : ''
+          }
+
+          <button
+            id="adminSeeAlerts"
+            class="secondary"
+            type="button"
+            style="margin-top:12px"
+          >
+            Ver todos los avisos
+          </button>
+        </section>
+      `
+      : '';
+
+    content.innerHTML = `
+      <section class="hero">
+        <h2>Panel de la Hípica</h2>
+
+        <div>
+          ${
+            adminBookings.filter(
+              x => x.status === 'pending'
+            ).length
+          }
+          solicitudes pendientes
   async function startReschedule(id) {
     const b=adminBookings.find(x=>x.id===id);
     if(!b?.time_slots?.starts_at) return toast('No se ha podido recuperar el horario actual.');
