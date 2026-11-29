@@ -35,38 +35,82 @@
   }
 
   async function loadAdminBookings() {
-  // Cargamos reservas + time slot. El nombre operativo vive ahora en customers (client_id),
-  // mientras que las reservas antiguas pueden seguir dependiendo de profiles (customer_id).
   const result = await db
     .from('bookings')
     .select('*, time_slots(starts_at,ends_at,services(name,duration_minutes))')
-    .in('status', ['pending','confirmed'])
+    .in('status', ['pending', 'confirmed'])
     .order('requested_at', { ascending: true });
 
   if (result.error) throw result.error;
 
   const bookings = result.data || [];
-  const clientIds = [...new Set(bookings.map(b => b.client_id).filter(Boolean))];
-  const profileIds = [...new Set(bookings.map(b => b.customer_id).filter(Boolean))];
 
-  const [clientsRes, profilesRes] = await Promise.all([
+  const clientIds = [
+    ...new Set(bookings.map(b => b.client_id).filter(Boolean))
+  ];
+
+  const profileIds = [
+    ...new Set(bookings.map(b => b.customer_id).filter(Boolean))
+  ];
+
+  const bookingIds = bookings.map(b => b.id);
+
+  const [clientsRes, profilesRes, participantsRes] = await Promise.all([
     clientIds.length
-      ? db.from('customers').select('id,full_name,phone').in('id', clientIds)
+      ? db
+          .from('customers')
+          .select('id,full_name,phone')
+          .in('id', clientIds)
       : Promise.resolve({ data: [], error: null }),
+
     profileIds.length
-      ? db.from('profiles').select('id,full_name,phone').in('id', profileIds)
+      ? db
+          .from('profiles')
+          .select('id,full_name,phone')
+          .in('id', profileIds)
+      : Promise.resolve({ data: [], error: null }),
+
+    bookingIds.length
+      ? db
+          .from('booking_participants')
+          .select('booking_id,full_name,is_minor,age,rider_level,notes,created_at')
+          .in('booking_id', bookingIds)
+          .order('created_at', { ascending: true })
       : Promise.resolve({ data: [], error: null })
   ]);
 
   if (clientsRes.error) console.error(clientsRes.error);
   if (profilesRes.error) console.error(profilesRes.error);
+  if (participantsRes.error) console.error(participantsRes.error);
 
-  const clientsById = Object.fromEntries((clientsRes.data || []).map(c => [c.id, c]));
-  const profilesById = Object.fromEntries((profilesRes.data || []).map(p => [p.id, p]));
+  const clientsById = Object.fromEntries(
+    (clientsRes.data || []).map(c => [c.id, c])
+  );
+
+  const profilesById = Object.fromEntries(
+    (profilesRes.data || []).map(p => [p.id, p])
+  );
+
+  const participantsByBooking = {};
+
+  (participantsRes.data || []).forEach(p => {
+    if (!participantsByBooking[p.booking_id]) {
+      participantsByBooking[p.booking_id] = [];
+    }
+
+    participantsByBooking[p.booking_id].push(p);
+  });
 
   adminBookings = bookings.map(b => ({
     ...b,
-    customer: clientsById[b.client_id] || profilesById[b.customer_id] || null
+
+    customer:
+      clientsById[b.client_id] ||
+      profilesById[b.customer_id] ||
+      null,
+
+    participants:
+      participantsByBooking[b.id] || []
   }));
 }
 
