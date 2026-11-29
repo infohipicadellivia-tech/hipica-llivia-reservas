@@ -516,9 +516,20 @@
       );
     }
 
-    return toast(
-      'No se pudo crear la reserva.'
-    );
+   console.error(
+  'ADMIN_CREATE_BOOKING ERROR COMPLETO',
+  createError
+);
+
+return toast(
+  'No se pudo crear la reserva: ' +
+  (
+    createError?.message ||
+    createError?.details ||
+    createError?.hint ||
+    'Error desconocido'
+  )
+);
   }
 
   /*
