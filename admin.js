@@ -310,11 +310,53 @@ if (b.status === 'pending') {
         <span class="status ${b.status}">${esc(adminStatusLabels[b.status] || b.status)}</span>
       </div>
       <div class="admin-meta">
-        <div><strong>Fecha</strong><br>${slot.starts_at ? esc(formatDate(slot.starts_at)) : 'Sin fecha'}</div>
-        <div><strong>Hora</strong><br>${slot.starts_at ? esc(formatHour(slot.starts_at)) : 'Sin hora'}</div>
-        <div><strong>Saldo a consumir</strong><br>${Number(b.credit_cost || 0)} sesión(es)</div>
-        <div><strong>Teléfono</strong><br>${esc(customer.phone || 'No informado')}</div>
-      </div>
+  <div>
+    <strong>Fecha</strong><br>
+    ${slot.starts_at
+      ? esc(formatDate(slot.starts_at))
+      : 'Sin fecha'}
+  </div>
+
+  <div>
+    <strong>Hora</strong><br>
+    ${slot.starts_at
+      ? esc(formatHour(slot.starts_at))
+      : 'Sin hora'}
+  </div>
+
+  <div>
+    <strong>Duración</strong><br>
+    ${
+      Number(b.duration_minutes) === 60
+        ? '1 h'
+        : Number(b.duration_minutes) === 90
+          ? '1 h 30 min'
+          : Number(b.duration_minutes) === 120
+            ? '2 h'
+            : `${Number(b.duration_minutes || 0)} min`
+    }
+  </div>
+
+  <div>
+    <strong>Modalidad</strong><br>
+    ${
+      b.pass_id
+        ? `🎟️ Bono · ${Number(b.credit_cost || 0)} crédito(s)`
+        : b.status === 'pending_guarantee'
+          ? '💳 Garantía con tarjeta pendiente'
+          : '💶 Pago en Hípica'
+    }
+  </div>
+
+  <div>
+    <strong>Teléfono</strong><br>
+    ${esc(
+      customer.phone ||
+      b.contact_phone ||
+      'No informado'
+    )}
+  </div>
+</div>
        ${participantsHtml}
       ${b.customer_notes ? `<div class="notice"><strong>Observaciones:</strong> ${esc(b.customer_notes)}</div>` : ''}
       ${actions}
