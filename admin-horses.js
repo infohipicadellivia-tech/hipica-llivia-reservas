@@ -138,7 +138,7 @@
   async function openHorse(horseId) {
     currentHorseId = horseId;
 
-   const [h, health, docs, charges] = await Promise.all([
+const [h, health, docs, charges] = await Promise.all([
   db.from('horses')
     .select('*')
     .eq('id', horseId)
@@ -157,17 +157,17 @@
   db.from('horse_charges')
     .select('*')
     .eq('horse_id', horseId)
-  * .order('charge_date', { ascending* false })
+    .order('charge_date', { ascending: false })
 ]);
 
-   if (h.error || healt*.error || docs.error || charges.er*or) {
+if (h.error || health.error || docs.error || charges.error) {
   console.error(h.error || health.error || docs.error || charges.error);
   return toast('No se pudo cargar la ficha del caballo.');
 }
 
     const horse = h.data;
-    const horseCharges = charges.data || [];
-    const allDocs = docs.data || [];
+const horseCharges = charges.data || [];
+const allDocs = docs.data || [];
     const photos = allDocs.filter(x => x.document_type === 'photo');
     const documents = allDocs.filter(x => x.document_type !== 'photo');
     const photo = photos.find(x => x.id === horse.primary_photo_document_id) || photos[0];
