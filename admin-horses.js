@@ -257,7 +257,7 @@ ${horseCharges.length
         </div>
 
         <h3>${Number(x.amount).toFixed(2)} €</h3>
-${x.status === 'pending' ? `
+${String(x.status).trim() === 'pending' ? `
   <button
     class="secondary"
     type="button"
