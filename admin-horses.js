@@ -264,7 +264,6 @@ ${horseCharges.length
   : '<div class="card muted">Todavía no hay cargos registrados.</div>'
 }
 
-<h2>🩺 Salud</h2>
       <h2>🩺 Salud</h2>
       <section class="card">
         <label>Tipo<select id="healthType">${Object.entries(healthLabel).map(([v,l]) => `<option value="${v}">${l}</option>`).join('')}</select></label>
@@ -298,6 +297,7 @@ ${horseCharges.length
 
     $('#horseDetailBack').onclick = () => openHorses(horseClientId);
     $('#uploadHorsePhoto').onclick = uploadPhoto;
+    $('#addCharge').onclick = addCharge;
     $('#addHealth').onclick = addHealth;
     $('#saveHorseCare').onclick = saveCareNotes;
     $('#uploadHorseDoc').onclick = uploadHorseDocument;
@@ -306,7 +306,44 @@ ${horseCharges.length
     content.querySelectorAll('[data-hdoc-delete]').forEach(b => b.onclick = () => deleteHorseDocument(b.dataset.hdocDelete, documents));
     if (photo) renderSignedPhoto(photo);
   }
+async function addCharge() {
+  const chargeDate = $('#chargeDate').value;
+  const amountValue = $('#chargeAmount').value;
+  const amount = Number(amountValue);
+  const status = $('#chargeStatus').value;
 
+  if (!chargeDate) {
+    return toast('Indica la fecha del cargo.');
+  }
+
+  if (amountValue === '' || !Number.isFinite(amount) || amount < 0) {
+    return toast('Indica un importe válido.');
+  }
+
+  const charge = {
+    horse_id: currentHorseId,
+    charge_type: $('#chargeType').value,
+    description: $('#chargeDescription').value.trim() || null,
+    charge_date: chargeDate,
+    amount: amount,
+    status: status,
+    paid_at: status === 'paid' ? new Date().toISOString() : null,
+    notes: $('#chargeNotes').value.trim() || null,
+    created_by: state.user.id
+  };
+
+  const { error } = await db
+    .from('horse_charges')
+    .insert(charge);
+
+  if (error) {
+    console.error('Error al crear el cargo:', error);
+    return toast('No se pudo añadir el cargo: ' + (error.message || 'Error desconocido'));
+  }
+
+  toast('Cargo añadido correctamente.');
+  await openHorse(currentHorseId);
+}
   async function saveCareNotes() {
     const { error } = await db.rpc('admin_update_horse_care_notes', {
       p_horse_id: currentHorseId,
