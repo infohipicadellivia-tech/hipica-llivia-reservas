@@ -69,4 +69,5 @@
   }
 
   const timer=setInterval(()=>{if(state.profile){install();clearInterval(timer)}},250);
+window.openAdminAlerts = () => openAlerts('pending', 'internal');
 })();
