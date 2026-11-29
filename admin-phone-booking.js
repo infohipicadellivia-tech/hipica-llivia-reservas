@@ -542,6 +542,16 @@
     !pass &&
     guaranteeCalculation
       ?.requires_card === true;
+   console.log(
+  'STRIPE PHONE GUARANTEE',
+  {
+    pass,
+    guaranteeCalculation,
+    requiresGuarantee,
+    bookingId,
+    createdBookingData
+  }
+);
 
   let guaranteeUrl = null;
 
