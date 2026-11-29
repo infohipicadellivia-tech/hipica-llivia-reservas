@@ -26,12 +26,18 @@
   function renderList(filter=''){
     const f=filter.toLowerCase();
     const rows=clients.filter(c=>!f||c.full_name?.toLowerCase().includes(f)||c.phone?.includes(filter)||c.email?.toLowerCase().includes(f));
-    content.innerHTML=`<button id="clBack" class="ghost">← Volver</button><h2>Clientes</h2>
+   content.innerHTML=`<button id="clBack" class="ghost">← Volver</button>
+<h2>Clientes</h2>
+
+<button id="newAdminClient" class="primary calendar-launch" type="button">
+  ＋ Nuevo cliente
+</button>
       <label>Buscar por nombre, teléfono o email<input id="clSearch" value="${esc(filter)}" placeholder="Ej. Maria o 600123123"></label>
       <div id="clRows">${rows.map(c=>`<button class="service-card" data-client="${c.client_id}" type="button"><div class="row"><div><h3>${esc(c.full_name)}</h3><div class="muted">${esc(c.phone||'Sin teléfono')}${c.email?' · '+esc(c.email):''}</div><div class="muted">
   ${c.auth_user_id ? '🌐 Usuario web: Sí' : 'Usuario web: No'}
 </div></div><div style="text-align:right"><strong>${Number(c.visible_credit_total||0)} créditos</strong><div class="muted">${c.active_pass_count} bono(s)</div></div></div></button>`).join('')||'<div class="card muted">No hay clientes.</div>'}</div>`;
     $('#clBack').onclick=()=>setView('admin');
+    $('#newAdminClient').onclick = renderNewClient;
     $('#clSearch').oninput=e=>renderList(e.target.value);
     content.querySelectorAll('[data-client]').forEach(b=>b.onclick=()=>openClient(b.dataset.client));
   }
@@ -124,7 +130,103 @@
     content.querySelectorAll('[data-adjust]').forEach(b=>b.onclick=()=>adjustPass(b.dataset.adjust,Number(b.dataset.delta)));
     content.querySelectorAll('[data-moves]').forEach(b=>b.onclick=()=>showMovements(b.dataset.moves));
   }
+function renderNewClient() {
+  content.innerHTML = `
+    <button id="newClientBack" class="ghost" type="button">
+      ← Clientes
+    </button>
 
+    <h2>＋ Nuevo cliente</h2>
+
+    <section class="card">
+      <label>
+        Nombre y apellidos *
+        <input id="adminNewClientName">
+      </label>
+
+      <label>
+        Teléfono *
+        <input id="adminNewClientPhone" type="tel">
+      </label>
+
+      <label>
+        Email
+        <input id="adminNewClientEmail" type="email">
+      </label>
+
+      <label>
+        Observaciones
+        <textarea id="adminNewClientNotes" rows="3"></textarea>
+      </label>
+
+      <button id="adminCreateClient" class="primary" type="button">
+        Crear cliente
+      </button>
+    </section>
+  `;
+
+  $('#newClientBack').onclick = () => renderList();
+
+  $('#adminCreateClient').onclick = createAdminClient;
+}
+
+async function createAdminClient() {
+  const name = $('#adminNewClientName').value.trim();
+  const phone = $('#adminNewClientPhone').value.trim();
+  const email =
+    $('#adminNewClientEmail').value.trim() || null;
+  const notes =
+    $('#adminNewClientNotes').value.trim() || null;
+
+  if (!name) {
+    return toast('Indica el nombre y apellidos.');
+  }
+
+  if (!phone) {
+    return toast('Indica el teléfono.');
+  }
+
+  const button = $('#adminCreateClient');
+  button.disabled = true;
+  button.textContent = 'Creando…';
+
+  const { data, error } = await db.rpc(
+    'admin_create_customer',
+    {
+      p_full_name: name,
+      p_phone: phone,
+      p_email: email,
+      p_notes: notes
+    }
+  );
+
+  button.disabled = false;
+  button.textContent = 'Crear cliente';
+
+  if (error) {
+    console.error(error);
+
+    const message = error.message || '';
+
+    if (message.includes('INVALID_EMAIL')) {
+      return toast('El email no es válido.');
+    }
+
+    return toast('No se pudo crear el cliente.');
+  }
+
+  const customer = Array.isArray(data)
+    ? data[0]
+    : data;
+
+  toast('Cliente creado correctamente.');
+
+  await openClients();
+
+  if (customer?.id) {
+    await openClient(customer.id);
+  }
+}
   async function issuePass(clientId){
     const code=$('#productSelect').value,expiry=$('#passExpiry').value||null;
     if(!confirm('¿Crear este bono para el cliente?'))return;
