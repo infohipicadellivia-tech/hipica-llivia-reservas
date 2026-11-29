@@ -138,18 +138,35 @@
   async function openHorse(horseId) {
     currentHorseId = horseId;
 
-    const [h, health, docs] = await Promise.all([
-      db.from('horses').select('*').eq('id', horseId).single(),
-      db.from('horse_health_events').select('*').eq('horse_id', horseId).order('event_date', { ascending: false }),
-      db.from('horse_documents').select('*').eq('horse_id', horseId).order('created_at', { ascending: false })
-    ]);
+   const [h, health, docs, charges] = await Promise.all([
+  db.from('horses')
+    .select('*')
+    .eq('id', horseId)
+    .single(),
 
-    if (h.error || health.error || docs.error) {
-      console.error(h.error || health.error || docs.error);
-      return toast('No se pudo cargar la ficha del caballo.');
-    }
+  db.from('horse_health_events')
+    .select('*')
+    .eq('horse_id', horseId)
+    .order('event_date', { ascending: false }),
+
+  db.from('horse_documents')
+    .select('*')
+    .eq('horse_id', horseId)
+    .order('created_at', { ascending: false }),
+
+  db.from('horse_charges')
+    .select('*')
+    .eq('horse_id', horseId)
+  * .order('charge_date', { ascending* false })
+]);
+
+   if (h.error || healt*.error || docs.error || charges.er*or) {
+  console.error(h.error || health.error || docs.error || charges.error);
+  return toast('No se pudo cargar la ficha del caballo.');
+}
 
     const horse = h.data;
+    const horseCharges = charges.data || [];
     const allDocs = docs.data || [];
     const photos = allDocs.filter(x => x.document_type === 'photo');
     const documents = allDocs.filter(x => x.document_type !== 'photo');
