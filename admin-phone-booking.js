@@ -402,17 +402,16 @@
       .checkAdminCapacityBeforeCreate ===
     'function'
   ) {
-    const capacityCheck =
-      await window
-        .checkAdminCapacityBeforeCreate(
-          service,
-          startAt.toISOString(),
-          count,
-          participants.map(
-            item =>
-              item.rider_level
-          )
-        );
+   const capacityCheck =
+  await window.checkAdminCapacityBeforeCreate(
+    service,
+    startAt.toISOString(),
+    duration,
+    count,
+    participants.map(
+      item => item.rider_level
+    )
+  );
 
     if (!capacityCheck.allow) {
       return;
