@@ -222,14 +222,18 @@ const participantsHtml = participants.length
     ]);
 
     if (alertsRes.error) {
-      console.error('Error cargando avisos internos:', alertsRes.error);
+      console.error(
+        'Error cargando avisos internos:',
+        alertsRes.error
+      );
     }
 
     const internalAlerts = alertsRes.data || [];
 
     const rows = adminBookings
       .filter(x =>
-        filter === 'all' || x.status === filter
+        filter === 'all' ||
+        x.status === filter
       )
       .sort((a, b) => {
         const dateA =
@@ -246,22 +250,18 @@ const participantsHtml = participants.length
 
     const alertsHtml = internalAlerts.length
       ? `
-        <section class="card" style="border-left:5px solid #755817">
-          <div class="row">
-            <div>
-              <h3>
-                🔔 ${internalAlerts.length}
-                ${
-                  internalAlerts.length === 1
-                    ? 'aviso interno pendiente'
-                    : 'avisos internos pendientes'
-                }
-              </h3>
-              <div class="muted">
-                Cambios que requieren atención de la Hípica
-              </div>
-            </div>
-          </div>
+        <section
+          class="card"
+          style="border-left:5px solid #755817"
+        >
+          <h3>
+            🔔 ${internalAlerts.length}
+            ${
+              internalAlerts.length === 1
+                ? 'aviso interno pendiente'
+                : 'avisos internos pendientes'
+            }
+          </h3>
 
           ${visibleAlerts.map(a => `
             <div
@@ -270,9 +270,14 @@ const participantsHtml = participants.length
                 border-top:1px solid var(--line);
               "
             >
-              <strong>${esc(a.title)}</strong>
+              <strong>
+                ${esc(a.title)}
+              </strong>
 
-              <div class="muted" style="margin-top:4px">
+              <div
+                class="muted"
+                style="margin-top:4px"
+              >
                 ${esc(a.message)}
               </div>
 
@@ -280,9 +285,9 @@ const participantsHtml = participants.length
                 class="muted"
                 style="font-size:12px;margin-top:4px"
               >
-                ${new Date(a.created_at).toLocaleString(
-                  'es-ES'
-                )}
+                ${new Date(
+                  a.created_at
+                ).toLocaleString('es-ES')}
               </div>
             </div>
           `).join('')}
@@ -290,7 +295,10 @@ const participantsHtml = participants.length
           ${
             internalAlerts.length > 3
               ? `
-                <div class="muted" style="margin-top:8px">
+                <div
+                  class="muted"
+                  style="margin-top:8px"
+                >
                   + ${internalAlerts.length - 3}
                   aviso(s) más
                 </div>
@@ -321,6 +329,102 @@ const participantsHtml = participants.length
             ).length
           }
           solicitudes pendientes
+        </div>
+      </section>
+
+      ${alertsHtml}
+
+      <div class="admin-tabs">
+        <button
+          type="button"
+          class="${
+            filter === 'pending'
+              ? 'secondary'
+              : 'ghost'
+          }"
+          data-filter="pending"
+        >
+          Pendientes
+        </button>
+
+        <button
+          type="button"
+          class="${
+            filter === 'confirmed'
+              ? 'secondary'
+              : 'ghost'
+          }"
+          data-filter="confirmed"
+        >
+          Confirmadas
+        </button>
+
+        <button
+          type="button"
+          class="${
+            filter === 'all'
+              ? 'secondary'
+              : 'ghost'
+          }"
+          data-filter="all"
+        >
+          Todas activas
+        </button>
+      </div>
+
+      ${
+        rows.length
+          ? rows.map(adminCard).join('')
+          : `
+            <div class="card admin-empty">
+              No hay reservas en esta categoría.
+            </div>
+          `
+      }
+    `;
+
+    content
+      .querySelectorAll('[data-filter]')
+      .forEach(x => {
+        x.onclick = () =>
+          renderAdmin(x.dataset.filter);
+      });
+
+    content
+      .querySelectorAll('[data-action]')
+      .forEach(x => {
+        x.onclick = () =>
+          runAdminAction(
+            x.dataset.action,
+            x.dataset.id
+          );
+      });
+
+    const alertsButton =
+      content.querySelector('#adminSeeAlerts');
+
+    if (alertsButton) {
+      alertsButton.onclick = () => {
+        if (
+          typeof window.openAdminAlerts ===
+          'function'
+        ) {
+          window.openAdminAlerts();
+        } else {
+          toast(
+            'No se ha cargado la Bandeja de avisos.'
+          );
+        }
+      };
+    }
+
+  } catch (e) {
+    console.error(e);
+
+    content.innerHTML =
+      '<div class="card error">No se ha podido cargar el panel. Revisa los permisos y vuelve a intentarlo.</div>';
+  }
+}
   async function startReschedule(id) {
     const b=adminBookings.find(x=>x.id===id);
     if(!b?.time_slots?.starts_at) return toast('No se ha podido recuperar el horario actual.');
