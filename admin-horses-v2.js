@@ -306,7 +306,7 @@ $('#chargeDate').value = new Intl.DateTimeFormat('sv-SE').format(new Date());
     $('#horseDetailBack').onclick = () => openHorses(horseClientId);
     $('#uploadHorsePhoto').onclick = uploadPhoto;
     $('#addCharge').onclick = addCharge;
-    content.querySelectorAll('[data-charge-paid]').forEach(b => {
+   content.querySelectorAll('[data-charge-paid]').forEach(b => {
   b.onclick = () => markChargePaid(b.dataset.chargePaid);
 });
     $('#addHealth').onclick = addHealth;
