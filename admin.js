@@ -441,10 +441,11 @@ const participantsHtml = participants.length
     if(!Number.isInteger(n)||n<1||n>Math.min(av.data.length,12)) return;
     const target = av.data[n - 1];
 
-const duration =
-  Number(
-    b.time_slots?.services?.duration_minutes || 60
-  );
+const duration = Number(
+  b.duration_minutes ||
+  b.time_slots?.services?.duration_minutes ||
+  60
+);
 
 const openingHoursCheck = await db.rpc(
   'booking_within_opening_hours',
