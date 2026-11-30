@@ -4,20 +4,12 @@
       window.location.search
     ).get('consent');
 
-  /*
-    Sin ?consent=... la aplicación funciona
-    normalmente y este módulo no interviene.
-  */
-  if (!consentToken) {
-    return;
-  }
+  if (!consentToken) return;
 
   let initialized = false;
 
   function safeText(value) {
-    return String(
-      value ?? ''
-    )
+    return String(value ?? '')
       .replaceAll('&', '&amp;')
       .replaceAll('<', '&lt;')
       .replaceAll('>', '&gt;')
@@ -26,11 +18,10 @@
   }
 
   function documentHtml(text) {
-    return safeText(text)
-      .replaceAll(
-        '\n',
-        '<br>'
-      );
+    return safeText(text).replaceAll(
+      '\n',
+      '<br>'
+    );
   }
 
   function hideApplicationNavigation() {
@@ -40,8 +31,7 @@
       );
 
     if (bottomNav) {
-      bottomNav.style.display =
-        'none';
+      bottomNav.style.display = 'none';
     }
 
     const pageTitle =
@@ -55,7 +45,7 @@
     }
   }
 
-  function installConsentStyles() {
+  function installStyles() {
     if (
       document.querySelector(
         '#consentSigningStyles'
@@ -65,16 +55,14 @@
     }
 
     const style =
-      document.createElement(
-        'style'
-      );
+      document.createElement('style');
 
     style.id =
       'consentSigningStyles';
 
     style.textContent = `
       .consent-signature-wrap{
-        margin-top:16px;
+        margin-top:18px
       }
 
       .consent-signature-frame{
@@ -83,7 +71,7 @@
         border-radius:12px;
         overflow:hidden;
         background:#fff;
-        touch-action:none;
+        touch-action:none
       }
 
       .consent-signature-canvas{
@@ -92,43 +80,40 @@
         height:190px;
         background:#fff;
         cursor:crosshair;
-        touch-action:none;
+        touch-action:none
       }
 
       .consent-signature-help{
         margin-top:7px;
         color:var(--muted);
-        font-size:13px;
+        font-size:13px
       }
 
       .consent-signature-actions{
         display:flex;
         gap:8px;
         flex-wrap:wrap;
-        margin-top:10px;
+        margin-top:10px
       }
 
       .consent-signature-actions button{
         width:auto;
-        margin:0;
+        margin:0
       }
 
       .consent-document-text{
         margin-top:16px;
-        line-height:1.55;
-        white-space:normal;
+        line-height:1.55
       }
 
       @media(max-width:600px){
         .consent-signature-canvas{
-          height:170px;
+          height:170px
         }
       }
     `;
 
-    document.head.appendChild(
-      style
-    );
+    document.head.appendChild(style);
   }
 
   function renderLoading() {
@@ -168,14 +153,13 @@
 
         <p>
           El enlace puede haber caducado,
-          haber sido revocado, haberse utilizado
-          anteriormente o corresponder a un
-          documento que todavía no está activo.
+          haber sido revocado o haberse
+          utilizado anteriormente.
         </p>
 
         <p class="muted">
-          Solicita a Hípica de Llívia un nuevo
-          enlace de consentimiento.
+          Solicita a Hípica de Llívia
+          un nuevo enlace.
         </p>
       </div>
     `;
@@ -195,32 +179,25 @@
         </h2>
 
         <div>
-          ${safeText(
-            participantName
-          )}
+          ${safeText(participantName)}
         </div>
       </section>
 
       <div
         class="card"
-        style="
-          border-left:5px solid #176b3a;
-        "
+        style="border-left:5px solid #176b3a"
       >
         <strong>
-          La aceptación y la firma se han registrado
-          correctamente.
+          La aceptación y la firma se han
+          registrado correctamente.
         </strong>
 
         <div
           class="muted"
           style="margin-top:8px"
         >
-          Documento:
-          versión
-          ${safeText(
-            documentVersion
-          )}
+          Documento · versión
+          ${safeText(documentVersion)}
         </div>
 
         <div
@@ -230,9 +207,7 @@
           Fecha y hora:
           ${new Date(
             acceptedAt
-          ).toLocaleString(
-            'es-ES'
-          )}
+          ).toLocaleString('es-ES')}
         </div>
 
         <p style="margin-top:14px">
@@ -242,14 +217,6 @@
     `;
   }
 
-  /*
-    Configura el canvas para:
-
-    - ratón;
-    - dedo;
-    - lápiz digital;
-    - pantallas de distinta densidad.
-  */
   function setupSignatureCanvas() {
     const canvas =
       document.querySelector(
@@ -261,24 +228,20 @@
         '#consentSignatureClear'
       );
 
-    if (
-      !canvas ||
-      !clearButton
-    ) {
+    if (!canvas || !clearButton) {
       return null;
     }
 
-    const context =
-      canvas.getContext(
-        '2d'
-      );
+    const ctx =
+      canvas.getContext('2d');
 
     let drawing = false;
     let hasSignature = false;
+
     let lastX = 0;
     let lastY = 0;
 
-    function prepareCanvas() {
+    function prepare() {
       const rect =
         canvas.getBoundingClientRect();
 
@@ -287,13 +250,6 @@
           1,
           window.devicePixelRatio || 1
         );
-
-      const previousSignature =
-        hasSignature
-          ? canvas.toDataURL(
-              'image/png'
-            )
-          : null;
 
       canvas.width =
         Math.max(
@@ -311,7 +267,7 @@
           )
         );
 
-      context.setTransform(
+      ctx.setTransform(
         ratio,
         0,
         0,
@@ -320,46 +276,24 @@
         0
       );
 
-      context.fillStyle =
-        '#ffffff';
+      ctx.fillStyle = '#ffffff';
 
-      context.fillRect(
+      ctx.fillRect(
         0,
         0,
         rect.width,
         rect.height
       );
 
-      context.lineWidth = 2.2;
-      context.lineCap = 'round';
-      context.lineJoin = 'round';
-      context.strokeStyle =
-        '#18241f';
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = '#18241f';
 
-      /*
-        Conservamos la firma si cambia
-        la orientación del móvil.
-      */
-      if (previousSignature) {
-        const image =
-          new Image();
-
-        image.onload = () => {
-          context.drawImage(
-            image,
-            0,
-            0,
-            rect.width,
-            rect.height
-          );
-        };
-
-        image.src =
-          previousSignature;
-      }
+      hasSignature = false;
     }
 
-    function pointFromEvent(event) {
+    function point(event) {
       const rect =
         canvas.getBoundingClientRect();
 
@@ -374,63 +308,54 @@
       };
     }
 
-    function startDrawing(event) {
+    function start(event) {
       event.preventDefault();
 
       drawing = true;
 
-      const point =
-        pointFromEvent(event);
+      const p = point(event);
 
-      lastX = point.x;
-      lastY = point.y;
+      lastX = p.x;
+      lastY = p.y;
 
       try {
         canvas.setPointerCapture(
           event.pointerId
         );
       } catch {
-        /*
-          Algunos navegadores no necesitan
-          captura explícita.
-        */
+        // No es necesario en todos los navegadores.
       }
     }
 
     function draw(event) {
-      if (!drawing) {
-        return;
-      }
+      if (!drawing) return;
 
       event.preventDefault();
 
-      const point =
-        pointFromEvent(event);
+      const p = point(event);
 
-      context.beginPath();
+      ctx.beginPath();
 
-      context.moveTo(
+      ctx.moveTo(
         lastX,
         lastY
       );
 
-      context.lineTo(
-        point.x,
-        point.y
+      ctx.lineTo(
+        p.x,
+        p.y
       );
 
-      context.stroke();
+      ctx.stroke();
 
-      lastX = point.x;
-      lastY = point.y;
+      lastX = p.x;
+      lastY = p.y;
 
       hasSignature = true;
     }
 
-    function stopDrawing(event) {
-      if (!drawing) {
-        return;
-      }
+    function stop(event) {
+      if (!drawing) return;
 
       event.preventDefault();
 
@@ -441,59 +366,17 @@
           event.pointerId
         );
       } catch {
-        /*
-          Sin acción.
-        */
+        // Sin acción.
       }
     }
 
-    function clearSignature() {
-      const rect =
-        canvas.getBoundingClientRect();
-
-      context.save();
-
-      context.setTransform(
-        1,
-        0,
-        0,
-        1,
-        0,
-        0
-      );
-
-      context.clearRect(
-        0,
-        0,
-        canvas.width,
-        canvas.height
-      );
-
-      context.restore();
-
-      context.fillStyle =
-        '#ffffff';
-
-      context.fillRect(
-        0,
-        0,
-        rect.width,
-        rect.height
-      );
-
-      context.lineWidth = 2.2;
-      context.lineCap = 'round';
-      context.lineJoin = 'round';
-      context.strokeStyle =
-        '#18241f';
-
-      hasSignature = false;
-      drawing = false;
+    function clear() {
+      prepare();
     }
 
     canvas.addEventListener(
       'pointerdown',
-      startDrawing
+      start
     );
 
     canvas.addEventListener(
@@ -503,39 +386,22 @@
 
     canvas.addEventListener(
       'pointerup',
-      stopDrawing
+      stop
     );
 
     canvas.addEventListener(
       'pointercancel',
-      stopDrawing
+      stop
     );
 
-    canvas.addEventListener(
-      'pointerleave',
-      event => {
-        if (
-          event.buttons === 0
-        ) {
-          stopDrawing(event);
-        }
-      }
-    );
+    clearButton.onclick = clear;
 
-    clearButton.onclick =
-      clearSignature;
-
-    prepareCanvas();
+    prepare();
 
     return {
-      canvas,
-
       hasSignature() {
         return hasSignature;
       },
-
-      clear:
-        clearSignature,
 
       toDataUrl() {
         return canvas.toDataURL(
@@ -551,7 +417,7 @@
       'minor';
 
     hideApplicationNavigation();
-    installConsentStyles();
+    installStyles();
 
     content.innerHTML = `
       <section class="hero">
@@ -600,8 +466,8 @@
         <h3>
           ${
             isMinor
-              ? 'Adulto que autoriza'
-              : 'Persona que acepta'
+              ? 'Datos del adulto que autoriza'
+              : 'Datos de la persona que firma'
           }
         </h3>
 
@@ -651,6 +517,46 @@
               >
             `
         }
+
+        <label>
+          Tipo de documento *
+
+          <select
+            id="consentDocumentType"
+          >
+            <option value="">
+              Selecciona una opción
+            </option>
+
+            <option value="dni">
+              DNI
+            </option>
+
+            <option value="nie">
+              NIE
+            </option>
+
+            <option value="passport">
+              Pasaporte
+            </option>
+
+            <option value="other">
+              Otro documento oficial
+            </option>
+          </select>
+        </label>
+
+        <label>
+          Número de documento *
+
+          <input
+            id="consentDocumentNumber"
+            type="text"
+            maxlength="50"
+            autocomplete="off"
+            placeholder="Número de identificación"
+          >
+        </label>
 
         <div
           class="consent-signature-wrap"
@@ -762,9 +668,7 @@
         '#consentValidation'
       );
 
-    function showValidation(
-      message
-    ) {
+    function showValidation(message) {
       validation.textContent =
         message;
 
@@ -784,6 +688,18 @@
             '#consentSignerRole'
           ).value;
 
+        const documentType =
+          document.querySelector(
+            '#consentDocumentType'
+          ).value;
+
+        const documentNumber =
+          document.querySelector(
+            '#consentDocumentNumber'
+          ).value
+            .trim()
+            .toUpperCase();
+
         const explicitAcceptance =
           document.querySelector(
             '#consentExplicitAcceptance'
@@ -792,8 +708,7 @@
         validation.style.display =
           'none';
 
-        validation.textContent =
-          '';
+        validation.textContent = '';
 
         if (!signerName) {
           showValidation(
@@ -809,6 +724,22 @@
         ) {
           showValidation(
             'Indica la relación de la persona adulta con el menor.'
+          );
+
+          return;
+        }
+
+        if (!documentType) {
+          showValidation(
+            'Selecciona el tipo de documento de identidad.'
+          );
+
+          return;
+        }
+
+        if (!documentNumber) {
+          showValidation(
+            'Indica el número del documento de identidad.'
           );
 
           return;
@@ -843,17 +774,16 @@
           return;
         }
 
-        submitButton.disabled =
-          true;
+        submitButton.disabled = true;
 
         submitButton.textContent =
           'Subiendo firma…';
 
         /*
-          Primero subimos la firma.
+          1. Subimos la firma.
 
           La Edge Function valida el token
-          y vincula la ruta del PNG al token.
+          y guarda el PNG en el bucket privado.
         */
         const {
           data: signatureData,
@@ -873,8 +803,7 @@
 
         if (
           signatureError ||
-          signatureData?.success !==
-            true
+          signatureData?.success !== true
         ) {
           console.error(
             'Error subiendo firma:',
@@ -917,7 +846,7 @@
             )
           ) {
             showValidation(
-              'El documento de consentimiento todavía no está activo.'
+              'El documento de consentimiento no está disponible.'
             );
           } else {
             showValidation(
@@ -925,8 +854,7 @@
             );
           }
 
-          submitButton.disabled =
-            false;
+          submitButton.disabled = false;
 
           submitButton.textContent =
             isMinor
@@ -936,14 +864,13 @@
           return;
         }
 
+        /*
+          2. Con la firma ya vinculada
+          al token, registramos el consentimiento.
+        */
         submitButton.textContent =
           'Registrando consentimiento…';
 
-        /*
-          Solo después de que la firma esté
-          subida y vinculada al token,
-          registramos la aceptación.
-        */
         const {
           data: acceptanceRows,
           error: acceptanceError
@@ -958,6 +885,12 @@
 
             p_signer_role:
               signerRole,
+
+            p_signer_document_type:
+              documentType,
+
+            p_signer_document_number:
+              documentNumber,
 
             p_explicit_acceptance:
               true
@@ -980,7 +913,23 @@
             )
           ) {
             showValidation(
-              'La firma no quedó vinculada correctamente. Vuelve a dibujarla e inténtalo de nuevo.'
+              'La firma no quedó vinculada correctamente. Vuelve a intentarlo.'
+            );
+          } else if (
+            message.includes(
+              'INVALID_SIGNER_DOCUMENT_TYPE'
+            )
+          ) {
+            showValidation(
+              'El tipo de documento indicado no es válido.'
+            );
+          } else if (
+            message.includes(
+              'SIGNER_DOCUMENT_NUMBER_REQUIRED'
+            )
+          ) {
+            showValidation(
+              'Debes indicar el número del documento.'
             );
           } else if (
             message.includes(
@@ -1015,8 +964,7 @@
             );
           }
 
-          submitButton.disabled =
-            false;
+          submitButton.disabled = false;
 
           submitButton.textContent =
             isMinor
@@ -1081,7 +1029,6 @@
 
     if (!consent) {
       renderUnavailable();
-
       return;
     }
 
@@ -1089,9 +1036,7 @@
   }
 
   function initialize() {
-    if (initialized) {
-      return;
-    }
+    if (initialized) return;
 
     if (
       typeof db === 'undefined' ||
