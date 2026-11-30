@@ -1195,21 +1195,76 @@ if (chargeHistoryButton) {
                 }
 
                 ${
-                  charge.resolution_reason
-                    ? `
-                      <div
-                        class="notice"
-                        style="margin-top:8px"
-                      >
-                        <strong>Motivo:</strong>
-                        ${esc(
-                          charge.resolution_reason
-                        )}
-                      </div>
-                    `
-                    : ''
-                }
+  charge.resolution_reason
+    ? `
+      <div
+        class="notice"
+        style="margin-top:8px"
+      >
+        <strong>
+          ${
+            charge.charge_status ===
+              'paid_external'
+              ? 'Resolución actual:'
+              : charge.charge_status ===
+                  'waived'
+                ? 'Motivo del cierre:'
+                : 'Resolución anterior:'
+          }
+        </strong>
 
+        ${esc(
+          charge.resolution_reason
+        )}
+      </div>
+    `
+    : ''
+}
+
+${
+  charge.reopened_at
+    ? `
+      <div
+        class="notice"
+        style="
+          margin-top:8px;
+          border-left:4px solid #755817;
+        "
+      >
+        <strong>
+          ↩ Historial de reapertura
+        </strong>
+
+        <div
+          class="muted"
+          style="margin-top:5px"
+        >
+          Reabierto:
+          ${new Date(
+            charge.reopened_at
+          ).toLocaleString(
+            'es-ES'
+          )}
+        </div>
+
+        ${
+          charge.reopen_reason
+            ? `
+              <div
+                style="margin-top:5px"
+              >
+                <strong>Motivo:</strong>
+                ${esc(
+                  charge.reopen_reason
+                )}
+              </div>
+            `
+            : ''
+        }
+      </div>
+    `
+    : ''
+}
                 ${
                   charge.resolved_at
                     ? `
@@ -1230,21 +1285,7 @@ if (chargeHistoryButton) {
                     : ''
                 }
 
-                ${
-                  charge.reopened_at
-                    ? `
-                      <div
-                        class="muted"
-                        style="font-size:12px;margin-top:6px"
-                      >
-                        Última reapertura:
-                        ${
-                          new Date(
-                            charge.reopened_at
-                          ).toLocaleString(
-                            'es-ES'
-                          )
-                        }
+                
 
                         ${
                           charge.reopen_reason
