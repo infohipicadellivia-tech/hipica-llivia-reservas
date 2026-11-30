@@ -2,6 +2,7 @@
   const ADMIN_ROLES = ['staff', 'admin'];
   let adminBookings = [];
   let adminReady = false;
+  let chargeHistoryFilter = 'all';
 
   const css = document.createElement('style');
   css.textContent = `
@@ -1030,6 +1031,44 @@ if (chargeHistoryButton) {
   }
 
   const charges = data || [];
+    const filteredCharges =
+  charges.filter(charge => {
+    if (chargeHistoryFilter === 'all') {
+      return true;
+    }
+
+    if (chargeHistoryFilter === 'stripe') {
+      return (
+        charge.charge_status ===
+        'succeeded'
+      );
+    }
+
+    if (chargeHistoryFilter === 'external') {
+      return (
+        charge.charge_status ===
+        'paid_external'
+      );
+    }
+
+    if (chargeHistoryFilter === 'waived') {
+      return (
+        charge.charge_status ===
+        'waived'
+      );
+    }
+
+    if (chargeHistoryFilter === 'pending') {
+      return (
+        charge.charge_status ===
+          'requires_action' ||
+        charge.charge_status ===
+          'failed'
+      );
+    }
+
+    return true;
+  });
 
   content.innerHTML = `
     <button
@@ -1041,10 +1080,73 @@ if (chargeHistoryButton) {
     </button>
 
     <h2>📚 Histórico de cobros</h2>
+<div
+  class="admin-tabs"
+  style="margin:12px 0"
+>
+  <button
+    type="button"
+    data-charge-history-filter="all"
+    class="${
+      chargeHistoryFilter === 'all'
+        ? 'secondary'
+        : 'ghost'
+    }"
+  >
+    Todos
+  </button>
 
+  <button
+    type="button"
+    data-charge-history-filter="stripe"
+    class="${
+      chargeHistoryFilter === 'stripe'
+        ? 'secondary'
+        : 'ghost'
+    }"
+  >
+    💳 Stripe
+  </button>
+
+  <button
+    type="button"
+    data-charge-history-filter="external"
+    class="${
+      chargeHistoryFilter === 'external'
+        ? 'secondary'
+        : 'ghost'
+    }"
+  >
+    💶 Externos
+  </button>
+
+  <button
+    type="button"
+    data-charge-history-filter="waived"
+    class="${
+      chargeHistoryFilter === 'waived'
+        ? 'secondary'
+        : 'ghost'
+    }"
+  >
+    ✓ Perdonados
+  </button>
+
+  <button
+    type="button"
+    data-charge-history-filter="pending"
+    class="${
+      chargeHistoryFilter === 'pending'
+        ? 'secondary'
+        : 'ghost'
+    }"
+  >
+    ⚠️ Pendientes
+  </button>
+</div>
     ${
-      charges.length
-        ? charges.map(charge => {
+      filteredCharges.length
+  ? filteredCharges.map(charge => {
             const amount =
               Number(
                 charge.amount || 0
@@ -1284,7 +1386,7 @@ ${
           }).join('')
         : `
           <div class="card muted">
-            Todavía no hay cobros registrados.
+            No hay cobros en esta categoría.
           </div>
         `
     }
@@ -1295,7 +1397,19 @@ ${
 
   $('#chargeHistoryBack').onclick =
     () => renderAdmin('pending');
+content
+  .querySelectorAll(
+    '[data-charge-history-filter]'
+  )
+  .forEach(button => {
+    button.onclick = async () => {
+      chargeHistoryFilter =
+        button.dataset
+          .chargeHistoryFilter;
 
+      await openChargeHistory();
+    };
+  });
   content
     .querySelectorAll(
       '[data-charge-reopen]'
