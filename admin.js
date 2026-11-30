@@ -988,24 +988,41 @@ ${pendingChargesHtml}
           result.token
         );
 
-      try {
-        await navigator.clipboard.writeText(
-          url
-        );
+    let copied = false;
 
-        alert(
-          'Enlace de consentimiento generado.\n\n' +
-          `Participante: ${result.participant_name}\n` +
-          `Versión: ${result.document_version}\n` +
-          'Caducidad: 72 horas.\n\n' +
-          'El enlace se ha copiado al portapapeles.'
-        );
-      } catch {
-        window.prompt(
-          'Copia este enlace de consentimiento:',
-          url
-        );
-      }
+try {
+  await navigator.clipboard.writeText(
+    url
+  );
+
+  copied = true;
+} catch (clipboardError) {
+  console.warn(
+    'No se pudo copiar automáticamente:',
+    clipboardError
+  );
+}
+
+alert(
+  'Enlace de consentimiento generado.\n\n' +
+  `Participante: ${result.participant_name}\n` +
+  `Versión: ${result.document_version}\n` +
+  'Caducidad: 72 horas.\n\n' +
+  (
+    copied
+      ? 'Se ha intentado copiar el enlace al portapapeles.'
+      : 'Copia el enlace en la siguiente ventana.'
+  )
+);
+
+/*
+  Lo mostramos SIEMPRE.
+  Así no dependemos del portapapeles.
+*/
+window.prompt(
+  'Copia este enlace de consentimiento:',
+  url
+);
 
       button.disabled = false;
       button.textContent =
