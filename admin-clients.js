@@ -54,6 +54,19 @@
         <button id="contactPrefs" class="secondary service-card" type="button"><strong>📞 Preferencias de contacto</strong><div class="muted">Canales para reservas y bonos</div></button>
         <button id="clientFiles" class="secondary service-card" type="button"><strong>📎 Archivos</strong><div class="muted">Fotos y documentos internos</div></button>
         <button id="clientHorses" class="secondary service-card" type="button"><strong>🐴 Caballos</strong><div class="muted">Pupilaje y ficha equina</div></button>
+        <button
+  id="clientConsents"
+  class="secondary service-card"
+  type="button"
+>
+  <strong>
+    📄 Consentimientos
+  </strong>
+
+  <div class="muted">
+    Participantes, autorizaciones y documentos firmados
+  </div>
+</button>
       </div>
       ${selected.auth_user_id ? `
   <button id="deleteWebAccess" class="secondary service-card" type="button">
@@ -77,6 +90,12 @@
     $('#contactPrefs').onclick=()=>window.openCustomerContactPreferences?window.openCustomerContactPreferences(id):toast('No se ha cargado Preferencias de contacto.');
     $('#clientFiles').onclick=()=>window.openCustomerFiles?window.openCustomerFiles(id):toast('No se ha cargado el módulo de archivos. Revisa index.html.');
     $('#clientHorses').onclick=()=>window.openCustomerHorses?window.openCustomerHorses(id):toast('No se ha cargado el módulo de Caballos. Revisa index.html.');
+    $('#clientConsents').onclick = () =>
+  window.openCustomerConsents
+    ? window.openCustomerConsents(id)
+    : toast(
+        'No se ha cargado el módulo de Consentimientos. Revisa index.html.'
+      );
     if (selected.auth_user_id) {
   $('#deleteWebAccess').onclick = async () => {
     const confirmed = confirm(
