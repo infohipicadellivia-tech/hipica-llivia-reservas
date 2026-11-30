@@ -642,6 +642,28 @@ const pendingChargesHtml =
               · Intentos:
               ${Number(charge.attempt_count || 0)}
             </div>
+            <div
+  class="admin-actions"
+  style="margin-top:10px"
+>
+  <button
+    class="secondary"
+    type="button"
+    data-charge-paid="${charge.charge_id}"
+    data-charge-amount="${charge.amount}"
+  >
+    💶 Cobrado por otra vía
+  </button>
+
+  <button
+    class="ghost"
+    type="button"
+    data-charge-waive="${charge.charge_id}"
+    data-charge-amount="${charge.amount}"
+  >
+    ✓ Perdonar penalización
+  </button>
+</div>
           </div>
         `).join('')}
       </section>
@@ -777,6 +799,193 @@ content
         El registro seguirá existiendo en
         operational_alerts como handled.
       */
+      await renderAdmin(filter);
+    };
+  });
+    /*
+  Resolver cobro pendiente por una vía
+  externa a Stripe.
+*/
+content
+  .querySelectorAll('[data-charge-paid]')
+  .forEach(button => {
+    button.onclick = async () => {
+      const chargeId =
+        button.dataset.chargePaid;
+
+      const amount =
+        Number(
+          button.dataset.chargeAmount || 0
+        );
+
+      const option = prompt(
+        `¿Cómo se han cobrado los ${amount.toLocaleString(
+          'es-ES',
+          {
+            minimumFractionDigits: 2,
+            maximumFractionDigits: 2
+          }
+        )} €?\n\n` +
+        '1 = Efectivo\n' +
+        '2 = Transferencia\n' +
+        '3 = TPV presencial\n\n' +
+        'Escribe 1, 2 o 3:'
+      );
+
+      if (!option) return;
+
+      const methods = {
+        '1': 'cash',
+        '2': 'transfer',
+        '3': 'card_terminal'
+      };
+
+      const method =
+        methods[option.trim()];
+
+      if (!method) {
+        return toast(
+          'Selecciona 1, 2 o 3.'
+        );
+      }
+
+      const reason =
+        prompt(
+          'Añade una nota o referencia del cobro:'
+        )?.trim();
+
+      if (!reason) {
+        return toast(
+          'Debes indicar una nota o referencia.'
+        );
+      }
+
+      if (
+        !confirm(
+          `¿Confirmas que se han cobrado ${amount.toLocaleString(
+            'es-ES',
+            {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2
+            }
+          )} € por otra vía?`
+        )
+      ) {
+        return;
+      }
+
+      button.disabled = true;
+      button.textContent =
+        'Guardando…';
+
+      const { error } = await db.rpc(
+        'admin_resolve_booking_charge',
+        {
+          p_charge_id: chargeId,
+          p_resolution: 'paid_external',
+          p_method: method,
+          p_reason: reason
+        }
+      );
+
+      if (error) {
+        console.error(
+          'Error resolviendo cobro:',
+          error
+        );
+
+        button.disabled = false;
+        button.textContent =
+          '💶 Cobrado por otra vía';
+
+        return toast(
+          'No se pudo registrar el cobro.'
+        );
+      }
+
+      toast(
+        'Cobro externo registrado correctamente.'
+      );
+
+      await renderAdmin(filter);
+    };
+  });
+
+
+/*
+  Perdonar completamente una penalización.
+*/
+content
+  .querySelectorAll('[data-charge-waive]')
+  .forEach(button => {
+    button.onclick = async () => {
+      const chargeId =
+        button.dataset.chargeWaive;
+
+      const amount =
+        Number(
+          button.dataset.chargeAmount || 0
+        );
+
+      const reason =
+        prompt(
+          'Motivo obligatorio para perdonar la penalización:'
+        )?.trim();
+
+      if (!reason) {
+        return toast(
+          'Debes indicar el motivo.'
+        );
+      }
+
+      if (
+        !confirm(
+          `¿Confirmas que quieres perdonar la penalización de ${amount.toLocaleString(
+            'es-ES',
+            {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2
+            }
+          )} €?\n\n` +
+          'El importe dejará de figurar como pendiente.'
+        )
+      ) {
+        return;
+      }
+
+      button.disabled = true;
+      button.textContent =
+        'Guardando…';
+
+      const { error } = await db.rpc(
+        'admin_resolve_booking_charge',
+        {
+          p_charge_id: chargeId,
+          p_resolution: 'waived',
+          p_method: 'waived',
+          p_reason: reason
+        }
+      );
+
+      if (error) {
+        console.error(
+          'Error perdonando penalización:',
+          error
+        );
+
+        button.disabled = false;
+        button.textContent =
+          '✓ Perdonar penalización';
+
+        return toast(
+          'No se pudo cerrar la penalización.'
+        );
+      }
+
+      toast(
+        'Penalización perdonada correctamente.'
+      );
+
       await renderAdmin(filter);
     };
   });
