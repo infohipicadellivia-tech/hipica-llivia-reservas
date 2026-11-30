@@ -206,13 +206,15 @@
     db
       .from('booking_schedule')
       .select('*')
-      .in(
-        'status',
-        [
-          'pending',
-          'confirmed'
-        ]
-      )
+     .in(
+  'status',
+  [
+    'pending',
+    'pending_guarantee',
+    'confirmed'
+  ]
+)
+
       .gte(
         'starts_at',
         start.toISOString()
@@ -483,30 +485,146 @@ if (
             1000
         );
 
-      const busy =
-        (bookings.data || [])
-          .some(booking => {
-            const bookingStart =
-              new Date(
-                booking.starts_at
-              );
+      /*
+  Reservas activas que se solapan con
+  la franja candidata.
+*/
+const overlappingBookings =
+  (bookings.data || [])
+    .filter(booking => {
+      const bookingStart =
+        new Date(booking.starts_at);
 
-            const bookingEnd =
-              new Date(
-                booking.ends_at
-              );
+      const bookingDuration =
+        Number(
+          booking.duration_minutes ||
+          (
+            (
+              new Date(booking.ends_at) -
+              bookingStart
+            ) / 60000
+          )
+        );
 
-            return (
-              slotStart <
-                bookingEnd &&
-              slotEnd >
-                bookingStart
-            );
-          });
+      const bookingEnd =
+        new Date(
+          bookingStart.getTime() +
+          bookingDuration * 60000
+        );
 
-      if (busy) {
-        continue;
-      }
+      return (
+        slotStart < bookingEnd &&
+        slotEnd > bookingStart
+      );
+    });
+
+/*
+  Una reserva solapada solo es compatible si
+  pertenece exactamente a la misma sesión:
+
+  - misma actividad;
+  - misma hora de inicio;
+  - misma duración.
+*/
+const incompatibleOverlap =
+  overlappingBookings.some(
+    booking => {
+      const bookingStart =
+        new Date(booking.starts_at);
+
+      const bookingDuration =
+        Number(
+          booking.duration_minutes ||
+          (
+            (
+              new Date(booking.ends_at) -
+              bookingStart
+            ) / 60000
+          )
+        );
+
+      const sameService =
+        booking.service_id ===
+        flow.service.id;
+
+      const sameStart =
+        Math.abs(
+          bookingStart.getTime() -
+          slotStart.getTime()
+        ) < 60000;
+
+      const sameDuration =
+        bookingDuration ===
+        Number(flow.duration);
+
+      return !(
+        sameService &&
+        sameStart &&
+        sameDuration
+      );
+    }
+  );
+
+if (incompatibleOverlap) {
+  continue;
+}
+
+/*
+  Calculamos la ocupación por personas de
+  la sesión compatible.
+*/
+const compatibleParticipants =
+  overlappingBookings.reduce(
+    (total, booking) => {
+      const bookingStart =
+        new Date(booking.starts_at);
+
+      const bookingDuration =
+        Number(
+          booking.duration_minutes ||
+          (
+            (
+              new Date(booking.ends_at) -
+              bookingStart
+            ) / 60000
+          )
+        );
+
+      const sameSession =
+        booking.service_id ===
+          flow.service.id &&
+        Math.abs(
+          bookingStart.getTime() -
+          slotStart.getTime()
+        ) < 60000 &&
+        bookingDuration ===
+          Number(flow.duration);
+
+      return sameSession
+        ? total +
+            Number(
+              booking.participant_count ||
+              1
+            )
+        : total;
+    },
+    0
+  );
+
+const recommendedCapacity =
+  Number(
+    flow.service
+      .recommended_capacity ||
+    6
+  );
+
+if (
+  compatibleParticipants +
+    Number(flow.count) >
+  recommendedCapacity
+) {
+  continue;
+}
 
       // -----------------------------
       // Horario válido
@@ -612,6 +730,52 @@ async function submit() {
   let stripeGuarantee = null;
 
   try {
+    /*
+  Validación final de disponibilidad antes
+  de abrir Stripe.
+
+  Evita pedir tarjeta y 3D Secure si la
+  franja ya no admite esta reserva.
+*/
+btn.textContent =
+  'Comprobando disponibilidad…';
+
+const {
+  data: availabilityData,
+  error: availabilityError
+} = await db.rpc(
+  'can_accept_web_booking',
+  {
+    p_service_id:
+      flow.service.id,
+
+    p_start_at:
+      flow.slot.toISOString(),
+
+    p_duration_minutes:
+      Number(flow.duration),
+
+    p_participant_count:
+      Number(flow.count)
+  }
+);
+
+if (availabilityError) {
+  console.error(
+    'Error comprobando disponibilidad:',
+    availabilityError
+  );
+
+  throw new Error(
+    'AVAILABILITY_CHECK_FAILED'
+  );
+}
+
+if (availabilityData !== true) {
+  throw new Error(
+    'SLOT_NO_LONGER_COMPATIBLE'
+  );
+}
     /*
       Antes de crear la reserva comprobamos si
       necesita garantía con tarjeta.
@@ -780,6 +944,26 @@ async function submit() {
       toast(
         'El horario seleccionado queda fuera del horario de apertura.'
       );
+   } else if (
+  message.includes(
+    'SLOT_NO_LONGER_COMPATIBLE'
+  ) ||
+  message.includes(
+    'TIME_OVERLAP'
+  )
+) {
+  toast(
+    'Esta franja ya no está disponible para la duración y el número de participantes seleccionados. Elige otra hora.'
+  );
+
+} else if (
+  message.includes(
+    'AVAILABILITY_CHECK_FAILED'
+  )
+) {
+  toast(
+    'No se pudo comprobar la disponibilidad. No se ha registrado ninguna tarjeta ni enviado la reserva.'
+  );
     } else {
       toast(
         'No se pudo crear la solicitud: ' +
