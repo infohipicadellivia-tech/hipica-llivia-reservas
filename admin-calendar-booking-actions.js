@@ -37,8 +37,12 @@
     };
   }
 
- async function cancelBooking(bookingId){
-  const [scheduleResult, bookingResult] = await Promise.all([
+async function cancelBooking(bookingId) {
+  const [
+    scheduleResult,
+    bookingResult,
+    guaranteeResult
+  ] = await Promise.all([
     db
       .from('booking_schedule')
       .select('*')
@@ -47,44 +51,100 @@
 
     db
       .from('bookings')
-      .select('id,pass_id,credit_cost,status')
+      .select(
+        'id,pass_id,credit_cost,status'
+      )
       .eq('id', bookingId)
-      .single()
+      .single(),
+
+    db
+      .from('booking_payment_guarantees')
+      .select(
+        'id,total_amount,late_cancel_amount,currency'
+      )
+      .eq('booking_id', bookingId)
+      .order('created_at', {
+        ascending: false
+      })
+      .limit(1)
+      .maybeSingle()
   ]);
 
-  if(scheduleResult.error || bookingResult.error){
+  if (
+    scheduleResult.error ||
+    bookingResult.error
+  ) {
     console.error(
       scheduleResult.error,
       bookingResult.error
     );
-    return toast('No se pudo cargar la reserva.');
+
+    return toast(
+      'No se pudo cargar la reserva.'
+    );
+  }
+
+  if (guaranteeResult.error) {
+    console.error(
+      'Error al consultar la garantía:',
+      guaranteeResult.error
+    );
+
+    return toast(
+      'No se pudo comprobar la garantía de pago.'
+    );
   }
 
   const schedule = scheduleResult.data;
   const booking = bookingResult.data;
+  const guarantee = guaranteeResult.data;
 
-  const startsAt = new Date(schedule.starts_at);
+  const startsAt =
+    new Date(schedule.starts_at);
+
   const hoursUntil =
-    (startsAt.getTime() - Date.now()) / (1000 * 60 * 60);
+    (
+      startsAt.getTime() -
+      Date.now()
+    ) /
+    (1000 * 60 * 60);
 
-  const isLate = hoursUntil <= 6;
+  const isLate =
+    hoursUntil <= 6;
 
   const hasPass =
     Boolean(booking.pass_id) &&
-    Number(booking.credit_cost || 0) > 0;
+    Number(
+      booking.credit_cost || 0
+    ) > 0;
+
+  const hasStripeGuarantee =
+    Boolean(guarantee?.id);
 
   const lateWithPass =
     isLate &&
     hasPass &&
     booking.status === 'confirmed';
 
-  const reason = prompt('Motivo de cancelación:');
+  const lateWithStripe =
+    isLate &&
+    !hasPass &&
+    hasStripeGuarantee &&
+    booking.status === 'confirmed';
 
-  if(!reason?.trim()) return;
+  const reason =
+    prompt('Motivo de cancelación:');
+
+  if (!reason?.trim()) {
+    return;
+  }
 
   let waiveLateCharge = false;
 
-  if(lateWithPass){
+  /*
+    Excepción para reservas con bono.
+  */
+  if (lateWithPass) {
     waiveLateCharge = confirm(
       'Esta reserva está dentro de las 6 horas y tiene bono.\n\n' +
       'ACEPTAR = hacer una excepción y NO consumir crédito.\n\n' +
@@ -92,63 +152,286 @@
     );
   }
 
+  /*
+    Excepción para reservas con garantía Stripe.
+  */
+  if (lateWithStripe) {
+    const lateAmount =
+      Number(
+        guarantee.late_cancel_amount || 0
+      );
+
+    waiveLateCharge = confirm(
+      'Esta reserva está dentro de las 6 horas y tiene una tarjeta como garantía.\n\n' +
+      `Cargo previsto: ${lateAmount.toFixed(2)} €.\n\n` +
+      'ACEPTAR = hacer una excepción administrativa y NO cobrar.\n\n' +
+      'CANCELAR = aplicar la política y cobrar el 50 %.'
+    );
+  }
+
   let confirmationMessage;
 
-  if(lateWithPass && waiveLateCharge){
+  if (
+    lateWithPass &&
+    waiveLateCharge
+  ) {
     confirmationMessage =
       '¿Confirmas la cancelación con excepción?\n\n' +
       'El crédito NO se consumirá.';
-  } else if(lateWithPass){
+  } else if (lateWithPass) {
     confirmationMessage =
       '¿Confirmas la cancelación?\n\n' +
       'Se consumirá el crédito correspondiente.';
-  } else if(isLate && !hasPass){
+  } else if (
+    lateWithStripe &&
+    waiveLateCharge
+  ) {
+    confirmationMessage =
+      '¿Confirmas la cancelación con excepción administrativa?\n\n' +
+      'No se realizará ningún cargo en Stripe.';
+  } else if (lateWithStripe) {
     confirmationMessage =
       '¿Confirmas la cancelación?\n\n' +
-      'La reserva está dentro de las 6 horas, pero no tiene bono asociado.';
+      `Se cargarán ${Number(
+        guarantee.late_cancel_amount || 0
+      ).toFixed(2)} € en la tarjeta guardada.`;
+  } else if (
+    !isLate &&
+    hasStripeGuarantee
+  ) {
+    confirmationMessage =
+      '¿Confirmas la cancelación?\n\n' +
+      'Faltan más de 6 horas. No se realizará ningún cargo.';
+  } else if (
+    isLate &&
+    !hasPass &&
+    !hasStripeGuarantee
+  ) {
+    confirmationMessage =
+      '¿Confirmas la cancelación?\n\n' +
+      'La reserva está dentro de las 6 horas, pero no tiene bono ni garantía Stripe.';
   } else {
     confirmationMessage =
       '¿Confirmas la cancelación de esta reserva?';
   }
 
-  if(!confirm(confirmationMessage)) return;
+  if (!confirm(confirmationMessage)) {
+    return;
+  }
 
-  const { error } = await db.rpc(
+  const cancelButton =
+    $('#calendarCancel');
+
+  if (cancelButton) {
+    cancelButton.disabled = true;
+    cancelButton.textContent =
+      'Procesando…';
+  }
+
+  /*
+    Primero resolvemos Stripe.
+
+    Si existe garantía:
+    - excepción -> 0 €
+    - más de 6 h -> 0 €
+    - 6 h o menos -> 50 %
+  */
+  if (
+    hasStripeGuarantee &&
+    !hasPass
+  ) {
+    const chargeType =
+      waiveLateCharge
+        ? 'administrative_exception'
+        : 'late_cancellation';
+
+    const chargeBody = {
+      booking_id: bookingId,
+      charge_type: chargeType
+    };
+
+    if (waiveLateCharge) {
+      chargeBody.exception_reason =
+        reason.trim();
+    }
+
+    const {
+      data: chargeData,
+      error: chargeError
+    } = await db.functions.invoke(
+      'charge-booking-guarantee',
+      {
+        body: chargeBody
+      }
+    );
+
+    /*
+      En operaciones reutilizadas, la versión
+      actual de la función puede devolver
+      success:false para un registro waived.
+
+      Consideramos válidos succeeded y waived.
+    */
+    const chargeStatus =
+      chargeData?.charge?.status;
+
+    const stripeResolved =
+      !chargeError &&
+      (
+        chargeData?.success === true ||
+        chargeStatus === 'succeeded' ||
+        chargeStatus === 'waived'
+      );
+
+    if (!stripeResolved) {
+      console.error(
+        'Error procesando Stripe:',
+        chargeError,
+        chargeData
+      );
+
+      if (cancelButton) {
+        cancelButton.disabled = false;
+        cancelButton.textContent =
+          '❌ Cancelar reserva';
+      }
+
+      let errorBody = null;
+
+      try {
+        errorBody =
+          await chargeError?.context?.json();
+      } catch {
+        errorBody = null;
+      }
+
+      console.error(
+        'Respuesta Stripe:',
+        errorBody
+      );
+
+      if (
+        errorBody?.requires_action ||
+        errorBody?.stripe_status ===
+          'requires_action'
+      ) {
+        return toast(
+          'La tarjeta requiere autorización del cliente. La reserva no se ha cancelado.'
+        );
+      }
+
+      return toast(
+        'No se pudo resolver el cargo Stripe. La reserva no se ha cancelado.'
+      );
+    }
+  }
+
+  /*
+    Stripe ya está resuelto o la reserva
+    no utiliza garantía Stripe.
+
+    Ahora cancelamos la reserva.
+  */
+  const {
+    error: cancelError
+  } = await db.rpc(
     'admin_cancel_booking',
     {
       p_booking_id: bookingId,
       p_reason: reason.trim(),
-      p_waive_late_charge: waiveLateCharge
+      p_waive_late_charge:
+        waiveLateCharge
     }
   );
 
-  if(error){
-    console.error(error);
+  if (cancelButton) {
+    cancelButton.disabled = false;
+    cancelButton.textContent =
+      '❌ Cancelar reserva';
+  }
 
-    const message = error.message || '';
+  if (cancelError) {
+    console.error(cancelError);
 
-    if(message.includes('INSUFFICIENT_CREDITS')){
+    const message =
+      cancelError.message || '';
+
+    if (
+      message.includes(
+        'INSUFFICIENT_CREDITS'
+      )
+    ) {
       return toast(
         'El bono no tiene créditos suficientes para aplicar la penalización.'
       );
     }
 
-    return toast('No se pudo cancelar la reserva.');
+    /*
+      Si Stripe ya había cobrado, la clave de
+      idempotencia impedirá repetir el cobro.
+
+      Al volver a intentar cancelar se
+      recuperará el mismo cargo.
+    */
+    if (
+      hasStripeGuarantee &&
+      !hasPass
+    ) {
+      return toast(
+        'Stripe se ha procesado, pero no se pudo actualizar la reserva. Vuelve a intentar la cancelación: el cargo no se duplicará.'
+      );
+    }
+
+    return toast(
+      'No se pudo cancelar la reserva.'
+    );
   }
 
-  if(lateWithPass && waiveLateCharge){
+  if (
+    lateWithPass &&
+    waiveLateCharge
+  ) {
     toast(
       'Reserva cancelada con excepción. No se ha consumido crédito.'
     );
-  } else if(lateWithPass){
+  } else if (lateWithPass) {
     toast(
       'Reserva cancelada. Se ha aplicado el consumo de crédito.'
     );
+  } else if (
+    hasStripeGuarantee &&
+    !hasPass &&
+    waiveLateCharge
+  ) {
+    toast(
+      'Reserva cancelada con excepción. No se ha realizado ningún cargo.'
+    );
+  } else if (
+    hasStripeGuarantee &&
+    !hasPass &&
+    isLate
+  ) {
+    toast(
+      `Reserva cancelada. Se han cargado ${Number(
+        guarantee.late_cancel_amount || 0
+      ).toFixed(2)} € en Stripe Test.`
+    );
+  } else if (
+    hasStripeGuarantee &&
+    !hasPass
+  ) {
+    toast(
+      'Reserva cancelada. No se ha realizado ningún cargo.'
+    );
   } else {
-    toast('Reserva cancelada correctamente.');
+    toast(
+      'Reserva cancelada correctamente.'
+    );
   }
 
-  window.reopenAdminCalendar?.('today');
+  window.reopenAdminCalendar?.(
+    'today'
+  );
 }
     const observer = new MutationObserver(() => install());
 
