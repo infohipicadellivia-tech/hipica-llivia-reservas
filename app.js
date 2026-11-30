@@ -661,23 +661,139 @@ function renderBookings() {
 }
 
 async function getSlots(serviceId) {
-  const { data, error } = await db
+  const service = state.services.find(
+    item => item.id === serviceId
+  );
+
+  if (!service) {
+    toast('No se pudo identificar la actividad.');
+    return [];
+  }
+
+  const durationMinutes =
+    Number(service.duration_minutes || 0);
+
+  if (durationMinutes <= 0) {
+    toast(
+      'La actividad no tiene una duración válida.'
+    );
+    return [];
+  }
+
+  /*
+    Primero obtenemos las franjas candidatas.
+
+    slot_availability no es suficiente para decidir
+    si una duración concreta es compatible.
+  */
+  const {
+    data: candidateSlots,
+    error: slotsError
+  } = await db
     .from('slot_availability')
     .select('*')
     .eq('service_id', serviceId)
     .eq('status', 'open')
-    .gt('starts_at', new Date().toISOString())
-    .gt('available_places', 0)
+    .gt(
+      'starts_at',
+      new Date().toISOString()
+    )
     .order('starts_at');
 
-  if (error) {
-    toast('No se pudo cargar la disponibilidad.');
+  if (slotsError) {
+    console.error(
+      'Error cargando franjas:',
+      slotsError
+    );
+
+    toast(
+      'No se pudo cargar la disponibilidad.'
+    );
+
     return [];
   }
 
-  return data || [];
-}
+  const slots = candidateSlots || [];
 
+  if (!slots.length) {
+    return [];
+  }
+
+  /*
+    Comprobación segura y en lote.
+
+    Supabase comprueba:
+    - actividad;
+    - hora;
+    - duración;
+    - solapamientos;
+    - aforo por participantes.
+
+    El cliente no recibe reservas de otras personas.
+  */
+  const {
+    data: checks,
+    error: checksError
+  } = await db.rpc(
+    'web_check_booking_slots',
+    {
+      p_service_id:
+        serviceId,
+
+      p_duration_minutes:
+        durationMinutes,
+
+      /*
+        Este flujo antiguo reserva una persona.
+        El flujo ampliado de participantes está
+        en client-booking-v3.js.
+      */
+      p_participant_count:
+     *  1,
+
+      p_starts_at:
+        s*ots.map(
+          slot => slot.st*rts_at
+        )
+    }
+  );
+
+  if *checksError) {
+    console.error(
+      'Error comprobando disponibilidad real:',
+      checksError
+    );
+
+    toast(
+      'No se pudo comprobar la disponibilidad.'
+    );
+
+    return [];
+  }
+
+  const availableStarts =
+    new Set(
+      (checks || [])
+        .filter(
+          item => item.available === true
+        )
+        .map(
+          item =>
+            new Date(
+              item.starts_at
+            ).getTime()
+        )
+    );
+
+  return slots.filter(
+    slot =>
+      availableStarts.has(
+        new Date(
+          slot.starts_at
+        ).getTime()
+      )
+  );
+}
 function compatiblePasses(service) {
   const today = new Date()
     .toISOString()
@@ -805,13 +921,8 @@ function renderReserve() {
                             data-id="${slot.time_slot_id}"
                             type="button"
                           >
-                            ${esc(formatHour(slot.starts_at))}
-                            · ${slot.available_places}
-                            ${
-                              slot.available_places === 1
-                                ? 'plaza'
-                                : 'plazas'
-                            }
+                         ${esc(formatHour(slot.starts_at))}
+· Disponible
                           </button>
                         `
                       )
