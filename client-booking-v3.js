@@ -1,8 +1,8 @@
 (() => {
   const LEVELS=[['none','Sin experiencia'],['beginner','Iniciación'],['intermediate','Intermedio'],['advanced','Avanzado']];
-  let flow={step:1,service:null,duration:null,count:1,participants:[],phone:'',slots:[],slot:null,passes:[],passId:null,notes:''};
+  let flow={step:1,service:null,duration:null,count:1,participants:[],savedParticipants:[],phone:'',slots:[],slot:null,passes:[],passId:null,notes:''};
   const isCustomer=()=>state.profile?.role==='customer';
-  function reset(){flow={step:1,service:null,duration:null,count:1,participants:[],phone:state.profile?.phone||'',slots:[],slot:null,passes:[],passId:null,notes:''}}
+  function reset(){flow={step:1,service:null,duration:null,count:1,participants:[],savedParticipants:[],phone:state.profile?.phone||'',slots:[],slot:null,passes:[],passId:null,notes:''}}
   const oldRenderReserve=renderReserve;
   renderReserve=function(){if(!isCustomer())return oldRenderReserve();renderStep()};
   function renderStep(){
@@ -75,7 +75,62 @@
 }
     const credits=flow.passId?(Number(flow.duration)/60*flow.count):0,pass=flow.passes.find(p=>p.id===flow.passId);content.innerHTML=`<button class="ghost" id="rBack">← Bono</button><div class="progress">Paso 5 de 5 · Confirmar</div><article class="card"><h2>Tu solicitud</h2><p><strong>${esc(flow.service.name)}</strong></p><p>${formatDate(flow.slot)} · ${formatHour(flow.slot)} · ${flow.duration} min</p><p>${flow.count} participante(s) · Tel. ${esc(flow.phone)}</p><p>${pass?`Bono: ${esc(pass.name)} · Esta reserva consumirá ${credits} créditos · Saldo después de realizar la actividad: ${Number(pass.remaining_credits)-credits} créditos`:'Actividad suelta · sin consumo de bono'}</p></article><label>Observaciones<textarea id="rNotes" rows="3"></textarea></label><div class="notice">   ${     flow.passId       ? 'La solicitud quedará pendiente de confirmación. El bono no se descontará hasta realizar la actividad.'       : 'La solicitud quedará pendiente de confirmación.'   }<button id="rSubmit" class="primary">Solicitar reserva</button>`;$('#rBack').onclick=()=>{flow.step=4;renderStep()};$('#rSubmit').onclick=submit;
   }
-  async function chooseService(id){const r=await db.from('services').select('*,service_durations(duration_minutes)').eq('id',id).single();if(r.error)return toast('No se pudo cargar la actividad.');flow.service=r.data;flow.duration=r.data.service_durations?.[0]?.duration_minutes||r.data.duration_minutes;flow.step=2;renderStep()}
+ async function chooseService(id) {
+  const [
+    serviceResult,
+    participantsResult
+  ] = await Promise.all([
+    db
+      .from('services')
+      .select(
+        '*,service_durations(duration_minutes)'
+      )
+      .eq('id', id)
+      .single(),
+
+    db.rpc(
+      'get_my_customer_participants'
+    )
+  ]);
+
+  if (serviceResult.error) {
+    console.error(
+      serviceResult.error
+    );
+
+    return toast(
+      'No se pudo cargar la actividad.'
+    );
+  }
+
+  if (participantsResult.error) {
+    console.error(
+      'Error cargando participantes habituales:',
+      participantsResult.error
+    );
+
+    return toast(
+      'No se pudieron cargar tus participantes.'
+    );
+  }
+
+  flow.service =
+    serviceResult.data;
+
+  flow.savedParticipants =
+    participantsResult.data || [];
+
+  flow.duration =
+    serviceResult.data
+      .service_durations?.[0]
+      ?.duration_minutes ||
+    serviceResult.data
+      .duration_minutes;
+
+  flow.step = 2;
+
+  renderStep();
+} 
   function renderPeople(){const n=Math.max(1,Math.min(20,Number($('#rCount').value||1)));flow.count=n;const box=$('#rPeople');box.innerHTML=Array.from({length:n},(_,i)=>`<div class="card"><h3>Participante ${i+1}</h3><label>Nombre *<input data-r-name="${i}" value="${i===0?esc(state.profile?.full_name||''):''}"></label><label><input style="width:auto" type="checkbox" data-r-minor="${i}"> Menor</label><label>Edad si es menor<input type="number" min="1" max="17" data-r-age="${i}"></label><label>Nivel<select data-r-level="${i}">${LEVELS.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label></div>`).join('')}
   function collectPeople(){return Array.from({length:flow.count},(_,i)=>({full_name:document.querySelector(`[data-r-name="${i}"]`).value.trim(),is_minor:document.querySelector(`[data-r-minor="${i}"]`).checked,age:document.querySelector(`[data-r-age="${i}"]`).value||null,rider_level:document.querySelector(`[data-r-level="${i}"]`).value,notes:null}))}
   async function loadAvailability() {
