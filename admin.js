@@ -688,6 +688,15 @@ const pendingChargesHtml =
 
       ${alertsHtml}
 ${pendingChargesHtml}
+
+<button
+  id="adminChargeHistory"
+  class="secondary"
+  type="button"
+  style="width:100%;margin:12px 0"
+>
+  📚 Histórico de cobros
+</button>
       <div class="admin-tabs">
         <button
           type="button"
@@ -989,6 +998,15 @@ content
       await renderAdmin(filter);
     };
   });
+   const chargeHistoryButton =
+  content.querySelector(
+    '#adminChargeHistory'
+  );
+
+if (chargeHistoryButton) {
+  chargeHistoryButton.onclick =
+    openChargeHistory;
+}
     const alertsButton =
       content.querySelector('#adminSeeAlerts');
 
@@ -1013,6 +1031,331 @@ content
     content.innerHTML =
       '<div class="card error">No se ha podido cargar el panel. Revisa los permisos y vuelve a intentarlo.</div>';
   }
+}
+  async function openChargeHistory() {
+  content.innerHTML =
+    '<div class="card muted">Cargando histórico de cobros…</div>';
+
+  const {
+    data,
+    error
+  } = await db.rpc(
+    'admin_get_booking_charge_history'
+  );
+
+  if (error) {
+    console.error(
+      'Error cargando histórico de cobros:',
+      error
+    );
+
+    return toast(
+      'No se pudo cargar el histórico de cobros.'
+    );
+  }
+
+  const charges = data || [];
+
+  content.innerHTML = `
+    <button
+      id="chargeHistoryBack"
+      class="ghost"
+      type="button"
+    >
+      ← Volver a Gestión
+    </button>
+
+    <h2>📚 Histórico de cobros</h2>
+
+    ${
+      charges.length
+        ? charges.map(charge => {
+            const amount =
+              Number(
+                charge.amount || 0
+              ).toLocaleString(
+                'es-ES',
+                {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2
+                }
+              );
+
+            const statusLabels = {
+              succeeded:
+                '✅ Cobrado por Stripe',
+
+              paid_external:
+                '💶 Cobrado por otra vía',
+
+              waived:
+                '✅ Penalización perdonada',
+
+              requires_action:
+                '⚠️ Pendiente de autenticación',
+
+              failed:
+                '🔴 Cobro fallido'
+            };
+
+            const methodLabels = {
+              cash: 'Efectivo',
+              transfer: 'Transferencia',
+              card_terminal: 'TPV presencial',
+              waived: 'Perdonado'
+            };
+
+            const reopenable =
+              charge.charge_status ===
+                'waived' ||
+              charge.charge_status ===
+                'paid_external';
+
+            return `
+              <article class="card">
+                <div class="row">
+                  <div>
+                    <strong>
+                      ${esc(
+                        charge.client_name ||
+                        'Cliente'
+                      )}
+                    </strong>
+
+                    <div class="muted">
+                      ${esc(
+                        charge.service_name ||
+                        'Actividad'
+                      )}
+                    </div>
+                  </div>
+
+                  <strong>
+                    ${amount} €
+                  </strong>
+                </div>
+
+                <div style="margin-top:8px">
+                  ${
+                    statusLabels[
+                      charge.charge_status
+                    ] ||
+                    esc(
+                      charge.charge_status
+                    )
+                  }
+                </div>
+
+                <div
+                  class="muted"
+                  style="margin-top:5px"
+                >
+                  ${
+                    new Date(
+                      charge.starts_at
+                    ).toLocaleDateString(
+                      'es-ES'
+                    )
+                  }
+                  ·
+                  ${
+                    new Intl.DateTimeFormat(
+                      'es-ES',
+                      {
+                        hour: '2-digit',
+                        minute: '2-digit'
+                      }
+                    ).format(
+                      new Date(
+                        charge.starts_at
+                      )
+                    )
+                  }
+                </div>
+
+                ${
+                  charge.resolution_method
+                    ? `
+                      <div
+                        class="muted"
+                        style="margin-top:6px"
+                      >
+                        Resolución:
+                        ${
+                          methodLabels[
+                            charge.resolution_method
+                          ] ||
+                          esc(
+                            charge.resolution_method
+                          )
+                        }
+                      </div>
+                    `
+                    : ''
+                }
+
+                ${
+                  charge.resolution_reason
+                    ? `
+                      <div
+                        class="notice"
+                        style="margin-top:8px"
+                      >
+                        <strong>Motivo:</strong>
+                        ${esc(
+                          charge.resolution_reason
+                        )}
+                      </div>
+                    `
+                    : ''
+                }
+
+                ${
+                  charge.resolved_at
+                    ? `
+                      <div
+                        class="muted"
+                        style="font-size:12px;margin-top:6px"
+                      >
+                        Resuelto:
+                        ${
+                          new Date(
+                            charge.resolved_at
+                          ).toLocaleString(
+                            'es-ES'
+                          )
+                        }
+                      </div>
+                    `
+                    : ''
+                }
+
+                ${
+                  charge.reopened_at
+                    ? `
+                      <div
+                        class="muted"
+                        style="font-size:12px;margin-top:6px"
+                      >
+                        Última reapertura:
+                        ${
+                          new Date(
+                            charge.reopened_at
+                          ).toLocaleString(
+                            'es-ES'
+                          )
+                        }
+
+                        ${
+                          charge.reopen_reason
+                            ? ` · ${esc(
+                                charge.reopen_reason
+                              )}`
+                            : ''
+                        }
+                      </div>
+                    `
+                    : ''
+                }
+
+                ${
+                  reopenable
+                    ? `
+                      <div class="admin-actions">
+                        <button
+                          class="secondary"
+                          type="button"
+                          data-charge-reopen="${charge.charge_id}"
+                        >
+                          ↩ Reabrir cobro
+                        </button>
+                      </div>
+                    `
+                    : ''
+                }
+              </article>
+            `;
+          }).join('')
+        : `
+          <div class="card muted">
+            Todavía no hay cobros registrados.
+          </div>
+        `
+    }
+  `;
+
+  $('#pageTitle').textContent =
+    'Histórico de cobros';
+
+  $('#chargeHistoryBack').onclick =
+    () => renderAdmin('pending');
+
+  content
+    .querySelectorAll(
+      '[data-charge-reopen]'
+    )
+    .forEach(button => {
+      button.onclick = async () => {
+        const chargeId =
+          button.dataset.chargeReopen;
+
+        const reason =
+          prompt(
+            'Motivo obligatorio para reabrir este cobro:'
+          )?.trim();
+
+        if (!reason) {
+          return toast(
+            'Debes indicar el motivo.'
+          );
+        }
+
+        if (
+          !confirm(
+            '¿Confirmas que quieres reabrir este cobro?\n\n' +
+            'Volverá a aparecer como pendiente. No se realizará ningún cargo automático.'
+          )
+        ) {
+          return;
+        }
+
+        button.disabled = true;
+        button.textContent =
+          'Reabriendo…';
+
+        const { error } = await db.rpc(
+          'admin_reopen_booking_charge',
+          {
+            p_charge_id:
+              chargeId,
+
+            p_reason:
+              reason
+          }
+        );
+
+        if (error) {
+          console.error(
+            'Error reabriendo cobro:',
+            error
+          );
+
+          button.disabled = false;
+          button.textContent =
+            '↩ Reabrir cobro';
+
+          return toast(
+            'No se pudo reabrir el cobro.'
+          );
+        }
+
+        toast(
+          'Cobro reabierto correctamente.'
+        );
+
+        await openChargeHistory();
+      };
+    });
 }
   async function startReschedule(id) {
     const b=adminBookings.find(x=>x.id===id);
