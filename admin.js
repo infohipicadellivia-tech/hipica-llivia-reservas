@@ -1208,25 +1208,19 @@ const validation =
     );
 
     const chargeStatus =
-      chargeData?.charge?.status;
+  chargeData?.charge?.status;
 
-    const stripeResolved =
-      !chargeError &&
-      (
-        chargeData?.success === true ||
-        chargeStatus === 'succeeded' ||
-        chargeStatus === 'waived'
-      );
 /*
-  La operación ya existe pero necesita
-  autenticación del cliente.
+  El cargo existe pero Stripe requiere
+  autenticación adicional del cliente.
 
-  No cobramos de nuevo y no cambiamos
-  la reserva a no_show.
+  No hacemos un nuevo cobro.
+  No cambiamos la reserva a no_show.
 */
 if (
-  !chargeError &&
-  chargeStatus === 'requires_action'
+  chargeStatus === 'requires_action' ||
+  chargeData?.charge?.error_code ===
+    'authentication_required'
 ) {
   if (actionButton) {
     actionButton.disabled = false;
@@ -1242,6 +1236,15 @@ if (
 
   return;
 }
+
+const stripeResolved =
+  !chargeError &&
+  (
+    chargeData?.success === true ||
+    chargeStatus === 'succeeded' ||
+    chargeStatus === 'waived'
+  );
+
     if (!stripeResolved) {
       console.error(
         'Error procesando el no-show en Stripe:',
