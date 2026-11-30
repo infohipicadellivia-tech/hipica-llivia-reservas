@@ -1248,14 +1248,18 @@ const validation =
       }
 
       if (
-        errorBody?.requires_action ||
-        errorBody?.stripe_status ===
-          'requires_action'
-      ) {
-        return toast(
-          'La tarjeta requiere autorización del cliente. La reserva no se ha marcado como no presentada.'
-        );
-      }
+  errorBody?.requires_action ||
+  errorBody?.stripe_status === 'requires_action' ||
+  errorBody?.error === 'authentication_required'
+) {
+  alert(
+    'No se ha realizado el cargo.\n\n' +
+    'La tarjeta requiere autenticación del cliente.\n\n' +
+    'La reserva continúa CONFIRMADA y no se ha marcado como no presentada.'
+  );
+
+  return;
+}
 
       return toast(
         'No se pudo resolver el cargo Stripe. La reserva no se ha marcado como no presentada.'
