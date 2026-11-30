@@ -274,7 +274,44 @@ const liabilityHtml =
                     `
                     : ''
                 }
+${
+  item.consent_status ===
+    'document_not_active'
+    ? `
+      <div
+        class="muted"
+        style="
+          font-size:12px;
+          margin-top:5px;
+        "
+      >
+        El documento todavía está en borrador.
+      </div>
+    `
+    : ''
+}
 
+${
+  item.consent_status === 'pending' &&
+  item.booking_participant_id
+    ? `
+      <button
+        class="ghost"
+        type="button"
+        data-consent-link="${
+          item.booking_participant_id
+        }"
+        style="
+          margin-top:8px;
+          padding:7px 10px;
+          font-size:12px;
+        "
+      >
+        🔗 Generar enlace de consentimiento
+      </button>
+    `
+    : ''
+}
               </div>
             `)
             .join('')}
@@ -877,6 +914,104 @@ ${pendingChargesHtml}
             x.dataset.id
           );
       });
+    content
+  .querySelectorAll(
+    '[data-consent-link]'
+  )
+  .forEach(button => {
+    button.onclick = async () => {
+      const participantId =
+        button.dataset.consentLink;
+
+      button.disabled = true;
+      button.textContent =
+        'Generando enlace…';
+
+      const {
+        data,
+        error
+      } = await db.rpc(
+        'admin_create_consent_signing_token',
+        {
+          p_booking_participant_id:
+            participantId,
+
+          p_valid_hours:
+            72
+        }
+      );
+
+      if (error) {
+        console.error(
+          'Error generando enlace de consentimiento:',
+          error
+        );
+
+        button.disabled = false;
+        button.textContent =
+          '🔗 Generar enlace de consentimiento';
+
+        if (
+          error.message?.includes(
+            'ACTIVE_LIABILITY_DOCUMENT_NOT_FOUND'
+          )
+        ) {
+          return toast(
+            'El documento de consentimiento todavía está en borrador y no puede firmarse.'
+          );
+        }
+
+        return toast(
+          'No se pudo generar el enlace de consentimiento.'
+        );
+      }
+
+      const result =
+        Array.isArray(data)
+          ? data[0]
+          : data;
+
+      if (!result?.token) {
+        button.disabled = false;
+        button.textContent =
+          '🔗 Generar enlace de consentimiento';
+
+        return toast(
+          'No se recibió un token de consentimiento.'
+        );
+      }
+
+      const url =
+        'https://infohipicadellivia-tech.github.io/hipica-llivia-reservas/' +
+        '?consent=' +
+        encodeURIComponent(
+          result.token
+        );
+
+      try {
+        await navigator.clipboard.writeText(
+          url
+        );
+
+        alert(
+          'Enlace de consentimiento generado.\n\n' +
+          `Participante: ${result.participant_name}\n` +
+          `Versión: ${result.document_version}\n` +
+          'Caducidad: 72 horas.\n\n' +
+          'El enlace se ha copiado al portapapeles.'
+        );
+      } catch {
+        window.prompt(
+          'Copia este enlace de consentimiento:',
+          url
+        );
+      }
+
+      button.disabled = false;
+      button.textContent =
+        '🔗 Generar enlace de consentimiento';
+    };
+  });
 content
   .querySelectorAll('[data-alert-read]')
   .forEach(button => {
