@@ -805,7 +805,12 @@ function renderReserve() {
                             type="button"
                           >
                          ${esc(formatHour(slot.starts_at))}
-· Disponible
+· ${slot.available_places}
+${
+  slot.available_places === 1
+    ? 'plaza'
+    : 'plazas'
+}
                           </button>
                         `
                       )
