@@ -537,7 +537,7 @@ if (
   renderStep();
 }
 
-async function chooseSlot(iso) {
+
   async function chooseSlot(iso) {
   flow.slot = new Date(iso);
 
