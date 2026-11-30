@@ -57,17 +57,14 @@ async function cancelBooking(bookingId) {
       .eq('id', bookingId)
       .single(),
 
-    db
-      .from('booking_payment_guarantees')
-      .select(
-        'id,total_amount,late_cancel_amount,currency'
-      )
-      .eq('booking_id', bookingId)
-      .order('created_at', {
-        ascending: false
-      })
-      .limit(1)
-      .maybeSingle()
+db
+  .rpc(
+    'admin_get_booking_payment_guarantee',
+    {
+      p_booking_id: bookingId
+    }
+  )
+  .maybeSingle()
   ]);
 
   if (
