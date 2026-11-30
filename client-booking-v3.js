@@ -131,7 +131,7 @@
 
   renderStep();
 } 
-  function renderPeople() {
+function renderPeople() {
   const n = Math.max(
     1,
     Math.min(
@@ -210,15 +210,18 @@
           </label>
 
           <label>
-            Edad si es menor
+            Fecha de nacimiento si es menor
 
             <input
-              type="number"
-              min="1"
-              max="17"
-              data-r-age="${i}"
+              type="date"
+              data-r-birth="${i}"
             >
           </label>
+
+          <input
+            type="hidden"
+            data-r-age="${i}"
+          >
 
           <label>
             Nivel
@@ -242,9 +245,40 @@
     ).join('');
 
   /*
-    Cuando seleccionamos un participante
-    habitual rellenamos automáticamente
-    sus datos.
+    Activamos o desactivamos la fecha
+    según se marque "Menor".
+  */
+  box
+    .querySelectorAll(
+      '[data-r-minor]'
+    )
+    .forEach(minorInput => {
+      minorInput.onchange = () => {
+        const index =
+          Number(
+            minorInput.dataset.rMinor
+          );
+
+        const birthInput =
+          document.querySelector(
+            `[data-r-birth="${index}"]`
+          );
+
+        if (!minorInput.checked) {
+          birthInput.value = '';
+          birthInput.disabled = true;
+        } else {
+          birthInput.disabled = false;
+        }
+      };
+
+      minorInput.onchange();
+    });
+
+  /*
+    Al elegir un participante habitual,
+    rellenamos sus datos y bloqueamos
+    los campos para evitar cambios accidentales.
   */
   box
     .querySelectorAll(
@@ -264,63 +298,71 @@
               select.value
           );
 
-        const name =
+        const nameInput =
           document.querySelector(
             `[data-r-name="${index}"]`
           );
 
-        const minor =
+        const minorInput =
           document.querySelector(
             `[data-r-minor="${index}"]`
           );
 
-        const age =
+        const birthInput =
+          document.querySelector(
+            `[data-r-birth="${index}"]`
+          );
+
+        const ageInput =
           document.querySelector(
             `[data-r-age="${index}"]`
           );
 
-        const level =
+        const levelInput =
           document.querySelector(
             `[data-r-level="${index}"]`
           );
 
         /*
-          Nuevo participante:
-          dejamos los campos editables.
+          Nuevo participante.
         */
         if (!person) {
-          name.value = '';
-          minor.checked = false;
-          age.value = '';
-          level.value = 'none';
+          nameInput.value = '';
+          minorInput.checked = false;
+          birthInput.value = '';
+          ageInput.value = '';
+          levelInput.value = 'none';
 
-          name.disabled = false;
-          minor.disabled = false;
-          age.disabled = false;
-          level.disabled = false;
+          nameInput.disabled = false;
+          minorInput.disabled = false;
+          birthInput.disabled = true;
+          levelInput.disabled = false;
 
           return;
         }
 
-        name.value =
+        nameInput.value =
           person.full_name || '';
 
-        minor.checked =
+        minorInput.checked =
           Boolean(
             person.is_minor
           );
 
-        /*
-          Por ahora customer_participants
-          guarda birth_date y no una edad
-          fija. Si no podemos calcularla,
-          dejamos el campo vacío.
-        */
+        birthInput.value =
+          person.birth_date || '';
+
+        levelInput.value =
+          person.rider_level ||
+          'none';
+
+        let calculatedAge = '';
+
         if (
           person.is_minor &&
           person.birth_date
         ) {
-          const birth =
+          const birthDate =
             new Date(
               person.birth_date +
               'T12:00:00'
@@ -329,43 +371,32 @@
           const today =
             new Date();
 
-          let calculatedAge =
+          calculatedAge =
             today.getFullYear() -
-            birth.getFullYear();
+            birthDate.getFullYear();
 
           const birthdayPassed =
             today.getMonth() >
-              birth.getMonth() ||
+              birthDate.getMonth() ||
             (
               today.getMonth() ===
-                birth.getMonth() &&
+                birthDate.getMonth() &&
               today.getDate() >=
-                birth.getDate()
+                birthDate.getDate()
             );
 
           if (!birthdayPassed) {
             calculatedAge -= 1;
           }
-
-          age.value =
-            calculatedAge;
-        } else {
-          age.value = '';
         }
 
-        level.value =
-          person.rider_level ||
-          'none';
+        ageInput.value =
+          calculatedAge;
 
-        /*
-          Los datos de una identidad habitual
-          no se modifican accidentalmente
-          durante una reserva.
-        */
-        name.disabled = true;
-        minor.disabled = true;
-        age.disabled = true;
-        level.disabled = true;
+        nameInput.disabled = true;
+        minorInput.disabled = true;
+        birthInput.disabled = true;
+        levelInput.disabled = true;
       };
     });
 }
@@ -373,14 +404,53 @@
   return Array.from(
     { length: flow.count },
     (_, i) => {
-      const savedSelect =
+      const savedId =
         document.querySelector(
           `[data-r-saved="${i}"]`
-        );
+        )?.value || null;
 
-      const savedId =
-        savedSelect?.value ||
-        null;
+      const birthDate =
+        document.querySelector(
+          `[data-r-birth="${i}"]`
+        )?.value || null;
+
+      const isMinor =
+        document.querySelector(
+          `[data-r-minor="${i}"]`
+        ).checked;
+
+      let age = null;
+
+      if (
+        isMinor &&
+        birthDate
+      ) {
+        const birth =
+          new Date(
+            birthDate + 'T12:00:00'
+          );
+
+        const today =
+          new Date();
+
+        age =
+          today.getFullYear() -
+          birth.getFullYear();
+
+        const birthdayPassed =
+          today.getMonth() >
+            birth.getMonth() ||
+          (
+            today.getMonth() ===
+              birth.getMonth() &&
+            today.getDate() >=
+              birth.getDate()
+          );
+
+        if (!birthdayPassed) {
+          age -= 1;
+        }
+      }
 
       return {
         customer_participant_id:
@@ -392,14 +462,13 @@
           ).value.trim(),
 
         is_minor:
-          document.querySelector(
-            `[data-r-minor="${i}"]`
-          ).checked,
+          isMinor,
+
+        birth_date:
+          birthDate,
 
         age:
-          document.querySelector(
-            `[data-r-age="${i}"]`
-          ).value || null,
+          age,
 
         rider_level:
           document.querySelector(
@@ -446,17 +515,17 @@
     );
   }
 
-  if (
-    flow.participants.some(
-      participant =>
-        participant.is_minor &&
-        !participant.age
-    )
-  ) {
-    return toast(
-      'Indica la edad de los menores.'
-    );
-  }
+if (
+  flow.participants.some(
+    participant =>
+      participant.is_minor &&
+      !participant.birth_date
+  )
+) {
+  return toast(
+    'Indica la fecha de nacimiento de los menores.'
+  );
+}
 
   if (
     flow.participants.some(
@@ -962,6 +1031,75 @@ async function submit() {
   let stripeGuarantee = null;
 
   try {
+    /*
+  Creamos como participantes habituales
+  únicamente las personas nuevas.
+
+  Las ya seleccionadas mediante
+  customer_participant_id se reutilizan.
+*/
+btn.textContent =
+  'Preparando participantes…';
+
+for (
+  const participant of
+    flow.participants
+) {
+  if (
+    participant
+      .customer_participant_id
+  ) {
+    continue;
+  }
+
+  const {
+    data: savedParticipant,
+    error: saveParticipantError
+  } = await db.rpc(
+    'upsert_my_customer_participant',
+    {
+      p_participant_id:
+        null,
+
+      p_full_name:
+        participant.full_name,
+
+      p_birth_date:
+        participant.birth_date,
+
+      p_is_minor:
+        participant.is_minor,
+
+      p_rider_level:
+        participant.rider_level,
+
+      p_notes:
+        participant.notes
+    }
+  );
+
+  if (saveParticipantError) {
+    console.error(
+      'Error creando participante habitual:',
+      saveParticipantError
+    );
+
+    throw new Error(
+      saveParticipantError.message ||
+      'PARTICIPANT_CREATE_FAILED'
+    );
+  }
+
+  if (!savedParticipant?.id) {
+    throw new Error(
+      'PARTICIPANT_CREATE_FAILED'
+    );
+  }
+
+  participant
+    .customer_participant_id =
+      savedParticipant.id;
+}
     /*
   Validación final de disponibilidad antes
   de abrir Stripe.
