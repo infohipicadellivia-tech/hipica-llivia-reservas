@@ -131,8 +131,287 @@
 
   renderStep();
 } 
-  function renderPeople(){const n=Math.max(1,Math.min(20,Number($('#rCount').value||1)));flow.count=n;const box=$('#rPeople');box.innerHTML=Array.from({length:n},(_,i)=>`<div class="card"><h3>Participante ${i+1}</h3><label>Nombre *<input data-r-name="${i}" value="${i===0?esc(state.profile?.full_name||''):''}"></label><label><input style="width:auto" type="checkbox" data-r-minor="${i}"> Menor</label><label>Edad si es menor<input type="number" min="1" max="17" data-r-age="${i}"></label><label>Nivel<select data-r-level="${i}">${LEVELS.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label></div>`).join('')}
-  function collectPeople(){return Array.from({length:flow.count},(_,i)=>({full_name:document.querySelector(`[data-r-name="${i}"]`).value.trim(),is_minor:document.querySelector(`[data-r-minor="${i}"]`).checked,age:document.querySelector(`[data-r-age="${i}"]`).value||null,rider_level:document.querySelector(`[data-r-level="${i}"]`).value,notes:null}))}
+  function renderPeople() {
+  const n = Math.max(
+    1,
+    Math.min(
+      20,
+      Number($('#rCount').value || 1)
+    )
+  );
+
+  flow.count = n;
+
+  const box = $('#rPeople');
+
+  const savedOptions =
+    flow.savedParticipants
+      .map(person => `
+        <option value="${person.id}">
+          ${esc(person.full_name)}
+          ${person.is_minor ? ' · menor' : ''}
+        </option>
+      `)
+      .join('');
+
+  box.innerHTML =
+    Array.from(
+      { length: n },
+      (_, i) => `
+        <div class="card">
+          <h3>
+            Participante ${i + 1}
+          </h3>
+
+          ${
+            flow.savedParticipants.length
+              ? `
+                <label>
+                  Participante habitual
+
+                  <select
+                    data-r-saved="${i}"
+                  >
+                    <option value="">
+                      + Nuevo participante
+                    </option>
+
+                    ${savedOptions}
+                  </select>
+                </label>
+              `
+              : ''
+          }
+
+          <label>
+            Nombre *
+
+            <input
+              data-r-name="${i}"
+              value="${
+                i === 0 &&
+                !flow.savedParticipants.length
+                  ? esc(
+                      state.profile
+                        ?.full_name || ''
+                    )
+                  : ''
+              }"
+            >
+          </label>
+
+          <label>
+            <input
+              style="width:auto"
+              type="checkbox"
+              data-r-minor="${i}"
+            >
+            Menor
+          </label>
+
+          <label>
+            Edad si es menor
+
+            <input
+              type="number"
+              min="1"
+              max="17"
+              data-r-age="${i}"
+            >
+          </label>
+
+          <label>
+            Nivel
+
+            <select
+              data-r-level="${i}"
+            >
+              ${LEVELS
+                .map(
+                  ([value, label]) => `
+                    <option value="${value}">
+                      ${label}
+                    </option>
+                  `
+                )
+                .join('')}
+            </select>
+          </label>
+        </div>
+      `
+    ).join('');
+
+  /*
+    Cuando seleccionamos un participante
+    habitual rellenamos automáticamente
+    sus datos.
+  */
+  box
+    .querySelectorAll(
+      '[data-r-saved]'
+    )
+    .forEach(select => {
+      select.onchange = () => {
+        const index =
+          Number(
+            select.dataset.rSaved
+          );
+
+        const person =
+          flow.savedParticipants.find(
+            item =>
+              item.id ===
+              select.value
+          );
+
+        const name =
+          document.querySelector(
+            `[data-r-name="${index}"]`
+          );
+
+        const minor =
+          document.querySelector(
+            `[data-r-minor="${index}"]`
+          );
+
+        const age =
+          document.querySelector(
+            `[data-r-age="${index}"]`
+          );
+
+        const level =
+          document.querySelector(
+            `[data-r-level="${index}"]`
+          );
+
+        /*
+          Nuevo participante:
+          dejamos los campos editables.
+        */
+        if (!person) {
+          name.value = '';
+          minor.checked = false;
+          age.value = '';
+          level.value = 'none';
+
+          name.disabled = false;
+          minor.disabled = false;
+          age.disabled = false;
+          level.disabled = false;
+
+          return;
+        }
+
+        name.value =
+          person.full_name || '';
+
+        minor.checked =
+          Boolean(
+            person.is_minor
+          );
+
+        /*
+          Por ahora customer_participants
+          guarda birth_date y no una edad
+          fija. Si no podemos calcularla,
+          dejamos el campo vacío.
+        */
+        if (
+          person.is_minor &&
+          person.birth_date
+        ) {
+          const birth =
+            new Date(
+              person.birth_date +
+              'T12:00:00'
+            );
+
+          const today =
+            new Date();
+
+          let calculatedAge =
+            today.getFullYear() -
+            birth.getFullYear();
+
+          const birthdayPassed =
+            today.getMonth() >
+              birth.getMonth() ||
+            (
+              today.getMonth() ===
+                birth.getMonth() &&
+              today.getDate() >=
+                birth.getDate()
+            );
+
+          if (!birthdayPassed) {
+            calculatedAge -= 1;
+          }
+
+          age.value =
+            calculatedAge;
+        } else {
+          age.value = '';
+        }
+
+        level.value =
+          person.rider_level ||
+          'none';
+
+        /*
+          Los datos de una identidad habitual
+          no se modifican accidentalmente
+          durante una reserva.
+        */
+        name.disabled = true;
+        minor.disabled = true;
+        age.disabled = true;
+        level.disabled = true;
+      };
+    });
+}
+  function collectPeople() {
+  return Array.from(
+    { length: flow.count },
+    (_, i) => {
+      const savedSelect =
+        document.querySelector(
+          `[data-r-saved="${i}"]`
+        );
+
+      const savedId =
+        savedSelect?.value ||
+        null;
+
+      return {
+        customer_participant_id:
+          savedId,
+
+        full_name:
+          document.querySelector(
+            `[data-r-name="${i}"]`
+          ).value.trim(),
+
+        is_minor:
+          document.querySelector(
+            `[data-r-minor="${i}"]`
+          ).checked,
+
+        age:
+          document.querySelector(
+            `[data-r-age="${i}"]`
+          ).value || null,
+
+        rider_level:
+          document.querySelector(
+            `[data-r-level="${i}"]`
+          ).value,
+
+        notes:
+          null
+      };
+    }
+  );
+}
   async function loadAvailability() {
   flow.duration = Number(
     $('#rDuration').value
