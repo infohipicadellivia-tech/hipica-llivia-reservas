@@ -325,3 +325,4 @@ async function loadSessionPreview(
       };
     }
   };
+  })();
