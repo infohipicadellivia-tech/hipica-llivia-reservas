@@ -2085,9 +2085,45 @@ const validation =
     } else if (action === 'modify') {
       await startReschedule(id);
       return;
-    } else if (action === 'complete') {
-      if (!confirm('¿Marcar como realizada? Se descontará el bono.')) return;
-      rpc = 'complete_booking'; args = { p_booking_id: id }; success = 'Actividad realizada y bono actualizado.';
+   } else if (action === 'complete') {
+  const b =
+    adminBookings.find(
+      booking => booking.id === id
+    );
+
+  if (!b) {
+    return toast(
+      'No se pudo recuperar la reserva.'
+    );
+  }
+
+  const hasPass =
+    Boolean(b.pass_id) &&
+    Number(b.credit_cost || 0) > 0;
+
+  const message =
+    hasPass
+      ? `¿Marcar esta actividad como realizada?\n\n` +
+        `Se descontarán ${Number(
+          b.credit_cost
+        ).toLocaleString('es-ES')} crédito(s) del bono.`
+      : '¿Marcar esta actividad como realizada?\n\n' +
+        'Esta reserva no utiliza bono, por lo que no se descontará ningún crédito.';
+
+  if (!confirm(message)) {
+    return;
+  }
+
+  rpc = 'complete_booking';
+
+  args = {
+    p_booking_id: id
+  };
+
+  success =
+    hasPass
+      ? 'Actividad realizada y bono actualizado.'
+      : 'Actividad marcada como realizada.';
    } else if (action === 'no-show') {
   const b = adminBookings.find(
     booking => booking.id === id
