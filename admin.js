@@ -374,7 +374,7 @@ if (b.status === 'pending') {
     '<div class="card muted">Cargando solicitudes…</div>';
 
   try {
-    const [, alertsRes] = await Promise.all([
+    const [, alertsRes, pendingChargesRes] = await Promise.all([
       loadAdminBookings(),
 
       db
@@ -383,7 +383,10 @@ if (b.status === 'pending') {
         .eq('audience', 'internal')
         .eq('status', 'pending')
         .order('created_at', { ascending: false })
-        .limit(20)
+        .limit(20),
+      db.rpc(
+  'admin_get_pending_booking_charges'
+)
     ]);
 
     if (alertsRes.error) {
@@ -394,6 +397,15 @@ if (b.status === 'pending') {
     }
 
     const internalAlerts = alertsRes.data || [];
+if (pendingChargesRes.error) {
+  console.error(
+    'Error cargando cobros pendientes:',
+    pendingChargesRes.error
+  );
+}
+
+const pendingCharges =
+  pendingChargesRes.data || [];
 
     const rows = adminBookings
   .filter(x => {
@@ -493,7 +505,105 @@ if (b.status === 'pending') {
         </section>
       `
       : '';
+const pendingChargesHtml =
+  pendingCharges.length
+    ? `
+      <section
+        class="card"
+        style="border-left:5px solid #b42318"
+      >
+        <h3>
+          💳 ${pendingCharges.length}
+          ${
+            pendingCharges.length === 1
+              ? 'cobro pendiente'
+              : 'cobros pendientes'
+          }
+        </h3>
 
+        ${pendingCharges.map(charge => `
+          <div
+            style="
+              padding:12px 0;
+              border-top:1px solid var(--line);
+            "
+          >
+            <strong>
+              ${esc(charge.client_name || 'Cliente')}
+            </strong>
+
+            <div style="margin-top:4px">
+              ${esc(charge.service_name || 'Actividad')}
+              ·
+              ${
+                new Date(
+                  charge.starts_at
+                ).toLocaleDateString(
+                  'es-ES'
+                )
+              }
+              ·
+              ${
+                new Intl.DateTimeFormat(
+                  'es-ES',
+                  {
+                    hour: '2-digit',
+                    minute: '2-digit'
+                  }
+                ).format(
+                  new Date(
+                    charge.starts_at
+                  )
+                )
+              }
+            </div>
+
+            <div
+              style="
+                margin-top:6px;
+                font-weight:800;
+                color:#b42318;
+              "
+            >
+              ${
+                Number(
+                  charge.amount || 0
+                ).toFixed(2)
+              } €
+              pendientes
+            </div>
+
+            <div
+              class="muted"
+              style="margin-top:4px"
+            >
+              ${
+                charge.error_code ===
+                  'authentication_required'
+                  ? '⚠️ Requiere autenticación bancaria'
+                  : '⚠️ No se pudo completar el cobro'
+              }
+            </div>
+
+            <div
+              class="muted"
+              style="font-size:12px;margin-top:4px"
+            >
+              ${
+                charge.charge_type === 'no_show'
+                  ? 'No presentado'
+                  : charge.charge_type === 'late_cancellation'
+                    ? 'Cancelación fuera de plazo'
+                    : esc(charge.charge_type)
+              }
+              · Intentos:
+              ${Number(charge.attempt_count || 0)}
+            </div>
+          </div>
+        `).join('')}
+      </section>
+    `
+    : '';
     content.innerHTML = `
       <section class="hero">
         <h2>Panel de la Hípica</h2>
@@ -512,7 +622,7 @@ if (b.status === 'pending') {
       </section>
 
       ${alertsHtml}
-
+${pendingChargesHtml}
       <div class="admin-tabs">
         <button
           type="button"
