@@ -1030,10 +1030,302 @@ const validation =
     } else if (action === 'complete') {
       if (!confirm('¿Marcar como realizada? Se descontará el bono.')) return;
       rpc = 'complete_booking'; args = { p_booking_id: id }; success = 'Actividad realizada y bono actualizado.';
-    } else if (action === 'no-show') {
-      if (!confirm('¿Marcar como no presentado y consumir la sesión?')) return;
-      rpc = 'mark_no_show'; args = { p_booking_id: id, p_consume_credit: true }; success = 'Ausencia registrada y sesión consumida.';
+   } else if (action === 'no-show') {
+  const b = adminBookings.find(
+    booking => booking.id === id
+  );
+
+  if (!b) {
+    return toast(
+      'No se pudo recuperar la reserva.'
+    );
+  }
+
+  const hasPass =
+    Boolean(b.pass_id) &&
+    Number(b.credit_cost || 0) > 0;
+
+  /*
+    Consultamos únicamente los importes
+    permitidos mediante la RPC segura.
+
+    El navegador no recibe customer_id,
+    payment_method_id ni otros datos Stripe.
+  */
+  const {
+    data: guaranteeRows,
+    error: guaranteeError
+  } = await db.rpc(
+    'admin_get_booking_payment_guarantee',
+    {
+      p_booking_id: id
     }
+  );
+
+  if (guaranteeError) {
+    console.error(
+      'Error consultando garantía:',
+      guaranteeError
+    );
+
+    return toast(
+      'No se pudo comprobar la garantía de pago.'
+    );
+  }
+
+  const guarantee =
+    guaranteeRows?.[0] || null;
+
+  const hasStripeGuarantee =
+    Boolean(guarantee?.id) &&
+    !hasPass;
+
+  const noShowAmount =
+    Number(
+      guarantee?.no_show_amount || 0
+    );
+
+  let administrativeException = false;
+  let exceptionReason = '';
+
+  /*
+    Reserva con bono:
+    se mantiene el flujo actual.
+  */
+  if (hasPass) {
+    if (
+      !confirm(
+        '¿Marcar como no presentado?\n\n' +
+        'Se consumirá la sesión del bono.'
+      )
+    ) {
+      return;
+    }
+  }
+
+  /*
+    Reserva con garantía Stripe:
+    se informa del cargo del 100 % y se
+    permite la excepción administrativa.
+  */
+  if (hasStripeGuarantee) {
+    administrativeException = confirm(
+      'Esta reserva tiene una tarjeta como garantía.\n\n' +
+      `Cargo por no presentación: ${noShowAmount.toFixed(2)} €.\n\n` +
+      'ACEPTAR = hacer una excepción administrativa y NO cobrar.\n\n' +
+      'CANCELAR = aplicar la política y cobrar el 100 %.'
+    );
+
+    if (administrativeException) {
+      exceptionReason =
+        prompt(
+          'Motivo obligatorio de la excepción administrativa:'
+        )?.trim() || '';
+
+      if (!exceptionReason) {
+        return toast(
+          'Debes indicar el motivo de la excepción.'
+        );
+      }
+
+      if (
+        !confirm(
+          '¿Confirmas la excepción administrativa?\n\n' +
+          'La reserva se marcará como no presentada, pero no se realizará ningún cargo.'
+        )
+      ) {
+        return;
+      }
+    } else {
+      if (
+        !confirm(
+          '¿Confirmas el no presentado?\n\n' +
+          `Se cargarán ${noShowAmount.toFixed(2)} € en la tarjeta guardada.`
+        )
+      ) {
+        return;
+      }
+    }
+  }
+
+  /*
+    Reserva sin bono y sin garantía.
+  */
+  if (
+    !hasPass &&
+    !hasStripeGuarantee
+  ) {
+    if (
+      !confirm(
+        '¿Marcar esta reserva como no presentada?\n\n' +
+        'No tiene bono ni garantía Stripe, por lo que no se realizará ningún cargo.'
+      )
+    ) {
+      return;
+    }
+  }
+
+  const actionButton =
+    content.querySelector(
+      `[data-action="no-show"][data-id="${id}"]`
+    );
+
+  if (actionButton) {
+    actionButton.disabled = true;
+    actionButton.textContent =
+      'Procesando…';
+  }
+
+  /*
+    Stripe se resuelve antes de cambiar
+    el estado de la reserva.
+
+    Si el cobro falla, la reserva permanece
+    confirmada y puede reintentarse.
+  */
+  if (hasStripeGuarantee) {
+    const chargeBody = {
+      booking_id: id,
+      charge_type:
+        administrativeException
+          ? 'administrative_exception'
+          : 'no_show'
+    };
+
+    if (administrativeException) {
+      chargeBody.exception_reason =
+        exceptionReason;
+    }
+
+    const {
+      data: chargeData,
+      error: chargeError
+    } = await db.functions.invoke(
+      'charge-booking-guarantee',
+      {
+        body: chargeBody
+      }
+    );
+
+    const chargeStatus =
+      chargeData?.charge?.status;
+
+    const stripeResolved =
+      !chargeError &&
+      (
+        chargeData?.success === true ||
+        chargeStatus === 'succeeded' ||
+        chargeStatus === 'waived'
+      );
+
+    if (!stripeResolved) {
+      console.error(
+        'Error procesando el no-show en Stripe:',
+        chargeError,
+        chargeData
+      );
+
+      let errorBody = null;
+
+      try {
+        errorBody =
+          await chargeError
+            ?.context
+            ?.json();
+      } catch {
+        errorBody = null;
+      }
+
+      console.error(
+        'Respuesta de Stripe:',
+        errorBody
+      );
+
+      if (actionButton) {
+        actionButton.disabled = false;
+        actionButton.textContent =
+          'No presentado';
+      }
+
+      if (
+        errorBody?.requires_action ||
+        errorBody?.stripe_status ===
+          'requires_action'
+      ) {
+        return toast(
+          'La tarjeta requiere autorización del cliente. La reserva no se ha marcado como no presentada.'
+        );
+      }
+
+      return toast(
+        'No se pudo resolver el cargo Stripe. La reserva no se ha marcado como no presentada.'
+      );
+    }
+  }
+
+  /*
+    Stripe ya está resuelto, o la reserva
+    funciona mediante bono/sin garantía.
+
+    Ahora se cambia el estado de la reserva.
+  */
+  const {
+    error: noShowError
+  } = await db.rpc(
+    'mark_no_show',
+    {
+      p_booking_id: id,
+      p_consume_credit:
+        hasPass
+    }
+  );
+
+  if (actionButton) {
+    actionButton.disabled = false;
+    actionButton.textContent =
+      'No presentado';
+  }
+
+  if (noShowError) {
+    console.error(noShowError);
+
+    if (hasStripeGuarantee) {
+      return toast(
+        'Stripe se ha procesado, pero no se pudo actualizar la reserva. Vuelve a intentarlo: el cargo no se duplicará.'
+      );
+    }
+
+    return toast(
+      'No se pudo marcar la reserva como no presentada: ' +
+      friendlyError(noShowError)
+    );
+  }
+
+  if (
+    hasStripeGuarantee &&
+    administrativeException
+  ) {
+    toast(
+      'Ausencia registrada con excepción administrativa. No se ha realizado ningún cargo.'
+    );
+  } else if (hasStripeGuarantee) {
+    toast(
+      `Ausencia registrada. Se han cargado ${noShowAmount.toFixed(2)} € en Stripe Test.`
+    );
+  } else if (hasPass) {
+    toast(
+      'Ausencia registrada y sesión del bono consumida.'
+    );
+  } else {
+    toast(
+      'Ausencia registrada sin cargo.'
+    );
+  }
+
+  await loadBase();
+  await renderAdmin('confirmed');
+  return;
+}
 
     const { error } = await db.rpc(rpc, args);
     if (error) {
