@@ -57,14 +57,12 @@ async function cancelBooking(bookingId) {
       .eq('id', bookingId)
       .single(),
 
-db
-  .rpc(
-    'admin_get_booking_payment_guarantee',
-    {
-      p_booking_id: bookingId
-    }
-  )
-  .maybeSingle()
+db.rpc(
+  'admin_get_booking_payment_guarantee',
+  {
+    p_booking_id: bookingId
+  }
+)
   ]);
 
   if (
@@ -94,7 +92,7 @@ db
 
   const schedule = scheduleResult.data;
   const booking = bookingResult.data;
-  const guarantee = guaranteeResult.data;
+  const guarantee =   guaranteeResult.data?.[0] || null;
 
   const startsAt =
     new Date(schedule.starts_at);
