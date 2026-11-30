@@ -1,18 +1,177 @@
 (() => {
   const isStaff=()=>state.profile&&['staff','admin'].includes(state.profile.role);
 
-  function install(){
-    if(!isStaff())return;
-    const marker=document.querySelector('[data-current-booking-id]');
-    if(!marker||document.querySelector('#calendarBookingActions'))return;
-    const bookingId=marker.dataset.currentBookingId;
-    const box=document.createElement('div');
-    box.id='calendarBookingActions';box.className='admin-actions';
-    box.innerHTML=`<button id="calendarReschedule" class="secondary" type="button">✏️ Modificar reserva</button><button id="calendarCancel" class="danger" type="button">❌ Cancelar reserva</button>`;
-    marker.insertAdjacentElement('afterend',box);
-    $('#calendarReschedule').onclick=()=>openReschedule(bookingId);
-    $('#calendarCancel').onclick=()=>cancelBooking(bookingId);
+async function install() {
+  if (!isStaff()) return;
+
+  const marker =
+    document.querySelector(
+      '[data-current-booking-id]'
+    );
+
+  if (
+    !marker ||
+    document.querySelector(
+      '#calendarBookingActions'
+    )
+  ) {
+    return;
   }
+
+  const bookingId =
+    marker.dataset.currentBookingId;
+
+  /*
+    Consultamos el estado para mostrar
+    Realizada y No presentado solamente
+    en reservas confirmadas.
+  */
+  const {
+    data: booking,
+    error
+  } = await db
+    .from('bookings')
+    .select('id,status')
+    .eq('id', bookingId)
+    .single();
+
+  if (error) {
+    console.error(
+      'Error cargando acciones de la reserva:',
+      error
+    );
+
+    return;
+  }
+
+  /*
+    La pantalla puede haber cambiado mientras
+    se esperaba la consulta.
+  */
+  if (
+    !document.querySelector(
+      `[data-current-booking-id="${bookingId}"]`
+    ) ||
+    document.querySelector(
+      '#calendarBookingActions'
+    )
+  ) {
+    return;
+  }
+
+  const box =
+    document.createElement('div');
+
+  box.id =
+    'calendarBookingActions';
+
+  box.className =
+    'admin-actions';
+
+  const confirmedActions =
+    booking.status === 'confirmed'
+      ? `
+        <button
+          id="calendarComplete"
+          class="primary"
+          type="button"
+        >
+          ✅ Marcar como realizada
+        </button>
+
+        <button
+          id="calendarNoShow"
+          class="danger"
+          type="button"
+        >
+          🚫 No presentado
+        </button>
+      `
+      : '';
+
+  box.innerHTML = `
+    <button
+      id="calendarReschedule"
+      class="secondary"
+      type="button"
+    >
+      ✏️ Modificar reserva
+    </button>
+
+    <button
+      id="calendarCancel"
+      class="danger"
+      type="button"
+    >
+      ❌ Cancelar reserva
+    </button>
+
+    ${confirmedActions}
+  `;
+
+  marker.insertAdjacentElement(
+    'afterend',
+    box
+  );
+
+  $('#calendarReschedule').onclick =
+    () => openReschedule(
+      bookingId
+    );
+
+  $('#calendarCancel').onclick =
+    () => cancelBooking(
+      bookingId
+    );
+
+  const completeButton =
+    $('#calendarComplete');
+
+  if (completeButton) {
+    completeButton.onclick =
+      async () => {
+        if (
+          typeof window
+            .runAdminBookingActionFromCalendar !==
+          'function'
+        ) {
+          return toast(
+            'No se ha cargado el módulo de Gestión.'
+          );
+        }
+
+        await window
+          .runAdminBookingActionFromCalendar(
+            'complete',
+            bookingId
+          );
+      };
+  }
+
+  const noShowButton =
+    $('#calendarNoShow');
+
+  if (noShowButton) {
+    noShowButton.onclick =
+      async () => {
+        if (
+          typeof window
+            .runAdminBookingActionFromCalendar !==
+          'function'
+        ) {
+          return toast(
+            'No se ha cargado el módulo de Gestión.'
+          );
+        }
+
+        await window
+          .runAdminBookingActionFromCalendar(
+            'no-show',
+            bookingId
+          );
+      };
+  }
+}
 
   async function openReschedule(bookingId){
     const r=await db.from('booking_schedule').select('*').eq('booking_id',bookingId).single();
