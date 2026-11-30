@@ -2472,7 +2472,53 @@ const stripeResolved =
     await loadBase();
     await renderAdmin(action === 'confirm' ? 'confirmed' : 'pending');
   }
+/*
+  Permite reutilizar desde el detalle del calendario
+  las mismas acciones de Gestión.
 
+  Así no duplicamos la lógica de bonos, Stripe,
+  no-show, excepciones e idempotencia.
+*/
+window.runAdminBookingActionFromCalendar =
+  async function (action, bookingId) {
+    if (!isAdmin()) {
+      return toast(
+        'No tienes permisos de administración.'
+      );
+    }
+
+    /*
+      Recargamos la reserva porque la pantalla
+      del calendario puede abrirse sin haber
+      entrado anteriormente en Gestión.
+    */
+    await loadAdminBookings();
+
+    const booking =
+      adminBookings.find(
+        item => item.id === bookingId
+      );
+
+    if (!booking) {
+      return toast(
+        'No se pudo cargar la reserva.'
+      );
+    }
+
+    await runAdminAction(
+      action,
+      bookingId
+    );
+
+    /*
+      Al terminar volvemos al calendario.
+      Si la acción se canceló en un diálogo,
+      simplemente regresaremos a la vista del día.
+    */
+    window.reopenAdminCalendar?.(
+      'today'
+    );
+  };
   const originalSetView = setView;
   setView = function(v) {
     if (v !== 'admin') return originalSetView(v);
