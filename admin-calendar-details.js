@@ -270,29 +270,48 @@
   content.innerHTML =
     '<div class="card muted">Cargando reserva…</div>';
 
-  const [
-    bookingResult,
-    participantsResult
-  ] = await Promise.all([
+const [
+  bookingResult,
+  participantsResult,
+  rawBookingResult,
+  guaranteeResult
+] = await Promise.all([
 
-    db
-      .from('booking_schedule')
-      .select('*')
-      .eq('booking_id', bookingId)
-      .single(),
+  db
+    .from('booking_schedule')
+    .select('*')
+    .eq('booking_id', bookingId)
+    .single(),
 
-    db
-      .from('booking_participants')
-      .select('*')
-      .eq('booking_id', bookingId)
-      .order('created_at')
+  db
+    .from('booking_participants')
+    .select('*')
+    .eq('booking_id', bookingId)
+    .order('created_at'),
 
-  ]);
+  db
+    .from('bookings')
+    .select(
+      'id,pass_id,credit_cost,status'
+    )
+    .eq('id', bookingId)
+    .single(),
 
-  if (
-    bookingResult.error ||
-    participantsResult.error
-  ) {
+  db.rpc(
+    'admin_get_booking_payment_guarantee',
+    {
+      p_booking_id: bookingId
+    }
+  )
+
+]);
+
+ if (
+  bookingResult.error ||
+  participantsResult.error ||
+  rawBookingResult.error ||
+  guaranteeResult.error
+) {
 
     console.error(
       'Detalle booking_schedule:',
@@ -303,7 +322,15 @@
       'Detalle booking_participants:',
       participantsResult.error
     );
+console.error(
+  'Detalle bookings:',
+  rawBookingResult.error
+);
 
+console.error(
+  'Detalle garantía:',
+  guaranteeResult.error
+);
     content.innerHTML = `
       <button
         id="bookingDetailBackError"
@@ -327,7 +354,42 @@
 
   const participants =
     participantsResult.data || [];
+const rawBooking =
+  rawBookingResult.data;
 
+const guarantee =
+  guaranteeResult.data?.[0] || null;
+
+const hasPass =
+  Boolean(rawBooking?.pass_id) &&
+  Number(
+    rawBooking?.credit_cost || 0
+  ) > 0;
+
+const hasStripeGuarantee =
+  Boolean(guarantee?.id) &&
+  !hasPass;
+
+let paymentModeHtml;
+
+if (hasPass) {
+  paymentModeHtml = `
+    🎟️ Bono
+    · ${Number(
+      rawBooking.credit_cost || 0
+    ).toLocaleString(
+      'es-ES'
+    )} crédito(s)
+  `;
+} else if (hasStripeGuarantee) {
+  paymentModeHtml = `
+    💳 Tarjeta registrada como garantía
+  `;
+} else {
+  paymentModeHtml = `
+    💶 Sin bono / pago en Hípica
+  `;
+}
   content.innerHTML = `
 
     <button
@@ -456,7 +518,46 @@
             } min
           </div>
         </div>
+        ${
+  hasStripeGuarantee
+    ? `
+      <div>
+        <strong>Política de garantía</strong>
 
+        <div>
+          Cancelación ≤6 h:
+          ${Number(
+            guarantee.late_cancel_amount || 0
+          ).toLocaleString(
+            'es-ES',
+            {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2
+            }
+          )} €
+
+          · No presentado:
+          ${Number(
+            guarantee.no_show_amount || 0
+          ).toLocaleString(
+            'es-ES',
+            {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2
+            }
+          )} €
+        </div>
+      </div>
+    `
+    : ''
+}
+<div>
+  <strong>Modalidad</strong>
+
+  <div>
+    ${paymentModeHtml}
+  </div>
+</div>
       </div>
 
       ${
