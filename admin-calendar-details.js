@@ -274,7 +274,8 @@ const [
   bookingResult,
   participantsResult,
   rawBookingResult,
-  guaranteeResult
+  guaranteeResult,
+  liabilityResult
 ] = await Promise.all([
 
   db
@@ -303,6 +304,14 @@ const [
       p_booking_id: bookingId
     }
   )
+  ,
+
+db.rpc(
+  'get_booking_liability_status',
+  {
+    p_booking_id: bookingId
+  }
+)
 
 ]);
 
@@ -310,7 +319,8 @@ const [
   bookingResult.error ||
   participantsResult.error ||
   rawBookingResult.error ||
-  guaranteeResult.error
+  guaranteeResult.error ||
+  liabilityResult.error
 ) {
 
     console.error(
@@ -330,6 +340,10 @@ console.error(
 console.error(
   'Detalle garantía:',
   guaranteeResult.error
+);
+   console.error(
+  'Detalle consentimientos:',
+  liabilityResult.error
 );
     content.innerHTML = `
       <button
@@ -359,7 +373,148 @@ const rawBooking =
 
 const guarantee =
   guaranteeResult.data?.[0] || null;
+const liabilityStatus =
+  liabilityResult.data || [];
 
+const acceptedConsents =
+  liabilityStatus.filter(
+    item =>
+      item.consent_status ===
+      'accepted'
+  ).length;
+
+const totalConsents =
+  liabilityStatus.length;
+
+const consentStatusLabels = {
+  accepted:
+    '✅ Firmado',
+
+  pending:
+    '⚠️ Pendiente de firma',
+
+  identity_required:
+    '🔗 Falta vincular participante',
+
+  document_not_active:
+    '⚪ Documento todavía no activo'
+};
+
+const liabilityHtml =
+  totalConsents
+    ? `
+      <section
+        class="card"
+        style="
+          margin-top:12px;
+          border-left:5px solid ${
+            acceptedConsents ===
+            totalConsents
+              ? '#176b3a'
+              : '#755817'
+          };
+        "
+      >
+        <h3>
+          🐴 Consentimientos ·
+          ${acceptedConsents}/${totalConsents}
+          completos
+        </h3>
+
+        ${liabilityStatus
+          .map(item => `
+            <div
+              style="
+                padding:9px 0;
+                border-top:1px solid var(--line);
+              "
+            >
+              <strong>
+                ${esc(
+                  item.participant_name ||
+                  'Participante'
+                )}
+              </strong>
+
+              <div style="margin-top:4px">
+                ${
+                  consentStatusLabels[
+                    item.consent_status
+                  ] ||
+                  esc(
+                    item.consent_status
+                  )
+                }
+              </div>
+
+              <div
+                class="muted"
+                style="
+                  font-size:12px;
+                  margin-top:4px;
+                "
+              >
+                ${
+                  item.is_minor
+                    ? 'Documento para menor'
+                    : 'Documento para adulto'
+                }
+
+                ${
+                  item.document_version
+                    ? ` · Versión ${esc(
+                        item.document_version
+                      )}`
+                    : ''
+                }
+              </div>
+
+              ${
+                item.accepted_at
+                  ? `
+                    <div
+                      class="muted"
+                      style="
+                        font-size:12px;
+                        margin-top:4px;
+                      "
+                    >
+                      Firmado:
+                      ${new Date(
+                        item.accepted_at
+                      ).toLocaleString(
+                        'es-ES'
+                      )}
+                    </div>
+                  `
+                  : ''
+              }
+
+              ${
+                item.signer_name &&
+                item.is_minor
+                  ? `
+                    <div
+                      class="muted"
+                      style="
+                        font-size:12px;
+                        margin-top:3px;
+                      "
+                    >
+                      Adulto que autoriza:
+                      ${esc(
+                        item.signer_name
+                      )}
+                    </div>
+                  `
+                  : ''
+              }
+            </div>
+          `)
+          .join('')}
+      </section>
+    `
+    : '';
 const hasPass =
   Boolean(rawBooking?.pass_id) &&
   Number(
@@ -575,7 +730,7 @@ if (hasPass) {
       }
 
     </section>
-
+${liabilityHtml}
     <h2>Participantes</h2>
 
     ${
