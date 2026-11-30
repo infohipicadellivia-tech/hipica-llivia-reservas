@@ -1222,16 +1222,62 @@ if (
   chargeData?.charge?.error_code ===
     'authentication_required'
 ) {
+  /*
+    El hecho operativo y el económico
+    son independientes:
+
+    - la persona no se ha presentado;
+    - el cobro queda pendiente.
+  */
+
+  const {
+    error: pendingNoShowError
+  } = await db.rpc(
+    'mark_no_show',
+    {
+      p_booking_id: id,
+
+      /*
+        No consumimos bono porque este flujo
+        corresponde a una reserva con
+        garantía Stripe.
+      */
+      p_consume_credit: false
+    }
+  );
+
   if (actionButton) {
     actionButton.disabled = false;
     actionButton.textContent =
       'No presentado';
   }
 
+  if (pendingNoShowError) {
+    console.error(
+      'Error registrando no-show con cobro pendiente:',
+      pendingNoShowError
+    );
+
+    return alert(
+      'No se ha realizado el cargo.\n\n' +
+      'La tarjeta requiere autenticación bancaria y tampoco se pudo actualizar la reserva.\n\n' +
+      'Revisa esta reserva manualmente.'
+    );
+  }
+
+  /*
+    Recargamos Gestión para que la reserva
+    desaparezca de confirmadas y pase al
+    histórico como no_show.
+  */
+  await loadBase();
+  await renderAdmin('confirmed');
+
   alert(
-    'No se ha realizado el cargo.\n\n' +
-    'La tarjeta requiere autenticación del cliente.\n\n' +
-    'La reserva continúa CONFIRMADA y no se ha marcado como no presentada.'
+    'No presentado registrado.\n\n' +
+    `Penalización pendiente: ${noShowAmount.toFixed(2)} €.\n\n` +
+    'La tarjeta requiere autenticación bancaria y NO se ha realizado el cobro.\n\n' +
+    'El importe queda pendiente de gestión.'
   );
 
   return;
