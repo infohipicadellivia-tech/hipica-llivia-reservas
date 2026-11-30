@@ -93,7 +93,41 @@ let chargeHistoryTo = '';
   if (clientsRes.error) console.error(clientsRes.error);
   if (profilesRes.error) console.error(profilesRes.error);
   if (participantsRes.error) console.error(participantsRes.error);
+const liabilityResults =
+  await Promise.all(
+    bookingIds.map(async bookingId => {
+      const { data, error } =
+        await db.rpc(
+          'get_booking_liability_status',
+          {
+            p_booking_id: bookingId
+          }
+        );
 
+      if (error) {
+        console.error(
+          'Error cargando consentimientos:',
+          bookingId,
+          error
+        );
+
+        return [
+          bookingId,
+          []
+        ];
+      }
+
+      return [
+        bookingId,
+        data || []
+      ];
+    })
+  );
+
+const liabilityByBooking =
+  Object.fromEntries(
+    liabilityResults
+  );
   const clientsById = Object.fromEntries(
     (clientsRes.data || []).map(c => [c.id, c])
   );
@@ -113,16 +147,19 @@ let chargeHistoryTo = '';
   });
 
   adminBookings = bookings.map(b => ({
-    ...b,
+  ...b,
 
-    customer:
-      clientsById[b.client_id] ||
-      profilesById[b.customer_id] ||
-      null,
+  customer:
+    clientsById[b.client_id] ||
+    profilesById[b.customer_id] ||
+    null,
 
-    participants:
-      participantsByBooking[b.id] || []
-  }));
+  participants:
+    participantsByBooking[b.id] || [],
+
+  liabilityStatus:
+    liabilityByBooking[b.id] || []
+}));
 }
 
 
@@ -148,6 +185,104 @@ let chargeHistoryTo = '';
 };
 
 const participants = b.participants || [];
+    const liabilityStatus =
+  b.liabilityStatus || [];
+
+const acceptedConsents =
+  liabilityStatus.filter(
+    item =>
+      item.consent_status ===
+      'accepted'
+  ).length;
+
+const totalConsents =
+  liabilityStatus.length;
+
+const consentStatusLabels = {
+  accepted:
+    '✅ Firmado',
+
+  pending:
+    '⚠️ Pendiente de firma',
+
+  identity_required:
+    '🔗 Falta vincular participante',
+
+  document_not_active:
+    '⚪ Documento todavía no activo'
+};
+
+const liabilityHtml =
+  totalConsents
+    ? `
+      <section
+        class="notice"
+        style="
+          margin-top:10px;
+          border-left:4px solid ${
+            acceptedConsents ===
+            totalConsents
+              ? '#176b3a'
+              : '#755817'
+          };
+        "
+      >
+        <strong>
+          🐴 Consentimientos ·
+          ${acceptedConsents}/${totalConsents}
+          completos
+        </strong>
+
+        <div style="margin-top:7px">
+
+          ${liabilityStatus
+            .map(item => `
+              <div
+                style="margin-top:5px"
+              >
+                <strong>
+                  ${esc(
+                    item.participant_name ||
+                    'Participante'
+                  )}
+                </strong>
+
+                ·
+
+                ${
+                  consentStatusLabels[
+                    item.consent_status
+                  ] ||
+                  esc(
+                    item.consent_status
+                  )
+                }
+
+                ${
+                  item.accepted_at
+                    ? `
+                      <div
+                        class="muted"
+                        style="font-size:12px"
+                      >
+                        ${new Date(
+                          item.accepted_at
+                        ).toLocaleString(
+                          'es-ES'
+                        )}
+                      </div>
+                    `
+                    : ''
+                }
+
+              </div>
+            `)
+            .join('')}
+
+        </div>
+      </section>
+    `
+    : '';
 
 const participantsHtml = participants.length
   ? `
@@ -362,6 +497,7 @@ if (b.status === 'pending') {
   </div>
 </div>
        ${participantsHtml}
+       ${liabilityHtml}
       ${b.customer_notes ? `<div class="notice"><strong>Observaciones:</strong> ${esc(b.customer_notes)}</div>` : ''}
       ${actions}
     </article>`;
