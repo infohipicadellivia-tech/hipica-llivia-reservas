@@ -159,7 +159,6 @@
     periods,
     exceptions,
     overrides,
-    bookings
   ] = await Promise.all([
     db
       .from('schedule_rules')
@@ -187,7 +186,7 @@
           .slice(0, 10)
       ),
 
-    db
+       db
       .from('slot_service_overrides')
       .select('*')
       .gte(
@@ -201,27 +200,6 @@
         end
           .toISOString()
           .slice(0, 10)
-      ),
-
-    db
-      .from('booking_schedule')
-      .select('*')
-     .in(
-  'status',
-  [
-    'pending',
-    'pending_guarantee',
-    'confirmed'
-  ]
-)
-
-      .gte(
-        'starts_at',
-        start.toISOString()
-      )
-      .lt(
-        'starts_at',
-        end.toISOString()
       )
   ]);
 
@@ -229,16 +207,15 @@
     rules.error ||
     periods.error ||
     exceptions.error ||
-    overrides.error ||
-    bookings.error
-  ) {
+    overrides.error 
+      ) {
     console.error(
       'Error cargando disponibilidad:',
       rules.error ||
         periods.error ||
         exceptions.error ||
-        overrides.error ||
-        bookings.error
+        overrides.error 
+       
     );
 
     return toast(
@@ -473,173 +450,94 @@ if (
 }
     
 
-      // -----------------------------
-      // Comprobar solapamientos
-      // -----------------------------
-
-      const slotEnd =
-        new Date(
-          slotStart.getTime() +
-          Number(flow.duration) *
-            60 *
-            1000
-        );
-
-      /*
-  Reservas activas que se solapan con
-  la franja candidata.
-*/
-const overlappingBookings =
-  (bookings.data || [])
-    .filter(booking => {
-      const bookingStart =
-        new Date(booking.starts_at);
-
-      const bookingDuration =
-        Number(
-          booking.duration_minutes ||
-          (
-            (
-              new Date(booking.ends_at) -
-              bookingStart
-            ) / 60000
-          )
-        );
-
-      const bookingEnd =
-        new Date(
-          bookingStart.getTime() +
-          bookingDuration * 60000
-        );
-
-      return (
-        slotStart < bookingEnd &&
-        slotEnd > bookingStart
-      );
-    });
-
-/*
-  Una reserva solapada solo es compatible si
-  pertenece exactamente a la misma sesión:
-
-  - misma actividad;
-  - misma hora de inicio;
-  - misma duración.
-*/
-const incompatibleOverlap =
-  overlappingBookings.some(
-    booking => {
-      const bookingStart =
-        new Date(booking.starts_at);
-
-      const bookingDuration =
-        Number(
-          booking.duration_minutes ||
-          (
-            (
-              new Date(booking.ends_at) -
-              bookingStart
-            ) / 60000
-          )
-        );
-
-      const sameService =
-        booking.service_id ===
-        flow.service.id;
-
-      const sameStart =
-        Math.abs(
-          bookingStart.getTime() -
-          slotStart.getTime()
-        ) < 60000;
-
-      const sameDuration =
-        bookingDuration ===
-        Number(flow.duration);
-
-      return !(
-        sameService &&
-        sameStart &&
-        sameDuration
-      );
-    }
-  );
-
-if (incompatibleOverlap) {
-  continue;
-}
-
-/*
-  Calculamos la ocupación por personas de
-  la sesión compatible.
-*/
-const compatibleParticipants =
-  overlappingBookings.reduce(
-    (total, booking) => {
-      const bookingStart =
-        new Date(booking.starts_at);
-
-      const bookingDuration =
-        Number(
-          booking.duration_minutes ||
-          (
-            (
-              new Date(booking.ends_at) -
-              bookingStart
-            ) / 60000
-          )
-        );
-
-      const sameSession =
-        booking.service_id ===
-          flow.service.id &&
-        Math.abs(
-          bookingStart.getTime() -
-          slotStart.getTime()
-        ) < 60000 &&
-        bookingDuration ===
-          Number(flow.duration);
-
-      return sameSession
-        ? total +
-            Number(
-              booking.participant_count ||
-              1
-            )
-        : total;
-    },
-    0
-  );
-
-const recommendedCapacity =
-  Number(
-    flow.service
-      .recommended_capacity ||
-    6
-  );
-
-if (
-  compatibleParticipants +
-    Number(flow.count) >
-  recommendedCapacity
-) {
-  continue;
-}
-
-      // -----------------------------
-      // Horario válido
+          // -----------------------------
+      // Horario candidato válido
       // -----------------------------
 
       flow.slots.push({
-        start:
-          new Date(slotStart)
+        start: new Date(slotStart)
       });
     }
   }
 
+  /*
+    Supabase comprueba todas las franjas
+    candidatas en una única llamada.
+
+    Solo devuelve fecha y disponibilidad.
+    No expone reservas de otros clientes.
+  */
+  if (flow.slots.length) {
+    const candidateStarts =
+      flow.slots.map(
+        slot => slot.start.toISOString()
+      );
+
+    const {
+      data: slotChecks,
+      error: slotChecksError
+    } = await db.rpc(
+      'web_check_booking_slots',
+      {
+        p_service_id:
+          flow.service.id,
+
+        p_duration_minutes:
+          Number(flow.duration),
+
+        p_participant_count:
+          Number(flow.count),
+
+        p_starts_at:
+          candidateStarts
+      }
+    );
+
+    if (slotChecksError) {
+      console.error(
+        'Error comprobando disponibilidad real:',
+        slotChecksError
+      );
+
+      return toast(
+        'No se pudo comprobar la disponibilidad.'
+      );
+    }
+
+    const availableStarts =
+      new Set(
+        (slotChecks || [])
+          .filter(
+            slot =>
+              slot.available === true
+          )
+          .map(
+            slot =>
+              new Date(
+                slot.starts_at
+              ).getTime()
+          )
+      );
+
+    flow.slots =
+      flow.slots.filter(
+        slot =>
+          availableStarts.has(
+            slot.start.getTime()
+          )
+      );
+  }
+
+  /*
+    Renderizamos únicamente después de
+    haber filtrado las franjas mediante
+    Supabase.
+  */
   flow.step = 3;
   renderStep();
 }
+
+async function chooseSlot(iso) {
   async function chooseSlot(iso) {
   flow.slot = new Date(iso);
 
