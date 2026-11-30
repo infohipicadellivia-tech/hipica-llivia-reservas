@@ -3,6 +3,9 @@
   let adminBookings = [];
   let adminReady = false;
   let chargeHistoryFilter = 'all';
+  let chargeHistorySearch = '';
+let chargeHistoryFrom = '';
+let chargeHistoryTo = '';
 
   const css = document.createElement('style');
   css.textContent = `
@@ -1031,40 +1034,118 @@ if (chargeHistoryButton) {
   }
 
   const charges = data || [];
-    const filteredCharges =
+   const filteredCharges =
   charges.filter(charge => {
-    if (chargeHistoryFilter === 'all') {
-      return true;
-    }
 
-    if (chargeHistoryFilter === 'stripe') {
-      return (
+    // -------------------------
+    // Filtro por estado
+    // -------------------------
+
+    let statusMatches = true;
+
+    if (
+      chargeHistoryFilter === 'stripe'
+    ) {
+      statusMatches =
         charge.charge_status ===
-        'succeeded'
-      );
+        'succeeded';
     }
 
-    if (chargeHistoryFilter === 'external') {
-      return (
+    if (
+      chargeHistoryFilter === 'external'
+    ) {
+      statusMatches =
         charge.charge_status ===
-        'paid_external'
-      );
+        'paid_external';
     }
 
-    if (chargeHistoryFilter === 'waived') {
-      return (
+    if (
+      chargeHistoryFilter === 'waived'
+    ) {
+      statusMatches =
         charge.charge_status ===
-        'waived'
-      );
+        'waived';
     }
 
-    if (chargeHistoryFilter === 'pending') {
-      return (
+    if (
+      chargeHistoryFilter === 'pending'
+    ) {
+      statusMatches =
         charge.charge_status ===
           'requires_action' ||
         charge.charge_status ===
-          'failed'
-      );
+          'failed';
+    }
+
+    if (!statusMatches) {
+      return false;
+    }
+
+    // -------------------------
+    // Búsqueda por cliente
+    // -------------------------
+
+    const search =
+      chargeHistorySearch
+        .trim()
+        .toLocaleLowerCase(
+          'es-ES'
+        );
+
+    if (search) {
+      const clientName =
+        String(
+          charge.client_name || ''
+        ).toLocaleLowerCase(
+          'es-ES'
+        );
+
+      if (
+        !clientName.includes(search)
+      ) {
+        return false;
+      }
+    }
+
+    // -------------------------
+    // Rango de fechas
+    // -------------------------
+
+    const startsAt =
+      charge.starts_at
+        ? new Date(
+            charge.starts_at
+          )
+        : null;
+
+    if (
+      chargeHistoryFrom &&
+      startsAt
+    ) {
+      const from =
+        new Date(
+          chargeHistoryFrom +
+          'T00:00:00'
+        );
+
+      if (startsAt < from) {
+        return false;
+      }
+    }
+
+    if (
+      chargeHistoryTo &&
+      startsAt
+    ) {
+      const to =
+        new Date(
+          chargeHistoryTo +
+          'T23:59:59'
+        );
+
+      if (startsAt > to) {
+        return false;
+      }
     }
 
     return true;
@@ -1080,6 +1161,58 @@ if (chargeHistoryButton) {
     </button>
 
     <h2>📚 Histórico de cobros</h2>
+    <div class="card">
+
+  <label>
+    🔎 Buscar cliente
+
+    <input
+      id="chargeHistorySearch"
+      type="search"
+      placeholder="Nombre del cliente"
+      value="${esc(chargeHistorySearch)}"
+    >
+  </label>
+
+  <div
+    class="admin-meta"
+    style="margin-top:10px"
+  >
+    <div>
+      <label>
+        Desde
+
+        <input
+          id="chargeHistoryFrom"
+          type="date"
+          value="${esc(chargeHistoryFrom)}"
+        >
+      </label>
+    </div>
+
+    <div>
+      <label>
+        Hasta
+
+        <input
+          id="chargeHistoryTo"
+          type="date"
+          value="${esc(chargeHistoryTo)}"
+        >
+      </label>
+    </div>
+  </div>
+
+  <button
+    id="chargeHistoryClear"
+    class="ghost"
+    type="button"
+    style="margin-top:10px"
+  >
+    Limpiar búsqueda y fechas
+  </button>
+
+</div>
 <div
   class="admin-tabs"
   style="margin:12px 0"
@@ -1397,6 +1530,57 @@ ${
 
   $('#chargeHistoryBack').onclick =
     () => renderAdmin('pending');
+
+
+const historySearch =
+  $('#chargeHistorySearch');
+
+const historyFrom =
+  $('#chargeHistoryFrom');
+
+const historyTo =
+  $('#chargeHistoryTo');
+
+const historyClear =
+  $('#chargeHistoryClear');
+
+if (historySearch) {
+  historySearch.onchange = async event => {
+    chargeHistorySearch =
+      event.target.value || '';
+
+    await openChargeHistory();
+  };
+}
+
+if (historyFrom) {
+  historyFrom.onchange = async event => {
+    chargeHistoryFrom =
+      event.target.value || '';
+
+    await openChargeHistory();
+  };
+}
+
+if (historyTo) {
+  historyTo.onchange = async event => {
+    chargeHistoryTo =
+      event.target.value || '';
+
+    await openChargeHistory();
+  };
+}
+
+if (historyClear) {
+  historyClear.onclick = async () => {
+    chargeHistorySearch = '';
+    chargeHistoryFrom = '';
+    chargeHistoryTo = '';
+
+    await openChargeHistory();
+  };
+}
+
 content
   .querySelectorAll(
     '[data-charge-history-filter]'
@@ -1410,12 +1594,13 @@ content
       await openChargeHistory();
     };
   });
-  content
-    .querySelectorAll(
-      '[data-charge-reopen]'
-    )
-    .forEach(button => {
-      button.onclick = async () => {
+
+content
+  .querySelectorAll(
+    '[data-charge-reopen]'
+  )
+  .forEach(button => {
+          button.onclick = async () => {
         const chargeId =
           button.dataset.chargeReopen;
 
