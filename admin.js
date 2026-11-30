@@ -1217,7 +1217,31 @@ const validation =
         chargeStatus === 'succeeded' ||
         chargeStatus === 'waived'
       );
+/*
+  La operación ya existe pero necesita
+  autenticación del cliente.
 
+  No cobramos de nuevo y no cambiamos
+  la reserva a no_show.
+*/
+if (
+  !chargeError &&
+  chargeStatus === 'requires_action'
+) {
+  if (actionButton) {
+    actionButton.disabled = false;
+    actionButton.textContent =
+      'No presentado';
+  }
+
+  alert(
+    'No se ha realizado el cargo.\n\n' +
+    'La tarjeta requiere autenticación del cliente.\n\n' +
+    'La reserva continúa CONFIRMADA y no se ha marcado como no presentada.'
+  );
+
+  return;
+}
     if (!stripeResolved) {
       console.error(
         'Error procesando el no-show en Stripe:',
