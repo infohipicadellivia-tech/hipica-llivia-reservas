@@ -567,8 +567,14 @@ const pendingChargesHtml =
             >
               ${
                 Number(
-                  charge.amount || 0
-                ).toFixed(2)
+  charge.amount || 0
+).toLocaleString(
+  'es-ES',
+  {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  }
+)
               } €
               pendientes
             </div>
