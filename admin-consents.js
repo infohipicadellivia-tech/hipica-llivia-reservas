@@ -66,45 +66,23 @@ function installConsentSearchButton() {
       openAdminConsents();
 
     /*
-      Orden preferido:
-      Clientes
-      Bonos
-      Consentimientos
-
-      Si Bonos todavía no se ha cargado,
-      intentamos colocarlo después de Clientes.
+      Solo creamos el botón.
+      admin-dashboard-layout.js
+      se encargará de moverlo
+      dentro de Gestión.
     */
-    const passes =
-      document.querySelector(
-        '#openPasses'
-      );
-
-    const clients =
-      document.querySelector(
-        '#openClients'
-      );
-
-    if (passes) {
-      passes.insertAdjacentElement(
-        'afterend',
-        button
-      );
-    } else if (clients) {
-      clients.insertAdjacentElement(
-        'afterend',
-        button
-      );
-    } else {
-      hero.insertAdjacentElement(
-        'afterend',
-        button
-      );
-    }
+    hero.insertAdjacentElement(
+      'afterend',
+      button
+    );
   };
 
-  new MutationObserver(
-    check
-  ).observe(
+  const observer =
+    new MutationObserver(
+      check
+    );
+
+  observer.observe(
     content,
     {
       childList: true,
