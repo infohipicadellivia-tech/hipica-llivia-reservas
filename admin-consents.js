@@ -153,6 +153,7 @@ function installConsentSearchButton() {
     ? '✅ Sí'
     : '⛔ No';
 }
+
   async function openAdminConsents(
     options = {}
   ) {
@@ -843,128 +844,504 @@ function installConsentSearchButton() {
     `;
   }
 
-  function bindConsentResultActions() {
-    content
-      .querySelectorAll(
-        '[data-consent-result-pdf]'
-      )
-      .forEach(button => {
-        button.onclick =
-          async () => {
-            const acceptanceId =
-              button.dataset
-                .consentResultPdf;
+function bindConsentResultActions() {
 
-            const pdfWindow =
-              window.open(
-                '',
-                '_blank'
-              );
+  /*
+    ========================================
+    VER PDF
+    ========================================
+  */
 
-            const originalText =
-              button.textContent;
+  content
+    .querySelectorAll(
+      '[data-consent-result-pdf]'
+    )
+    .forEach(button => {
+      button.onclick =
+        async () => {
+          const acceptanceId =
+            button.dataset
+              .consentResultPdf;
 
-            button.disabled = true;
-            button.textContent =
-              'Preparando PDF…';
+          const pdfWindow =
+            window.open(
+              '',
+              '_blank'
+            );
 
-            const {
-              data,
-              error
-            } =
-              await db.functions.invoke(
-                'generate-consent-pdf',
-                {
-                  body: {
-                    acceptance_id:
-                      acceptanceId
-                  }
+          const originalText =
+            button.textContent;
+
+          button.disabled = true;
+
+          button.textContent =
+            'Preparando PDF…';
+
+          const {
+            data,
+            error
+          } =
+            await db.functions.invoke(
+              'generate-consent-pdf',
+              {
+                body: {
+                  acceptance_id:
+                    acceptanceId
                 }
-              );
+              }
+            );
+
+          button.disabled = false;
+
+          button.textContent =
+            originalText;
+
+          if (
+            error ||
+            !data?.signed_url
+          ) {
+            pdfWindow?.close();
+
+            console.error(
+              'Error abriendo PDF:',
+              error,
+              data
+            );
+
+            return toast(
+              'No se pudo abrir el PDF.'
+            );
+          }
+
+          if (pdfWindow) {
+            pdfWindow.location.href =
+              data.signed_url;
+          } else {
+            window.location.href =
+              data.signed_url;
+          }
+        };
+    });
+
+
+  /*
+    ========================================
+    GENERAR ENLACE DIGITAL
+    ========================================
+  */
+
+  content
+    .querySelectorAll(
+      '[data-consent-result-link]'
+    )
+    .forEach(button => {
+      button.onclick =
+        async () => {
+
+          const participantId =
+            button.dataset
+              .consentResultLink;
+
+          const originalText =
+            button.textContent;
+
+          button.disabled = true;
+
+          button.textContent =
+            'Generando enlace…';
+
+          const {
+            data,
+            error
+          } = await db.rpc(
+            'admin_create_consent_signing_token',
+            {
+              p_booking_participant_id:
+                participantId,
+
+              p_valid_hours:
+                72
+            }
+          );
+
+
+          if (error) {
+            console.error(
+              'Error generando enlace:',
+              error
+            );
 
             button.disabled = false;
+
             button.textContent =
               originalText;
 
-            if (
-              error ||
-              !data?.signed_url
-            ) {
-              pdfWindow?.close();
 
-              console.error(
-                error,
-                data
+            if (
+              error.message?.includes(
+                'ACTIVE_LIABILITY_DOCUMENT_NOT_FOUND'
+              )
+            ) {
+              return toast(
+                'El documento de consentimiento no está activo.'
               );
+            }
+
+
+            if (
+              error.message?.includes(
+                'CONSENT_ALREADY_ACCEPTED'
+              )
+            ) {
+              await openAdminConsents();
 
               return toast(
-                'No se pudo abrir el PDF.'
+                'Esta persona ya tiene el consentimiento digital firmado.'
               );
             }
 
-            if (pdfWindow) {
-              pdfWindow.location.href =
-                data.signed_url;
-            } else {
-              window.location.href =
-                data.signed_url;
+
+            if (
+              error.message?.includes(
+                'PARTICIPANT_IDENTITY_REQUIRED'
+              )
+            ) {
+              await openAdminConsents();
+
+              return toast(
+                'Primero debes vincular este participante.'
+              );
             }
-          };
-      });
 
-    /*
-      De momento reutilizamos Gestión
-      para las acciones que ya están
-      totalmente probadas allí.
-    */
-    content
-      .querySelectorAll(
-        '[data-consent-open-booking]'
-      )
-      .forEach(button => {
-        button.onclick = () => {
-          toast(
-            'Abre esta reserva desde Gestión para vincular el participante.'
+
+            return toast(
+              'No se pudo generar el enlace.'
+            );
+          }
+
+
+          const result =
+            Array.isArray(data)
+              ? data[0]
+              : data;
+
+
+          if (!result?.token) {
+            button.disabled = false;
+
+            button.textContent =
+              originalText;
+
+            return toast(
+              'No se recibió el token de consentimiento.'
+            );
+          }
+
+
+          const url =
+            window.location.origin +
+            window.location.pathname +
+            '?consent=' +
+            encodeURIComponent(
+              result.token
+            );
+
+
+          let copied = false;
+
+
+          try {
+            await navigator
+              .clipboard
+              .writeText(
+                url
+              );
+
+            copied = true;
+
+          } catch (
+            clipboardError
+          ) {
+            console.warn(
+              'No se pudo copiar automáticamente:',
+              clipboardError
+            );
+          }
+
+
+          alert(
+            'Enlace de consentimiento generado.\n\n' +
+
+            `Participante: ${
+              result.participant_name ||
+              'Participante'
+            }\n` +
+
+            `Versión: ${
+              result.document_version ||
+              '-'
+            }\n` +
+
+            'Caducidad: 72 horas.\n\n' +
+
+            (
+              copied
+                ? 'El enlace se ha copiado al portapapeles.'
+                : 'Copia el enlace en la siguiente ventana.'
+            )
           );
 
-          setView('admin');
-        };
-      });
 
-    content
-      .querySelectorAll(
-        '[data-consent-result-link], ' +
-        '[data-consent-result-paper], ' +
-        '[data-consent-result-absent]'
-      )
-      .forEach(button => {
-        button.onclick = () => {
-          toast(
-            'Abre esta reserva desde Gestión para realizar esta acción.'
+          window.prompt(
+            'Copia este enlace de consentimiento:',
+            url
           );
 
-          setView('admin');
+
+          button.disabled = false;
+
+          button.textContent =
+            originalText;
         };
-      });
-  }
+    });
 
-  window.openAdminConsents =
-    openAdminConsents;
 
-const consentSearchTimer =
-  setInterval(
-    () => {
-      if (
-        state.profile &&
-        isAdmin()
-      ) {
-        installConsentSearchButton();
+  /*
+    ========================================
+    REGISTRAR FIRMA EN PAPEL
+    ========================================
+  */
 
-        clearInterval(
-          consentSearchTimer
+  content
+    .querySelectorAll(
+      '[data-consent-result-paper]'
+    )
+    .forEach(button => {
+      button.onclick =
+        async () => {
+
+          const participantId =
+            button.dataset
+              .consentResultPaper;
+
+
+          const confirmed =
+            confirm(
+              '¿Confirmas que has comprobado físicamente el consentimiento firmado en papel?\n\n' +
+              'Se registrarán automáticamente la fecha, la hora y tu usuario.'
+            );
+
+
+          if (!confirmed) {
+            return;
+          }
+
+
+          const originalText =
+            button.textContent;
+
+          button.disabled = true;
+
+          button.textContent =
+            'Registrando…';
+
+
+          const {
+            data,
+            error
+          } = await db.rpc(
+            'admin_register_paper_consent',
+            {
+              p_booking_participant_id:
+                participantId
+            }
+          );
+
+
+          if (error) {
+            console.error(
+              'Error registrando consentimiento en papel:',
+              error
+            );
+
+            button.disabled = false;
+
+            button.textContent =
+              originalText;
+
+
+            if (
+              error.message?.includes(
+                'DIGITAL_CONSENT_ALREADY_ACCEPTED'
+              )
+            ) {
+              await openAdminConsents();
+
+              return toast(
+                'Esta persona ya tiene consentimiento digital.'
+              );
+            }
+
+
+            if (
+              error.message?.includes(
+                'PARTICIPANT_IDENTITY_REQUIRED'
+              )
+            ) {
+              await openAdminConsents();
+
+              return toast(
+                'Primero debes vincular este participante.'
+              );
+            }
+
+
+            return toast(
+              'No se pudo registrar el consentimiento en papel.'
+            );
+          }
+
+
+          const result =
+            Array.isArray(data)
+              ? data[0]
+              : data;
+
+
+          toast(
+            result?.participant_name
+              ? `Consentimiento en papel registrado para ${result.participant_name}.`
+              : 'Consentimiento en papel registrado.'
+          );
+
+
+          /*
+            Recarga manteniendo:
+            - búsqueda
+            - fechas
+            - estado
+          */
+          await openAdminConsents();
+        };
+    });
+
+
+  /*
+    ========================================
+    NO PARTICIPÓ
+    ========================================
+  */
+
+  content
+    .querySelectorAll(
+      '[data-consent-result-absent]'
+    )
+    .forEach(button => {
+      button.onclick =
+        async () => {
+
+          const participantId =
+            button.dataset
+              .consentResultAbsent;
+
+
+          const confirmed =
+            confirm(
+              '¿Confirmas que esta persona finalmente NO participó en esta actividad?\n\n' +
+              'Este cambio afecta únicamente a esta reserva.'
+            );
+
+
+          if (!confirmed) {
+            return;
+          }
+
+
+          const originalText =
+            button.textContent;
+
+          button.disabled = true;
+
+          button.textContent =
+            'Registrando…';
+
+
+          const {
+            data,
+            error
+          } = await db.rpc(
+            'admin_mark_booking_participant_not_participating',
+            {
+              p_booking_participant_id:
+                participantId
+            }
+          );
+
+
+          if (error) {
+            console.error(
+              'Error registrando no participación:',
+              error
+            );
+
+            button.disabled = false;
+
+            button.textContent =
+              originalText;
+
+            return toast(
+              'No se pudo registrar que la persona no participó.'
+            );
+          }
+
+
+          const result =
+            Array.isArray(data)
+              ? data[0]
+              : data;
+
+
+          toast(
+            result?.participant_name
+              ? `${result.participant_name} marcado como no participante.`
+              : 'No participación registrada.'
+          );
+
+
+          /*
+            El resultado debe cambiar
+            inmediatamente de estado.
+          */
+          await openAdminConsents();
+        };
+    });
+
+
+  /*
+    ========================================
+    VINCULACIÓN
+
+    Por ahora mantenemos esta acción
+    en Gestión porque tiene selección
+    entre identidades habituales y creación
+    de una identidad nueva.
+    ========================================
+  */
+
+  content
+    .querySelectorAll(
+      '[data-consent-open-booking]'
+    )
+    .forEach(button => {
+
+      button.onclick = () => {
+
+        toast(
+          'Abre esta reserva desde Gestión para vincular el participante.'
         );
-      }
-    },
-    250
-  );
-})();
+
+        setView('admin');
+      };
+
+    });
+}
