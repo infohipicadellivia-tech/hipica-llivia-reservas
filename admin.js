@@ -188,6 +188,9 @@ const participants = b.participants || [];
     const liabilityStatus =
   b.liabilityStatus || [];
 
+const totalConsents =
+  liabilityStatus.length;
+    
 const acceptedConsents =
   liabilityStatus.filter(
     item =>
@@ -196,9 +199,17 @@ const acceptedConsents =
       item.consent_status ===
         'accepted_paper'
   ).length;
+const notParticipatingCount =
+  liabilityStatus.filter(
+    item =>
+      item.consent_status ===
+      'not_participating'
+  ).length;
 
-const totalConsents =
-  liabilityStatus.length;
+const effectiveParticipants =
+  totalConsents -
+  notParticipatingCount;
+
 
 const consentStatusLabels = {
   accepted:
@@ -206,6 +217,9 @@ const consentStatusLabels = {
 
   accepted_paper:
     '📄 Firmado en papel',
+  
+  not_participating:
+  '🚫 No participó',
 
   pending:
     '⚠️ Pendiente de firma',
@@ -214,7 +228,8 @@ const consentStatusLabels = {
     '🔗 Falta vincular participante',
 
   document_not_active:
-    '⚪ Documento todavía no activo'
+    '⚪ Documento todavía no activo'  
+
 };
 
 const liabilityHtml =
@@ -226,17 +241,43 @@ const liabilityHtml =
           margin-top:10px;
           border-left:4px solid ${
             acceptedConsents ===
-            totalConsents
+            effectiveParticipants
               ? '#176b3a'
               : '#755817'
           };
         "
       >
-        <strong>
-          🐴 Consentimientos ·
-          ${acceptedConsents}/${totalConsents}
-          completos
-        </strong>
+<strong>
+  🐴 Consentimientos ·
+  ${
+    effectiveParticipants === 0
+      ? 'Sin participantes efectivos'
+      : `${acceptedConsents}/${effectiveParticipants} participantes efectivos cubiertos`
+  }
+</strong>
+
+
+${
+  notParticipatingCount
+    ? `
+      <div
+        class="muted"
+        style="
+          font-size:12px;
+          margin-top:4px;
+        "
+      >
+        🚫 ${notParticipatingCount}
+        ${
+          notParticipatingCount === 1
+            ? 'persona finalmente no participó'
+            : 'personas finalmente no participaron'
+        }
+      </div>
+    `
+    : ''
+}
+
 
         <div style="margin-top:7px">
 
@@ -263,13 +304,15 @@ const liabilityHtml =
                   )
                 }
 
-               ${
+${
+  item.consent_status === 'accepted' &&
   item.accepted_at
     ? `
       <div
         class="muted"
         style="font-size:12px"
       >
+        Firmado:
         ${new Date(
           item.accepted_at
         ).toLocaleString(
@@ -327,6 +370,15 @@ ${
         >
           📄 Está firmado en papel
         </button>
+        <button
+  class="ghost"
+  type="button"
+  data-participant-not-attending="${
+    item.booking_participant_id
+  }"
+>
+  🚫 No participó
+</button>
       </div>
     `
     : ''
@@ -377,6 +429,39 @@ ${
       >
         🔗 Solicitar firma digital
       </button>
+    `
+    : ''
+}
+${
+  item.consent_status ===
+    'not_participating'
+    ? `
+      <div
+        class="muted"
+        style="
+          font-size:12px;
+          margin-top:6px;
+        "
+      >
+        Registrado:
+        ${
+          item.attendance_recorded_at
+            ? new Date(
+                item.attendance_recorded_at
+              ).toLocaleString(
+                'es-ES'
+              )
+            : '-'
+        }
+
+        ${
+          item.attendance_recorded_by_name
+            ? ` · Por ${esc(
+                item.attendance_recorded_by_name
+              )}`
+            : ''
+        }
+      </div>
     `
     : ''
 }
@@ -1067,12 +1152,12 @@ content
         );
       }
 
-      const url =
-        'https://infohipicadellivia-tech.github.io/hipica-llivia-reservas/' +
-        '?consent=' +
-        encodeURIComponent(
-          result.token
-        );
+const url =
+  'https://infohipicadellivia-tech.github.io/hipica-llivia-reservas/' +
+  '?consent=' +
+  encodeURIComponent(
+    result.token
+  );
 
       let copied = false;
 
@@ -1211,7 +1296,74 @@ content
       await renderAdmin(filter);
     };
   });
-  
+  content
+  .querySelectorAll(
+    '[data-participant-not-attending]'
+  )
+  .forEach(button => {
+    button.onclick = async () => {
+      const participantId =
+        button.dataset
+          .participantNotAttending;
+
+      const confirmed =
+        confirm(
+          '¿Confirmas que esta persona finalmente NO participó en esta actividad?\n\n' +
+          'Este cambio afecta únicamente a esta reserva.'
+        );
+
+      if (!confirmed) {
+        return;
+      }
+
+      button.disabled = true;
+
+      const originalText =
+        button.textContent;
+
+      button.textContent =
+        'Registrando…';
+
+      const {
+        data,
+        error
+      } = await db.rpc(
+        'admin_mark_booking_participant_not_participating',
+        {
+          p_booking_participant_id:
+            participantId
+        }
+      );
+
+      if (error) {
+        console.error(
+          'Error registrando no participación:',
+          error
+        );
+
+        button.disabled = false;
+        button.textContent =
+          originalText;
+
+        return toast(
+          'No se pudo registrar que la persona no participó.'
+        );
+      }
+
+      const result =
+        Array.isArray(data)
+          ? data[0]
+          : data;
+
+      toast(
+        result?.participant_name
+          ? `${result.participant_name} marcado como no participante.`
+          : 'No participación registrada.'
+      );
+
+      await renderAdmin(filter);
+    };
+  });
 content
   .querySelectorAll('[data-alert-read]')
   .forEach(button => {
@@ -2286,7 +2438,7 @@ async function generateGuaranteeLink(
       );
     }
 
-    const guaranteeUrl =
+   const guaranteeUrl =
   'https://infohipicadellivia-tech.github.io/hipica-llivia-reservas/' +
   '?guarantee=' +
   encodeURIComponent(
