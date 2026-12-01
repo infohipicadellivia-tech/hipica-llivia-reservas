@@ -3039,7 +3039,41 @@ const validation =
       'No se pudo recuperar la reserva.'
     );
   }
+const unresolvedParticipants =
+  (b.liabilityStatus || [])
+    .filter(
+      item =>
+        ![
+          'accepted',
+          'accepted_paper',
+          'not_participating'
+        ].includes(
+          item.consent_status
+        )
+    );
 
+if (unresolvedParticipants.length) {
+  const names =
+    unresolvedParticipants
+      .map(
+        item =>
+          item.participant_name ||
+          'Participante'
+      )
+      .join(', ');
+
+  alert(
+    '⚠️ No se puede marcar como realizada.\n\n' +
+    'Falta resolver el consentimiento de:\n' +
+    names +
+    '\n\n' +
+    'Antes debes firmarlo digitalmente, ' +
+    'registrarlo en papel, vincular al participante ' +
+    'o indicar que finalmente no participó.'
+  );
+
+  return;
+}
   const hasPass =
     Boolean(b.pass_id) &&
     Number(b.credit_cost || 0) > 0;
