@@ -1345,3 +1345,37 @@ function bindConsentResultActions() {
 
     });
 }
+/*
+  Permite abrir este módulo
+  desde otros módulos administrativos.
+*/
+window.openAdminConsents =
+  openAdminConsents;
+
+
+/*
+  El contenido de Gestión se reconstruye
+  muchas veces mediante content.innerHTML.
+
+  Por eso comprobamos periódicamente si
+  el botón de Consentimientos necesita
+  volver a instalarse.
+
+  NO limpiamos este intervalo.
+*/
+const consentSearchTimer =
+  setInterval(
+    () => {
+      if (
+        state.profile &&
+        isAdmin() &&
+        state.view === 'admin'
+      ) {
+        installConsentSearchButton();
+      }
+    },
+    250
+  );
+
+
+})();
