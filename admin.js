@@ -1389,29 +1389,15 @@ content
       }
 
       const {
-        data: habitualParticipants,
-        error: participantsError
-      } = await db
-        .from(
-          'customer_participants'
-        )
-        .select(
-          'id,full_name,is_minor,active'
-        )
-        .eq(
-          'client_id',
-          clientId
-        )
-        .eq(
-          'active',
-          true
-        )
-        .eq(
-          'is_minor',
-          Boolean(
-            liabilityItem.is_minor
-          )
-        )
+  data: habitualParticipants,
+  error: participantsError
+} = await db.rpc(
+  'admin_get_participant_link_candidates',
+  {
+    p_booking_participant_id:
+      bookingParticipantId
+  }
+);
         .order(
           'full_name'
         );
@@ -1504,8 +1490,9 @@ content
           p_booking_participant_id:
             bookingParticipantId,
 
-          p_customer_participant_id:
-            selectedParticipant.id
+        p_customer_participant_id:
+  selectedParticipant
+    .customer_participant_id
         }
       );
 
