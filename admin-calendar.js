@@ -138,7 +138,16 @@
     if(error) throw error;
 
     const bookings=bookingsRes.data||[];
-    const bookingIds=[...new Set(bookings.map(booking=>booking.id).filter(Boolean))];
+    const bookingIds = [
+  ...new Set(
+    bookings
+      .map(
+        booking =>
+          booking.booking_id
+      )
+      .filter(Boolean)
+  )
+];
     const liabilityResults=await Promise.all(
       bookingIds.map(async bookingId=>{
         const {data,error}=await db.rpc('get_booking_liability_status',{p_booking_id:bookingId});
@@ -150,10 +159,17 @@
       })
     );
     const liabilityByBooking=Object.fromEntries(liabilityResults);
-    const calendarBookings=bookings.map(booking=>({
+   const calendarBookings =
+  bookings.map(
+    booking => ({
       ...booking,
-      liabilityStatus:liabilityByBooking[booking.id]||[]
-    }));
+
+      liabilityStatus:
+        liabilityByBooking[
+          booking.booking_id
+        ] || []
+    })
+  );
 
     return {
       rules:rulesRes.data||[],
