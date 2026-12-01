@@ -14,7 +14,106 @@
     ADMIN_ROLES.includes(
       state.profile.role
     );
+function installConsentSearchButton() {
+  if (
+    !isAdmin() ||
+    document.querySelector(
+      '#openAdminConsents'
+    )
+  ) {
+    return;
+  }
 
+  const check = () => {
+    if (
+      state.view !== 'admin'
+    ) {
+      return;
+    }
+
+    const hero =
+      content.querySelector(
+        '.hero'
+      );
+
+    if (
+      !hero ||
+      document.querySelector(
+        '#openAdminConsents'
+      )
+    ) {
+      return;
+    }
+
+    const button =
+      document.createElement(
+        'button'
+      );
+
+    button.id =
+      'openAdminConsents';
+
+    button.type =
+      'button';
+
+    button.className =
+      'secondary calendar-launch';
+
+    button.textContent =
+      '📄 Consentimientos';
+
+    button.onclick = () =>
+      openAdminConsents();
+
+    /*
+      Orden preferido:
+      Clientes
+      Bonos
+      Consentimientos
+
+      Si Bonos todavía no se ha cargado,
+      intentamos colocarlo después de Clientes.
+    */
+    const passes =
+      document.querySelector(
+        '#openPasses'
+      );
+
+    const clients =
+      document.querySelector(
+        '#openClients'
+      );
+
+    if (passes) {
+      passes.insertAdjacentElement(
+        'afterend',
+        button
+      );
+    } else if (clients) {
+      clients.insertAdjacentElement(
+        'afterend',
+        button
+      );
+    } else {
+      hero.insertAdjacentElement(
+        'afterend',
+        button
+      );
+    }
+  };
+
+  new MutationObserver(
+    check
+  ).observe(
+    content,
+    {
+      childList: true,
+      subtree: true
+    }
+  );
+
+  check();
+}
   function todayKey() {
     const now = new Date();
 
@@ -871,4 +970,21 @@
 
   window.openAdminConsents =
     openAdminConsents;
+
+const consentSearchTimer =
+  setInterval(
+    () => {
+      if (
+        state.profile &&
+        isAdmin()
+      ) {
+        installConsentSearchButton();
+
+        clearInterval(
+          consentSearchTimer
+        );
+      }
+    },
+    250
+  );
 })();
