@@ -263,22 +263,22 @@ const liabilityHtml =
                   )
                 }
 
-                ${
-                  item.accepted_at
-                    ? `
-                      <div
-                        class="muted"
-                        style="font-size:12px"
-                      >
-                        ${new Date(
-                          item.accepted_at
-                        ).toLocaleString(
-                          'es-ES'
-                        )}
-                      </div>
-                    `
-                    : ''
-                }
+               ${
+  item.accepted_at
+    ? `
+      <div
+        class="muted"
+        style="font-size:12px"
+      >
+        ${new Date(
+          item.accepted_at
+        ).toLocaleString(
+          'es-ES'
+        )}
+      </div>
+    `
+    : ''
+}
 ${
   item.consent_status ===
     'document_not_active'
