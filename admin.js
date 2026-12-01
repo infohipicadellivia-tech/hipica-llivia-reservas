@@ -1398,9 +1398,6 @@ content
       bookingParticipantId
   }
 );
-        .order(
-          'full_name'
-        );
 
       if (participantsError) {
         console.error(
