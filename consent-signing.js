@@ -454,9 +454,10 @@
       data.participant_scope ===
       'minor';
 
-    const requiresPrivacyChoices =
-      data.document_version ===
-      '1.1';
+  const requiresPrivacyChoices =
+  Number.parseFloat(
+    data.document_version
+  ) >= 1.1;
 
     hideApplicationNavigation();
     installStyles();
