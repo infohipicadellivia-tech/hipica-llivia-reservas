@@ -1413,31 +1413,110 @@ content
       const candidates =
         habitualParticipants || [];
 
-      if (!candidates.length) {
-        return toast(
-          liabilityItem.is_minor
-            ? 'Este cliente no tiene ningún participante menor habitual compatible.'
-            : 'Este cliente no tiene ningún participante adulto habitual compatible.'
-        );
-      }
+   
 
-      const options =
-        candidates
-          .map(
-            (participant, index) =>
-              `${index + 1}. ${participant.full_name}`
-          )
-          .join('\n');
+     const options =
+  candidates.length
+    ? candidates
+        .map(
+          (participant, index) =>
+            `${index + 1}. ${participant.full_name}`
+        )
+        .join('\n')
+    : 'No hay identidades habituales compatibles.';
 
-      const choice =
-        prompt(
-          'Participante de la reserva:\n' +
-          `${liabilityItem.participant_name}\n\n` +
-          'Selecciona la identidad habitual correcta:\n\n' +
-          options +
-          '\n\nEscribe el número:'
-        );
+const choice =
+  prompt(
+    'Participante de la reserva:\n' +
+    `${liabilityItem.participant_name}\n\n` +
+    'Selecciona la identidad habitual correcta:\n\n' +
+    options +
+    '\n\n' +
+    `0. ➕ Crear "${liabilityItem.participant_name}" como participante habitual\n\n` +
+    'Escribe el número:'
+  );
 
+if (choice === null) {
+  return;
+}
+
+/*
+  0 = crear nueva identidad habitual
+  y vincularla inmediatamente.
+*/
+if (choice.trim() === '0') {
+  const confirmedCreate =
+    confirm(
+      '¿Crear un nuevo participante habitual?\n\n' +
+      `Nombre: ${liabilityItem.participant_name}\n` +
+      `Tipo: ${
+        liabilityItem.is_minor
+          ? 'Menor'
+          : 'Adulto'
+      }\n\n` +
+      'Antes de continuar, comprueba que esta persona NO aparece ya en la lista anterior.\n\n' +
+      'Se creará en la ficha del cliente y se vinculará a esta reserva.'
+    );
+
+  if (!confirmedCreate) {
+    return;
+  }
+
+  button.disabled = true;
+  button.textContent =
+    'Creando participante…';
+
+  const {
+    data: createData,
+    error: createError
+  } = await db.rpc(
+    'admin_create_and_link_booking_participant',
+    {
+      p_booking_participant_id:
+        bookingParticipantId
+    }
+  );
+
+  if (createError) {
+    console.error(
+      'Error creando participante habitual:',
+      createError
+    );
+
+    button.disabled = false;
+    button.textContent =
+      '🔗 Vincular participante';
+
+    if (
+      createError.message?.includes(
+        'PARTICIPANT_ALREADY_LINKED'
+      )
+    ) {
+      return toast(
+        'Este participante ya está vinculado.'
+      );
+    }
+
+    return toast(
+      'No se pudo crear y vincular el participante habitual.'
+    );
+  }
+
+  const created =
+    Array.isArray(createData)
+      ? createData[0]
+      : createData;
+
+  toast(
+    created?.participant_name
+      ? `${created.participant_name} creado y vinculado correctamente.`
+      : 'Participante creado y vinculado correctamente.'
+  );
+
+  await renderAdmin(filter);
+
+  return;
+}
       if (!choice) {
         return;
       }
