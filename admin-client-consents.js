@@ -223,6 +223,71 @@
                                 `
                             }
                           </div>
+<div
+  style="
+    margin-top:14px;
+    display:grid;
+    gap:7px;
+  "
+>
+  <div>
+    🐴 <strong>Actividad y riesgos:</strong>
+    ${
+      item.explicit_acceptance === true
+        ? '✅ Aceptados'
+        : '⚠️ No consta aceptación'
+    }
+  </div>
+
+  ${
+    item.document_version === '1.1'
+      ? `
+        <div>
+          🔐 <strong>Privacidad:</strong>
+          ${
+            item.privacy_acknowledged === true
+              ? '✅ Información recibida y leída'
+              : '⚠️ No consta confirmación'
+          }
+        </div>
+
+        <div>
+          📣 <strong>Comunicaciones comerciales:</strong>
+          ${
+            item.marketing_consent === true
+              ? '✅ Autorizadas'
+              : item.marketing_consent === false
+                ? '⛔ No autorizadas'
+                : '⚪ Sin información'
+          }
+        </div>
+
+        <div>
+          📷 <strong>Imagen, fotografía y vídeo:</strong>
+          ${
+            item.image_consent === true
+              ? '✅ Autorizados'
+              : item.image_consent === false
+                ? '⛔ No autorizados'
+                : '⚪ Sin información'
+          }
+        </div>
+      `
+      : `
+        <div class="muted">
+          🔐 Privacidad · No incluida en esta versión
+        </div>
+
+        <div class="muted">
+          📣 Comunicaciones comerciales · No incluidas en esta versión
+        </div>
+
+        <div class="muted">
+          📷 Imagen/fotografía/vídeo · No incluida en esta versión
+        </div>
+      `
+  }
+</div>
 
                           <button
                             class="secondary"
