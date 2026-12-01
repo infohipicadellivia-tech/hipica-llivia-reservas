@@ -32,6 +32,13 @@
     .calendar-day.calendar-today .calendar-day-head{background:#dceee5;}
     .two-months{display:grid;grid-template-columns:1fr 1fr;gap:16px}.month-card{border:1px solid var(--line);border-radius:15px;padding:12px;background:#fff}.month-card h3{text-align:center;margin:4px 0 12px}.month-weekdays,.month-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.month-weekdays div{text-align:center;font-size:11px;font-weight:800;color:var(--muted);padding:4px}.month-cell{min-height:76px;border:1px solid var(--line);border-radius:8px;background:#fff;padding:5px;text-align:left;cursor:pointer;overflow:hidden}.month-cell.empty{border-color:transparent;background:transparent;cursor:default}.month-cell.closed{background:#fde8e8}.month-cell.has-booking{background:#f3f8f5}.month-num{font-weight:850}.month-event{font-size:10px;line-height:1.25;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.month-event.pending{color:#866609}.month-event.confirmed{color:#176b3a}.month-more{font-size:10px;color:var(--muted);margin-top:3px}.jump-date{display:flex;gap:8px;align-items:end;flex-wrap:wrap}.jump-date label{margin:0}.jump-date input{margin-top:4px}.jump-date button{margin-bottom:0}.calendar-limit{font-size:12px;color:var(--muted)}.period-card.inactive{opacity:.62}.period-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.period-form{border:1px solid var(--line);border-radius:15px;padding:14px;margin:12px 0;background:#fff}@media(max-width:700px){.two-months{grid-template-columns:1fr}}
     @media(max-width:520px){.calendar-entry{grid-template-columns:72px 1fr}.calendar-slot-time{min-width:72px}.calendar-toolbar>button{width:100%}}
+    .calendar-consent{display:inline-flex;align-items:center;gap:4px;margin-top:5px;padding:4px 8px;border-radius:99px;font-size:11px;font-weight:850}
+    .calendar-consent.ok{background:#e2f2e8;color:#176b3a}
+    .calendar-consent.warning{background:#fff1c7;color:#755817}
+    .calendar-consent.danger{background:#fde1e1;color:#8f1d1d}
+    .calendar-consent.none{background:#edf0ef;color:#52605a}
+    .calendar-booking-item{padding:8px 0;border-bottom:1px solid var(--line)}
+    .calendar-booking-item:last-child{border-bottom:0}
   `;
   document.head.appendChild(css);
 
@@ -43,6 +50,57 @@
   function minutesBetween(a,b){return Math.round((new Date(b)-new Date(a))/60000)}
   function hhmm(v){return new Intl.DateTimeFormat('es-ES',{hour:'2-digit',minute:'2-digit'}).format(new Date(v))}
   function isAdminUser(){return !!state.profile && ADMIN_ROLES.includes(state.profile.role)}
+
+  function getConsentSummary(liabilityStatus = []) {
+    if (!liabilityStatus.length) {
+      return {
+        className: 'none',
+        icon: '⚪',
+        label: 'Consentimientos sin datos',
+        covered: 0,
+        effective: 0,
+        unresolved: [],
+        notParticipating: 0
+      };
+    }
+
+    const total = liabilityStatus.length;
+    const notParticipating = liabilityStatus.filter(
+      item => item.consent_status === 'not_participating'
+    ).length;
+    const effective = total - notParticipating;
+    const covered = liabilityStatus.filter(
+      item => item.consent_status === 'accepted' || item.consent_status === 'accepted_paper'
+    ).length;
+    const unresolved = liabilityStatus.filter(
+      item => !['accepted', 'accepted_paper', 'not_participating'].includes(item.consent_status)
+    );
+
+    if (effective === 0) {
+      return {className:'none',icon:'🚫',label:'Sin participantes efectivos',covered,effective,unresolved,notParticipating};
+    }
+    if (covered === effective) {
+      return {className:'ok',icon:'✅',label:`${covered}/${effective} consentimientos`,covered,effective,unresolved,notParticipating};
+    }
+    if (covered > 0) {
+      return {className:'warning',icon:'⚠️',label:`${covered}/${effective} consentimientos`,covered,effective,unresolved,notParticipating};
+    }
+    return {className:'danger',icon:'🔴',label:`0/${effective} consentimientos`,covered,effective,unresolved,notParticipating};
+  }
+
+  function consentBadgeHtml(booking) {
+    const summary = getConsentSummary(booking.liabilityStatus || []);
+    const unresolvedNames = summary.unresolved
+      .map(item => item.participant_name || 'Participante')
+      .join(', ');
+    const missingHtml = unresolvedNames
+      ? `<div class="calendar-details" style="color:#8f1d1d;margin-top:3px">Falta: ${esc(unresolvedNames)}</div>`
+      : '';
+    const absentHtml = summary.notParticipating
+      ? `<div class="calendar-details" style="margin-top:3px">🚫 ${summary.notParticipating} ${summary.notParticipating === 1 ? 'persona no participó' : 'personas no participaron'}</div>`
+      : '';
+    return `<div class="calendar-consent ${summary.className}">${summary.icon} ${esc(summary.label)}</div>${missingHtml}${absentHtml}`;
+  }
   function changeCalendarMode(mode){
     if(mode==='today'||mode==='week'){
     anchorDate=startOfDay(new Date());
@@ -66,7 +124,8 @@
   }
 
   async function loadCalendarData(from,to){
-    const fromIso=from.toISOString();const toIso=to.toISOString();
+    const fromIso=from.toISOString();
+    const toIso=to.toISOString();
     const [rulesRes,bookingsRes,exceptionsRes,periodsRes,overridesRes,servicesRes]=await Promise.all([
       db.from('schedule_rules').select('*,services:preferred_service_id(name,duration_minutes)').eq('active',true).order('start_time'),
       db.from('booking_schedule').select('*').in('status',['pending','confirmed']).gte('starts_at',fromIso).lt('starts_at',toIso).order('starts_at'),
@@ -77,7 +136,33 @@
     ]);
     const error=[rulesRes,bookingsRes,exceptionsRes,periodsRes,overridesRes,servicesRes].find(x=>x.error)?.error;
     if(error) throw error;
-    return {rules:rulesRes.data||[],bookings:bookingsRes.data||[],exceptions:exceptionsRes.data||[],periods:periodsRes.data||[],overrides:overridesRes.data||[],services:servicesRes.data||[]};
+
+    const bookings=bookingsRes.data||[];
+    const bookingIds=[...new Set(bookings.map(booking=>booking.id).filter(Boolean))];
+    const liabilityResults=await Promise.all(
+      bookingIds.map(async bookingId=>{
+        const {data,error}=await db.rpc('get_booking_liability_status',{p_booking_id:bookingId});
+        if(error){
+          console.error('Error cargando consentimientos del calendario:',bookingId,error);
+          return [bookingId,[]];
+        }
+        return [bookingId,data||[]];
+      })
+    );
+    const liabilityByBooking=Object.fromEntries(liabilityResults);
+    const calendarBookings=bookings.map(booking=>({
+      ...booking,
+      liabilityStatus:liabilityByBooking[booking.id]||[]
+    }));
+
+    return {
+      rules:rulesRes.data||[],
+      bookings:calendarBookings,
+      exceptions:exceptionsRes.data||[],
+      periods:periodsRes.data||[],
+      overrides:overridesRes.data||[],
+      services:servicesRes.data||[]
+    };
   }
 
   function ruleApplies(rule,date,data){
@@ -164,7 +249,7 @@ const conflict = activityGroups.size > 1;
       pieces.push(`<div class="calendar-slot ${closed?'calendar-closed':(overlapsHere.length?'calendar-booked':'calendar-free')}">
         <div class="calendar-entry"><div class="calendar-slot-time">${time}</div><div>
           <div class="row"><strong>${esc(effectiveService?.name||'Actividad')}</strong><span class="calendar-badge ${rule.flexible?'flex':''}">${rule.flexible?'Flexible':'Preferente'}</span></div>
-          ${closed?'<div class="calendar-details"><strong>Franja cerrada</strong></div>':(exact.length?exact.map(b=>`<div class="calendar-details"><strong>${esc(b.service_name)}</strong> · ${hhmm(b.starts_at)}–${hhmm(b.ends_at)} · ${b.participant_count||1} participante(s) · ${esc(b.status)}</div>`).join(''):'<div class="calendar-details">Disponible según patrón</div>')}
+          ${closed?'<div class="calendar-details"><strong>Franja cerrada</strong></div>':(exact.length?exact.map(b=>`<div class="calendar-details calendar-booking-item"><strong>${esc(b.client_name||b.service_name||'Reserva')}</strong> · ${hhmm(b.starts_at)}–${hhmm(b.ends_at)} · ${b.participant_count||1} participante(s) · ${esc(b.status)}${consentBadgeHtml(b)}</div>`).join(''):'<div class="calendar-details">Disponible según patrón</div>')}
           ${overlapsHere.filter(b=>!exact.includes(b)).map(b=>`<div class="calendar-details">Bloqueado por ${esc(b.service_name)} ${hhmm(b.starts_at)}–${hhmm(b.ends_at)}</div>`).join('')}
           ${exact.length ? `
   <div class="notice">
@@ -190,7 +275,9 @@ const conflict = activityGroups.size > 1;
         </div></div></div>`);
     }
     const unslotted=dayBookings.filter(b=>!rules.some(r=>Math.abs(localDateTime(date,r.start_time.slice(0,5))-new Date(b.starts_at))<60000));
-    for(const b of unslotted){pieces.push(`<div class="calendar-slot calendar-booked"><div class="calendar-entry"><div class="calendar-slot-time">${hhmm(b.starts_at)}</div><div><strong>${esc(b.service_name)}</strong><div class="calendar-details">${hhmm(b.starts_at)}–${hhmm(b.ends_at)} · ${b.participant_count||1} participante(s) · ${esc(b.status)}</div></div></div></div>`)}
+    for(const b of unslotted){
+      pieces.push(`<div class="calendar-slot calendar-booked"><div class="calendar-entry"><div class="calendar-slot-time">${hhmm(b.starts_at)}</div><div><strong>${esc(b.service_name||'Actividad')}</strong><div class="calendar-details">${b.client_name?`${esc(b.client_name)} · `:''}${hhmm(b.starts_at)}–${hhmm(b.ends_at)} · ${b.participant_count||1} participante(s) · ${esc(b.status)}</div>${consentBadgeHtml(b)}</div></div></div>`);
+    }
     const dayClosed=isDayClosed(date,data);
 
 const isToday =
