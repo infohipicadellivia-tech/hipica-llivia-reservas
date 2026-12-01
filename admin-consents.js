@@ -135,22 +135,24 @@ function installConsentSearchButton() {
   }
 
   function decisionLabel(
-    value,
-    version
+  value,
+  version
+) {
+  if (
+    value === null ||
+    value === undefined
   ) {
-    if (
-      version === '1.0' ||
-      value === null ||
-      value === undefined
-    ) {
-      return 'No incluido';
-    }
-
-    return value
-      ? '✅ Sí'
-      : '⛔ No';
+    return Number.parseFloat(
+      version || '0'
+    ) >= 1.1
+      ? '⚪ No consta'
+      : 'No incluido en esta versión';
   }
 
+  return value
+    ? '✅ Sí'
+    : '⛔ No';
+}
   async function openAdminConsents(
     options = {}
   ) {
