@@ -816,15 +816,27 @@ function installConsentSearchButton() {
             item.consent_status ===
               'identity_required'
               ? `
-                <button
-                  class="secondary"
-                  type="button"
-                  data-consent-open-booking="${
-                    item.booking_id
-                  }"
-                >
-                  🔗 Gestionar vinculación
-                </button>
+               <button
+  class="secondary"
+  type="button"
+  data-consent-link-participant="${
+    item.booking_participant_id
+  }"
+  data-consent-link-booking="${
+    item.booking_id
+  }"
+  data-consent-link-name="${esc(
+    item.participant_name ||
+    'Participante'
+  )}"
+  data-consent-link-minor="${
+    item.is_minor
+      ? 'true'
+      : 'false'
+  }"
+>
+  🔗 Gestionar vinculación
+</button>
 
                 <button
                   class="ghost"
@@ -1328,22 +1340,376 @@ function bindConsentResultActions() {
     ========================================
   */
 
-  content
-    .querySelectorAll(
-      '[data-consent-open-booking]'
-    )
-    .forEach(button => {
+ /*
+  ========================================
+  VINCULAR O CREAR IDENTIDAD HABITUAL
+  ========================================
+*/
 
-      button.onclick = () => {
+content
+  .querySelectorAll(
+    '[data-consent-link-participant]'
+  )
+  .forEach(button => {
+    button.onclick =
+      async () => {
 
-        toast(
-          'Abre esta reserva desde Gestión para vincular el participante.'
+        const bookingParticipantId =
+          button.dataset
+            .consentLinkParticipant;
+
+        const participantName =
+          button.dataset
+            .consentLinkName ||
+          'Participante';
+
+        const isMinor =
+          button.dataset
+            .consentLinkMinor ===
+          'true';
+
+        const originalText =
+          button.textContent;
+
+        button.disabled = true;
+
+        button.textContent =
+          'Cargando identidades…';
+
+
+        /*
+          Recuperamos únicamente las
+          identidades habituales compatibles
+          con este participante de reserva.
+        */
+        const {
+          data: candidateRows,
+          error: candidatesError
+        } = await db.rpc(
+          'admin_get_participant_link_candidates',
+          {
+            p_booking_participant_id:
+              bookingParticipantId
+          }
         );
 
-        setView('admin');
-      };
 
-    });
+        if (candidatesError) {
+          console.error(
+            'Error cargando candidatos de vinculación:',
+            candidatesError
+          );
+
+          button.disabled = false;
+
+          button.textContent =
+            originalText;
+
+          return toast(
+            'No se pudieron cargar las identidades habituales.'
+          );
+        }
+
+
+        const candidates =
+          candidateRows || [];
+
+
+        const options =
+          candidates.length
+            ? candidates
+                .map(
+                  (
+                    participant,
+                    index
+                  ) =>
+                    `${index + 1}. ${
+                      participant.full_name
+                    }`
+                )
+                .join('\n')
+            : 'No hay identidades habituales compatibles.';
+
+
+        const choice =
+          window.prompt(
+            'Participante de la reserva:\n' +
+            `${participantName}\n\n` +
+
+            'Selecciona la identidad habitual correcta:\n\n' +
+
+            options +
+
+            '\n\n' +
+
+            `0. ➕ Crear "${participantName}" como participante habitual\n\n` +
+
+            'Escribe el número:'
+          );
+
+
+        if (choice === null) {
+          button.disabled = false;
+
+          button.textContent =
+            originalText;
+
+          return;
+        }
+
+
+        /*
+          0 = crear una identidad habitual
+          y vincularla inmediatamente.
+        */
+        if (
+          choice.trim() === '0'
+        ) {
+          const confirmedCreate =
+            confirm(
+              '¿Crear un nuevo participante habitual?\n\n' +
+
+              `Nombre: ${participantName}\n` +
+
+              `Tipo: ${
+                isMinor
+                  ? 'Menor'
+                  : 'Adulto'
+              }\n\n` +
+
+              'Antes de continuar, comprueba que esta persona no aparece ya en la lista anterior.\n\n' +
+
+              'Se creará en la ficha del cliente y se vinculará a esta reserva.'
+            );
+
+
+          if (!confirmedCreate) {
+            button.disabled = false;
+
+            button.textContent =
+              originalText;
+
+            return;
+          }
+
+
+          button.textContent =
+            'Creando participante…';
+
+
+          const {
+            data: createRows,
+            error: createError
+          } = await db.rpc(
+            'admin_create_and_link_booking_participant',
+            {
+              p_booking_participant_id:
+                bookingParticipantId
+            }
+          );
+
+
+          if (createError) {
+            console.error(
+              'Error creando y vinculando participante:',
+              createError
+            );
+
+            button.disabled = false;
+
+            button.textContent =
+              originalText;
+
+
+            if (
+              createError.message?.includes(
+                'PARTICIPANT_ALREADY_LINKED'
+              )
+            ) {
+              await openAdminConsents();
+
+              return toast(
+                'Este participante ya estaba vinculado.'
+              );
+            }
+
+
+            return toast(
+              'No se pudo crear y vincular el participante habitual.'
+            );
+          }
+
+
+          const created =
+            Array.isArray(
+              createRows
+            )
+              ? createRows[0]
+              : createRows;
+
+
+          toast(
+            created?.participant_name
+              ? `${created.participant_name} creado y vinculado correctamente.`
+              : 'Participante creado y vinculado correctamente.'
+          );
+
+
+          /*
+            Conserva búsqueda, fechas
+            y filtro de estado.
+          */
+          await openAdminConsents();
+
+          return;
+        }
+
+
+        const optionNumber =
+          Number(
+            choice.trim()
+          );
+
+
+        if (
+          !Number.isInteger(
+            optionNumber
+          ) ||
+          optionNumber < 1 ||
+          optionNumber >
+            candidates.length
+        ) {
+          button.disabled = false;
+
+          button.textContent =
+            originalText;
+
+          return toast(
+            'Selecciona un número válido.'
+          );
+        }
+
+
+        const selectedParticipant =
+          candidates[
+            optionNumber - 1
+          ];
+
+
+        const confirmedLink =
+          confirm(
+            '¿Confirmas la vinculación?\n\n' +
+
+            `Participante de la reserva: ${participantName}\n` +
+
+            `Identidad habitual: ${
+              selectedParticipant
+                .full_name
+            }\n\n` +
+
+            'La vinculación permitirá reutilizar un consentimiento vigente de esta identidad cuando corresponda.'
+          );
+
+
+        if (!confirmedLink) {
+          button.disabled = false;
+
+          button.textContent =
+            originalText;
+
+          return;
+        }
+
+
+        button.textContent =
+          'Vinculando…';
+
+
+        const {
+          error: linkError
+        } = await db.rpc(
+          'admin_link_booking_participant',
+          {
+            p_booking_participant_id:
+              bookingParticipantId,
+
+            p_customer_participant_id:
+              selectedParticipant
+                .customer_participant_id
+          }
+        );
+
+
+        if (linkError) {
+          console.error(
+            'Error vinculando participante:',
+            linkError
+          );
+
+          button.disabled = false;
+
+          button.textContent =
+            originalText;
+
+
+          if (
+            linkError.message?.includes(
+              'PARTICIPANT_CUSTOMER_MISMATCH'
+            )
+          ) {
+            return toast(
+              'La identidad seleccionada pertenece a otra ficha de cliente.'
+            );
+          }
+
+
+          if (
+            linkError.message?.includes(
+              'PARTICIPANT_MINOR_STATUS_MISMATCH'
+            )
+          ) {
+            return toast(
+              'No se puede vincular porque la condición de adulto o menor no coincide.'
+            );
+          }
+
+
+          if (
+            linkError.message?.includes(
+              'PARTICIPANT_ALREADY_LINKED'
+            )
+          ) {
+            await openAdminConsents();
+
+            return toast(
+              'Este participante ya estaba vinculado.'
+            );
+          }
+
+
+          return toast(
+            'No se pudo vincular el participante.'
+          );
+        }
+
+
+        toast(
+          `${participantName} vinculado correctamente.`
+        );
+
+
+        /*
+          El resultado se recalcula:
+
+          - si la identidad tiene un
+            consentimiento vigente, puede
+            aparecer como Digital;
+
+          - si no lo tiene, pasa a Pendiente.
+        */
+        await openAdminConsents();
+      };
+  });
 }
 /*
   Permite abrir este módulo
