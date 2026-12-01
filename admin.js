@@ -192,7 +192,9 @@ const acceptedConsents =
   liabilityStatus.filter(
     item =>
       item.consent_status ===
-      'accepted'
+        'accepted' ||
+      item.consent_status ===
+        'accepted_paper'
   ).length;
 
 const totalConsents =
@@ -200,7 +202,10 @@ const totalConsents =
 
 const consentStatusLabels = {
   accepted:
-    '✅ Firmado',
+    '✅ Firmado digitalmente',
+
+  accepted_paper:
+    '📄 Firmado en papel',
 
   pending:
     '⚠️ Pendiente de firma',
@@ -295,6 +300,69 @@ ${
   item.consent_status === 'pending' &&
   item.booking_participant_id
     ? `
+      <div
+        style="
+          display:flex;
+          gap:7px;
+          flex-wrap:wrap;
+          margin-top:8px;
+        "
+      >
+        <button
+          class="ghost"
+          type="button"
+          data-consent-link="${
+            item.booking_participant_id
+          }"
+        >
+          🔗 Generar enlace
+        </button>
+
+        <button
+          class="secondary"
+          type="button"
+          data-consent-paper="${
+            item.booking_participant_id
+          }"
+        >
+          📄 Está firmado en papel
+        </button>
+      </div>
+    `
+    : ''
+}
+
+${
+  item.consent_status ===
+    'accepted_paper'
+    ? `
+      <div
+        class="muted"
+        style="
+          font-size:12px;
+          margin-top:6px;
+        "
+      >
+        Registrado:
+        ${
+          item.paper_recorded_at
+            ? new Date(
+                item.paper_recorded_at
+              ).toLocaleString(
+                'es-ES'
+              )
+            : '-'
+        }
+
+        ${
+          item.paper_recorded_by_name
+            ? ` · Por ${esc(
+                item.paper_recorded_by_name
+              )}`
+            : ''
+        }
+      </div>
+
       <button
         class="ghost"
         type="button"
@@ -302,12 +370,12 @@ ${
           item.booking_participant_id
         }"
         style="
-          margin-top:8px;
+          margin-top:7px;
           padding:7px 10px;
           font-size:12px;
         "
       >
-        🔗 Generar enlace de consentimiento
+        🔗 Solicitar firma digital
       </button>
     `
     : ''
@@ -914,7 +982,11 @@ ${pendingChargesHtml}
             x.dataset.id
           );
       });
-    content
+    /*
+  Generar el enlace individual
+  de consentimiento digital.
+*/
+content
   .querySelectorAll(
     '[data-consent-link]'
   )
@@ -924,6 +996,10 @@ ${pendingChargesHtml}
         button.dataset.consentLink;
 
       button.disabled = true;
+
+      const originalText =
+        button.textContent;
+
       button.textContent =
         'Generando enlace…';
 
@@ -949,7 +1025,7 @@ ${pendingChargesHtml}
 
         button.disabled = false;
         button.textContent =
-          '🔗 Generar enlace de consentimiento';
+          originalText;
 
         if (
           error.message?.includes(
@@ -957,7 +1033,17 @@ ${pendingChargesHtml}
           )
         ) {
           return toast(
-            'El documento de consentimiento todavía está en borrador y no puede firmarse.'
+            'El documento de consentimiento todavía no está activo.'
+          );
+        }
+
+        if (
+          error.message?.includes(
+            'CONSENT_ALREADY_ACCEPTED'
+          )
+        ) {
+          return toast(
+            'Esta persona ya tiene el consentimiento digital firmado.'
           );
         }
 
@@ -974,10 +1060,10 @@ ${pendingChargesHtml}
       if (!result?.token) {
         button.disabled = false;
         button.textContent =
-          '🔗 Generar enlace de consentimiento';
+          originalText;
 
         return toast(
-          'No se recibió un token de consentimiento.'
+          'No se recibió el token de consentimiento.'
         );
       }
 
@@ -988,47 +1074,144 @@ ${pendingChargesHtml}
           result.token
         );
 
-    let copied = false;
+      let copied = false;
 
-try {
-  await navigator.clipboard.writeText(
-    url
-  );
+      try {
+        await navigator.clipboard.writeText(
+          url
+        );
 
-  copied = true;
-} catch (clipboardError) {
-  console.warn(
-    'No se pudo copiar automáticamente:',
-    clipboardError
-  );
-}
+        copied = true;
+      } catch (clipboardError) {
+        console.warn(
+          'No se pudo copiar automáticamente:',
+          clipboardError
+        );
+      }
 
-alert(
-  'Enlace de consentimiento generado.\n\n' +
-  `Participante: ${result.participant_name}\n` +
-  `Versión: ${result.document_version}\n` +
-  'Caducidad: 72 horas.\n\n' +
-  (
-    copied
-      ? 'Se ha intentado copiar el enlace al portapapeles.'
-      : 'Copia el enlace en la siguiente ventana.'
-  )
-);
+      alert(
+        'Enlace de consentimiento generado.\n\n' +
+        `Participante: ${result.participant_name}\n` +
+        `Versión: ${result.document_version}\n` +
+        'Caducidad: 72 horas.\n\n' +
+        (
+          copied
+            ? 'Se ha intentado copiar el enlace al portapapeles.'
+            : 'Copia el enlace en la siguiente ventana.'
+        )
+      );
 
-/*
-  Lo mostramos SIEMPRE.
-  Así no dependemos del portapapeles.
-*/
-window.prompt(
-  'Copia este enlace de consentimiento:',
-  url
-);
+      /*
+        Mostramos siempre el enlace para
+        no depender del portapapeles.
+      */
+      window.prompt(
+        'Copia este enlace de consentimiento:',
+        url
+      );
 
       button.disabled = false;
       button.textContent =
-        '🔗 Generar enlace de consentimiento';
+        originalText;
     };
   });
+
+
+/*
+  Registrar que el consentimiento
+  está firmado físicamente en papel.
+*/
+content
+  .querySelectorAll(
+    '[data-consent-paper]'
+  )
+  .forEach(button => {
+    button.onclick = async () => {
+      const participantId =
+        button.dataset.consentPaper;
+
+      const confirmed =
+        confirm(
+          '¿Confirmas que has comprobado físicamente el consentimiento firmado en papel?\n\n' +
+          'Se registrarán automáticamente la fecha, la hora y tu usuario.'
+        );
+
+      if (!confirmed) {
+        return;
+      }
+
+      button.disabled = true;
+
+      const originalText =
+        button.textContent;
+
+      button.textContent =
+        'Registrando…';
+
+      const {
+        data,
+        error
+      } = await db.rpc(
+        'admin_register_paper_consent',
+        {
+          p_booking_participant_id:
+            participantId
+        }
+      );
+
+      if (error) {
+        console.error(
+          'Error registrando consentimiento en papel:',
+          error
+        );
+
+        button.disabled = false;
+        button.textContent =
+          originalText;
+
+        if (
+          error.message?.includes(
+            'DIGITAL_CONSENT_ALREADY_ACCEPTED'
+          )
+        ) {
+          return toast(
+            'Esta persona ya tiene el consentimiento digital firmado.'
+          );
+        }
+
+        if (
+          error.message?.includes(
+            'PARTICIPANT_IDENTITY_REQUIRED'
+          )
+        ) {
+          return toast(
+            'Primero debes vincular este participante con una identidad habitual.'
+          );
+        }
+
+        return toast(
+          'No se pudo registrar el consentimiento en papel.'
+        );
+      }
+
+      const result =
+        Array.isArray(data)
+          ? data[0]
+          : data;
+
+      toast(
+        result?.participant_name
+          ? `Consentimiento en papel registrado para ${result.participant_name}.`
+          : 'Consentimiento en papel registrado.'
+      );
+
+      /*
+        Recargamos la misma pestaña de Gestión.
+      */
+      await renderAdmin(filter);
+    };
+  });
+  
 content
   .querySelectorAll('[data-alert-read]')
   .forEach(button => {
@@ -2104,11 +2287,11 @@ async function generateGuaranteeLink(
     }
 
     const guaranteeUrl =
-      'https://infohipicadellivia-tech.github.io/hipica-llivia-reservas/' +
-      '?guarantee=' +
-      encodeURIComponent(
-        result.token
-      );
+  'https://infohipicadellivia-tech.github.io/hipica-llivia-reservas/' +
+  '?guarantee=' +
+  encodeURIComponent(
+    result.token
+  );
 
     const total =
       Number(
