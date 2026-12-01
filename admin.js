@@ -338,7 +338,45 @@ ${
     `
     : ''
 }
+${
+  item.consent_status ===
+    'identity_required' &&
+  item.booking_participant_id
+    ? `
+      <div
+        style="
+          display:flex;
+          gap:7px;
+          flex-wrap:wrap;
+          margin-top:8px;
+        "
+      >
+        <button
+          class="secondary"
+          type="button"
+          data-participant-link="${
+            item.booking_participant_id
+          }"
+          data-booking-id="${
+            b.id
+          }"
+        >
+          🔗 Vincular participante
+        </button>
 
+        <button
+          class="ghost"
+          type="button"
+          data-participant-not-attending="${
+            item.booking_participant_id
+          }"
+        >
+          🚫 No participó
+        </button>
+      </div>
+    `
+    : ''
+}
 ${
   item.consent_status === 'pending' &&
   item.booking_participant_id
@@ -1296,7 +1334,226 @@ content
       await renderAdmin(filter);
     };
   });
-  content
+content
+  .querySelectorAll(
+    '[data-participant-link]'
+  )
+  .forEach(button => {
+    button.onclick = async () => {
+      const bookingParticipantId =
+        button.dataset.participantLink;
+
+      const bookingId =
+        button.dataset.bookingId;
+
+      const booking =
+        adminBookings.find(
+          item =>
+            item.id === bookingId
+        );
+
+      if (!booking) {
+        return toast(
+          'No se pudo recuperar la reserva.'
+        );
+      }
+
+      const clientId =
+        booking.client_id;
+
+      if (!clientId) {
+        return toast(
+          'La reserva no está vinculada a una ficha de cliente.'
+        );
+      }
+
+      /*
+        Recuperamos el participante de
+        esta reserva para comprobar
+        adulto/menor.
+      */
+      const liabilityItem =
+        (
+          booking.liabilityStatus ||
+          []
+        ).find(
+          item =>
+            item.booking_participant_id ===
+            bookingParticipantId
+        );
+
+      if (!liabilityItem) {
+        return toast(
+          'No se pudo recuperar el participante.'
+        );
+      }
+
+      const {
+        data: habitualParticipants,
+        error: participantsError
+      } = await db
+        .from(
+          'customer_participants'
+        )
+        .select(
+          'id,full_name,is_minor,active'
+        )
+        .eq(
+          'client_id',
+          clientId
+        )
+        .eq(
+          'active',
+          true
+        )
+        .eq(
+          'is_minor',
+          Boolean(
+            liabilityItem.is_minor
+          )
+        )
+        .order(
+          'full_name'
+        );
+
+      if (participantsError) {
+        console.error(
+          'Error cargando participantes habituales:',
+          participantsError
+        );
+
+        return toast(
+          'No se pudieron cargar los participantes habituales.'
+        );
+      }
+
+      const candidates =
+        habitualParticipants || [];
+
+      if (!candidates.length) {
+        return toast(
+          liabilityItem.is_minor
+            ? 'Este cliente no tiene ningún participante menor habitual compatible.'
+            : 'Este cliente no tiene ningún participante adulto habitual compatible.'
+        );
+      }
+
+      const options =
+        candidates
+          .map(
+            (participant, index) =>
+              `${index + 1}. ${participant.full_name}`
+          )
+          .join('\n');
+
+      const choice =
+        prompt(
+          'Participante de la reserva:\n' +
+          `${liabilityItem.participant_name}\n\n` +
+          'Selecciona la identidad habitual correcta:\n\n' +
+          options +
+          '\n\nEscribe el número:'
+        );
+
+      if (!choice) {
+        return;
+      }
+
+      const optionNumber =
+        Number(choice);
+
+      if (
+        !Number.isInteger(
+          optionNumber
+        ) ||
+        optionNumber < 1 ||
+        optionNumber >
+          candidates.length
+      ) {
+        return toast(
+          'Selecciona un número válido.'
+        );
+      }
+
+      const selectedParticipant =
+        candidates[
+          optionNumber - 1
+        ];
+
+      const confirmed =
+        confirm(
+          `¿Confirmas la vinculación?\n\n` +
+          `Participante de la reserva: ${liabilityItem.participant_name}\n` +
+          `Identidad habitual: ${selectedParticipant.full_name}\n\n` +
+          'Esta vinculación permitirá reutilizar su consentimiento vigente.'
+        );
+
+      if (!confirmed) {
+        return;
+      }
+
+      button.disabled = true;
+      button.textContent =
+        'Vinculando…';
+
+      const {
+        error: linkError
+      } = await db.rpc(
+        'admin_link_booking_participant',
+        {
+          p_booking_participant_id:
+            bookingParticipantId,
+
+          p_customer_participant_id:
+            selectedParticipant.id
+        }
+      );
+
+      if (linkError) {
+        console.error(
+          'Error vinculando participante:',
+          linkError
+        );
+
+        button.disabled = false;
+        button.textContent =
+          '🔗 Vincular participante';
+
+        if (
+          linkError.message?.includes(
+            'PARTICIPANT_CUSTOMER_MISMATCH'
+          )
+        ) {
+          return toast(
+            'Ese participante pertenece a otra ficha de cliente.'
+          );
+        }
+
+        if (
+          linkError.message?.includes(
+            'PARTICIPANT_MINOR_STATUS_MISMATCH'
+          )
+        ) {
+          return toast(
+            'No se puede vincular porque adulto/menor no coincide.'
+          );
+        }
+
+        return toast(
+          'No se pudo vincular el participante.'
+        );
+      }
+
+      toast(
+        `${liabilityItem.participant_name} vinculado correctamente.`
+      );
+
+      await renderAdmin(filter);
+    };
+  });
+
+    
+    content
   .querySelectorAll(
     '[data-participant-not-attending]'
   )
