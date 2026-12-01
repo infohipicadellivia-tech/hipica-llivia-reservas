@@ -106,6 +106,44 @@
         line-height:1.55
       }
 
+      .consent-choice-block{
+        margin-top:18px;
+        padding:14px;
+        border:1px solid var(--line);
+        border-radius:12px;
+        background:#f7f9f8
+      }
+
+      .consent-choice-block legend{
+        font-weight:850;
+        padding:0 6px
+      }
+
+      .consent-choice-options{
+        display:flex;
+        gap:14px;
+        flex-wrap:wrap;
+        margin-top:10px
+      }
+
+      .consent-choice-options label{
+        display:flex;
+        align-items:center;
+        gap:7px;
+        margin:0
+      }
+
+      .consent-choice-options input{
+        width:auto;
+        margin:0
+      }
+
+      .consent-privacy-note{
+        margin-top:7px;
+        color:var(--muted);
+        font-size:13px
+      }
+
       @media(max-width:600px){
         .consent-signature-canvas{
           height:170px
@@ -416,6 +454,10 @@
       data.participant_scope ===
       'minor';
 
+    const requiresPrivacyChoices =
+      data.document_version ===
+      '1.1';
+
     hideApplicationNavigation();
     installStyles();
 
@@ -631,6 +673,72 @@
           </span>
         </label>
 
+        ${
+          requiresPrivacyChoices
+            ? `
+              <div class="consent-choice-block">
+                <label
+                  style="display:flex;align-items:flex-start;gap:10px;margin:0"
+                >
+                  <input
+                    id="consentPrivacyAcknowledged"
+                    type="checkbox"
+                    style="width:auto;margin-top:3px"
+                  >
+                  <span>
+                    He recibido y leído la información sobre protección de datos incluida en este documento. *
+                  </span>
+                </label>
+              </div>
+
+              <fieldset class="consent-choice-block">
+                <legend>
+                  Comunicaciones comerciales *
+                </legend>
+                <div class="consent-privacy-note">
+                  Esta decisión es opcional para participar, pero debes indicar expresamente Sí o No.
+                </div>
+                <div class="consent-choice-options">
+                  <label>
+                    <input type="radio" name="consentMarketing" value="true">
+                    Sí autorizo
+                  </label>
+                  <label>
+                    <input type="radio" name="consentMarketing" value="false">
+                    No autorizo
+                  </label>
+                </div>
+              </fieldset>
+
+              <fieldset class="consent-choice-block">
+                <legend>
+                  Uso de imagen, fotografía y vídeo *
+                </legend>
+                <div class="consent-privacy-note">
+                  Esta decisión es opcional para participar, pero debes indicar expresamente Sí o No.
+                </div>
+                <div class="consent-choice-options">
+                  <label>
+                    <input id="consentImageYes" type="radio" name="consentImage" value="true">
+                    Sí autorizo
+                  </label>
+                  <label>
+                    <input id="consentImageNo" type="radio" name="consentImage" value="false">
+                    No autorizo
+                  </label>
+                </div>
+                <div
+                  id="consentImageRoleNote"
+                  class="consent-privacy-note"
+                  style="display:none;color:#755817"
+                >
+                  Una persona adulta autorizada puede autorizar la actividad, pero no el uso de la imagen del menor. Selecciona “No autorizo” o solicita la firma de padre, madre o tutor/a legal.
+                </div>
+              </fieldset>
+            `
+            : ''
+        }
+
         <div
           id="consentValidation"
           class="error"
@@ -668,6 +776,66 @@
         '#consentValidation'
       );
 
+    const signerRoleSelect =
+      document.querySelector(
+        '#consentSignerRole'
+      );
+
+    function updateImageChoiceForRole() {
+      if (
+        !requiresPrivacyChoices ||
+        !isMinor
+      ) {
+        return;
+      }
+
+      const imageYes =
+        document.querySelector(
+          '#consentImageYes'
+        );
+
+      const imageNote =
+        document.querySelector(
+          '#consentImageRoleNote'
+        );
+
+      const isAuthorizedAdult =
+        signerRoleSelect?.value ===
+        'authorized_adult';
+
+      if (imageYes) {
+        imageYes.disabled =
+          isAuthorizedAdult;
+
+        if (
+          isAuthorizedAdult &&
+          imageYes.checked
+        ) {
+          imageYes.checked = false;
+        }
+      }
+
+      if (imageNote) {
+        imageNote.style.display =
+          isAuthorizedAdult
+            ? 'block'
+            : 'none';
+      }
+    }
+
+    if (
+      requiresPrivacyChoices &&
+      isMinor &&
+      signerRoleSelect
+    ) {
+      signerRoleSelect.addEventListener(
+        'change',
+        updateImageChoiceForRole
+      );
+
+      updateImageChoiceForRole();
+    }
+
     function showValidation(message) {
       validation.textContent =
         message;
@@ -704,6 +872,39 @@
           document.querySelector(
             '#consentExplicitAcceptance'
           ).checked;
+
+        const privacyAcknowledged =
+          requiresPrivacyChoices
+            ? document.querySelector(
+                '#consentPrivacyAcknowledged'
+              )?.checked === true
+            : null;
+
+        const marketingChoice =
+          requiresPrivacyChoices
+            ? document.querySelector(
+                'input[name="consentMarketing"]:checked'
+              )?.value
+            : null;
+
+        const imageChoice =
+          requiresPrivacyChoices
+            ? document.querySelector(
+                'input[name="consentImage"]:checked'
+              )?.value
+            : null;
+
+        const marketingConsent =
+          marketingChoice === null ||
+          marketingChoice === undefined
+            ? null
+            : marketingChoice === 'true';
+
+        const imageConsent =
+          imageChoice === null ||
+          imageChoice === undefined
+            ? null
+            : imageChoice === 'true';
 
         validation.style.display =
           'none';
@@ -759,6 +960,52 @@
         if (!explicitAcceptance) {
           showValidation(
             'Debes marcar la aceptación expresa del documento.'
+          );
+
+          return;
+        }
+
+        if (
+          requiresPrivacyChoices &&
+          !privacyAcknowledged
+        ) {
+          showValidation(
+            'Debes confirmar que has recibido y leído la información sobre protección de datos.'
+          );
+
+          return;
+        }
+
+        if (
+          requiresPrivacyChoices &&
+          marketingConsent === null
+        ) {
+          showValidation(
+            'Indica si autorizas o no las comunicaciones comerciales.'
+          );
+
+          return;
+        }
+
+        if (
+          requiresPrivacyChoices &&
+          imageConsent === null
+        ) {
+          showValidation(
+            'Indica si autorizas o no el uso de imagen, fotografía y vídeo.'
+          );
+
+          return;
+        }
+
+        if (
+          requiresPrivacyChoices &&
+          isMinor &&
+          signerRole === 'authorized_adult' &&
+          imageConsent === true
+        ) {
+          showValidation(
+            'La autorización de imagen del menor debe prestarla el padre, la madre o el tutor/a legal.'
           );
 
           return;
@@ -893,7 +1140,16 @@
               documentNumber,
 
             p_explicit_acceptance:
-              true
+              true,
+
+            p_privacy_acknowledged:
+              privacyAcknowledged,
+
+            p_marketing_consent:
+              marketingConsent,
+
+            p_image_consent:
+              imageConsent
           }
         );
 
@@ -957,6 +1213,38 @@
           ) {
             showValidation(
               'Este enlace ha sido revocado. Solicita uno nuevo.'
+            );
+          } else if (
+            message.includes(
+              'PRIVACY_ACKNOWLEDGEMENT_REQUIRED'
+            )
+          ) {
+            showValidation(
+              'Debes confirmar la lectura de la información sobre protección de datos.'
+            );
+          } else if (
+            message.includes(
+              'MARKETING_CHOICE_REQUIRED'
+            )
+          ) {
+            showValidation(
+              'Debes indicar Sí o No para las comunicaciones comerciales.'
+            );
+          } else if (
+            message.includes(
+              'IMAGE_CHOICE_REQUIRED'
+            )
+          ) {
+            showValidation(
+              'Debes indicar Sí o No para el uso de imagen.'
+            );
+          } else if (
+            message.includes(
+              'IMAGE_CONSENT_REQUIRES_PARENT_OR_GUARDIAN'
+            )
+          ) {
+            showValidation(
+              'La autorización de imagen del menor debe prestarla el padre, la madre o el tutor/a legal.'
             );
           } else {
             showValidation(
@@ -1057,3 +1345,4 @@
 
   initialize();
 })();
+
