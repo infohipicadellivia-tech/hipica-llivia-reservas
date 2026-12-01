@@ -238,16 +238,46 @@
                             📄 Ver PDF firmado
                           </button>
                         `
-                        : `
-                          <div
-                            class="muted"
-                            style="margin-top:12px"
-                          >
-                            Esta persona todavía no
-                            tiene un consentimiento
-                            firmado.
-                          </div>
-                        `
+                       : `
+  <div
+    class="muted"
+    style="margin-top:12px"
+  >
+    Esta persona todavía no
+    tiene un consentimiento firmado.
+  </div>
+
+  <div
+    style="
+      display:flex;
+      flex-wrap:wrap;
+      gap:8px;
+      margin-top:14px;
+    "
+  >
+    <button
+      class="secondary"
+      type="button"
+      data-client-consent-link="${
+        item.customer_participant_id
+      }"
+      style="flex:1"
+    >
+      🔗 Generar enlace de firma
+    </button>
+
+    <button
+      class="ghost"
+      type="button"
+      data-client-consent-paper="${
+        item.customer_participant_id
+      }"
+      style="flex:1"
+    >
+      📄 Está firmado en papel
+    </button>
+  </div>
+`
                     }
                   </article>
                 `)
@@ -283,6 +313,202 @@
               .consentPdf
           );
       });
+    content
+  .querySelectorAll(
+    '[data-client-consent-link]'
+  )
+  .forEach(button => {
+    button.onclick = async () => {
+      const participantId =
+        button.dataset
+          .clientConsentLink;
+
+      const originalText =
+        button.textContent;
+
+      button.disabled = true;
+      button.textContent =
+        'Generando enlace…';
+
+      const {
+        data,
+        error
+      } = await db.rpc(
+        'admin_create_customer_participant_consent_token',
+        {
+          p_customer_participant_id:
+            participantId,
+
+          p_valid_hours: 72
+        }
+      );
+
+      if (error) {
+        console.error(
+          'Error generando enlace:',
+          error
+        );
+
+        button.disabled = false;
+        button.textContent =
+          originalText;
+
+        if (
+          error.message?.includes(
+            'CONSENT_ALREADY_ACCEPTED'
+          )
+        ) {
+          return toast(
+            'Esta persona ya tiene el consentimiento digital firmado.'
+          );
+        }
+
+        if (
+          error.message?.includes(
+            'ACTIVE_LIABILITY_DOCUMENT_NOT_FOUND'
+          )
+        ) {
+          return toast(
+            'No existe un documento de consentimiento activo.'
+          );
+        }
+
+        return toast(
+          'No se pudo generar el enlace de firma.'
+        );
+      }
+
+      const result =
+        Array.isArray(data)
+          ? data[0]
+          : data;
+
+      if (!result?.token) {
+        button.disabled = false;
+        button.textContent =
+          originalText;
+
+        return toast(
+          'No se recibió el token de consentimiento.'
+        );
+      }
+
+      const url =
+        'https://infohipicadellivia-tech.github.io/hipica-llivia-reservas/' +
+        '?consent=' +
+        encodeURIComponent(
+          result.token
+        );
+
+      let copied = false;
+
+      try {
+        await navigator.clipboard.writeText(
+          url
+        );
+
+        copied = true;
+      } catch (clipboardError) {
+        console.warn(
+          'No se pudo copiar automáticamente:',
+          clipboardError
+        );
+      }
+
+      alert(
+        'Enlace de consentimiento generado.\n\n' +
+        `Participante: ${result.participant_name}\n` +
+        `Versión: ${result.document_version}\n` +
+        'Caducidad: 72 horas.\n\n' +
+        (
+          copied
+            ? 'El enlace se ha copiado al portapapeles.'
+            : 'Copia el enlace en la siguiente ventana.'
+        )
+      );
+
+      window.prompt(
+        'Copia este enlace de consentimiento:',
+        url
+      );
+
+      button.disabled = false;
+      button.textContent =
+        originalText;
+    };
+  });
+    content
+  .querySelectorAll(
+    '[data-client-consent-paper]'
+  )
+  .forEach(button => {
+    button.onclick = async () => {
+      const participantId =
+        button.dataset
+          .clientConsentPaper;
+
+      const confirmed =
+        confirm(
+          '¿Confirmas que has comprobado el consentimiento firmado en papel?\n\n' +
+          'Se registrarán automáticamente la fecha, la hora y tu usuario.'
+        );
+
+      if (!confirmed) {
+        return;
+      }
+
+      const originalText =
+        button.textContent;
+
+      button.disabled = true;
+      button.textContent =
+        'Registrando…';
+
+      const {
+        data,
+        error
+      } = await db.rpc(
+        'admin_register_customer_participant_paper_consent',
+        {
+          p_customer_participant_id:
+            participantId
+        }
+      );
+
+      if (error) {
+        console.error(
+          'Error registrando papel:',
+          error
+        );
+
+        button.disabled = false;
+        button.textContent =
+          originalText;
+
+        if (
+          error.message?.includes(
+            'DIGITAL_CONSENT_ALREADY_ACCEPTED'
+          )
+        ) {
+          return toast(
+            'Esta persona ya tiene el consentimiento digital firmado.'
+          );
+        }
+
+        return toast(
+          'No se pudo registrar el consentimiento en papel.'
+        );
+      }
+
+      toast(
+        'Consentimiento en papel registrado.'
+      );
+
+      await openCustomerConsents(
+        clientId
+      );
+    };
+  });
   }
 
   async function openConsentPdf(
