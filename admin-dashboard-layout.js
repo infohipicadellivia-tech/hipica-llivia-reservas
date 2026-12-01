@@ -1,12 +1,14 @@
 (() => {
-  const BUTTON_IDS = [
-    'newPhoneBooking',
-    'openAdminCalendar',
-    'openAlerts',
-    'openClients',
-    'openHorseDirectory',
-    'openPasses'
-  ];
+const BUTTON_IDS = [
+  'newPhoneBooking',
+  'openAdminCalendar',
+  'openAlerts',
+  'openClients',
+  'openHorseDirectory',
+  'openPasses',
+  'openAdminConsents',
+  'adminChargeHistory'
+];
 
   const style = document.createElement('style');
 
@@ -107,11 +109,13 @@
       }
     });
 
-    [
-      'openClients',
-      'openHorseDirectory',
-      'openPasses'
-    ].forEach(id => {
+[
+  'openClients',
+  'openHorseDirectory',
+  'openPasses',
+  'openAdminConsents',
+  'adminChargeHistory'
+].forEach(id => {
       const button = document.getElementById(id);
 
       if (
