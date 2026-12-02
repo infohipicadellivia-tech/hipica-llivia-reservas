@@ -40,7 +40,14 @@
     if (!allowed()) return;
 
     menuOpen = true;
+// Ocultar el panel principal mientras
+// mostramos el submenú de personal.
+const managementPanel =
+  document.getElementById('adminManagement');
 
+if (managementPanel) {
+  managementPanel.style.display = 'none';
+}
     const options = MODULES.filter(
       item => !item.adminOnly || isAdmin()
     );
@@ -120,11 +127,19 @@
       document.head.appendChild(style);
     }
 
-    document.getElementById('staffMenuBack')
-      .addEventListener('click', () => {
-        menuOpen = false;
-        setView('admin');
-      });
+  document.getElementById('staffMenuBack')
+  .addEventListener('click', () => {
+    menuOpen = false;
+
+    const managementPanel =
+      document.getElementById('adminManagement');
+
+    if (managementPanel) {
+      managementPanel.style.display = '';
+    }
+
+    setView('admin');
+  });
 
     content.querySelectorAll(
       '[data-staff-module]'
