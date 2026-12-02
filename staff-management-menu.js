@@ -22,6 +22,7 @@
   ];
 
   let menuOpen = false;
+    window.openStaffManagementMenu = openMenu;
   let scheduled = false;
 
   function allowed() {
@@ -133,20 +134,27 @@
 
         const targetId =
           button.dataset.staffModule;
+const actions = {
+  openStaffTimeControl:
+    window.openStaffTimeControl,
 
-        const originalButton =
-          document.getElementById(targetId);
+  openAdminStaffAbsences:
+    window.openAdminStaffAbsences,
 
-        if (!originalButton) {
-          alert(
-            'No se ha encontrado el módulo solicitado.'
-          );
-          return;
-        }
+  openStaffManagement:
+    window.openStaffEmployees
+};
 
-        menuOpen = false;
-        originalButton.click();
+const action = actions[targetId];
 
+if (typeof action !== 'function') {
+  alert('No se ha encontrado el módulo solicitado.');
+  return;
+}
+
+menuOpen = false;
+action();
+       
       });
 
     });
