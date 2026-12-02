@@ -27,17 +27,17 @@
 
   document.head.appendChild(css);
 
-  const esc = value =>
-    String(value ?? '').replace(
-      /[&<>"']/g,
-      char => ({
-        '&': '&amp;',
-        '<': '&lt;',
-        '>': '&gt;',
-        '"': '&quot;',
-        "'": '&#39;'
-      }[char])
-    );
+ const esc = value =>
+  String(value ?? '').replace(
+    /[&<>"']/g,
+    char => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    }[char])
+  );
 
   function allowed() {
     return (
