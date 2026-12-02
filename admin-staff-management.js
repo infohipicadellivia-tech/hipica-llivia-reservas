@@ -596,7 +596,99 @@ async function loadBalance(year) {
         ${balance.personal_partial_approved_minutes} minutos
       </p>
     </div>
-  `;
+    <div class="card" style="margin-top:12px">
+  <button
+    type="button"
+    class="secondary"
+    data-show-leave-detail
+  >
+    📅 Ver detalle de días
+  </button>
+
+<div
+    data-leave-detail
+    hidden
+    style="margin-top:12px"
+  ></div>
+</div>
+`;
+const detailButton =
+  balanceContent.querySelector('[data-show-leave-detail]');
+
+const detailContainer =
+  balanceContent.querySelector('[data-leave-detail]');
+
+detailButton.addEventListener('click', async () => {
+
+  if (!detailContainer.hidden) {
+    detailContainer.hidden = true;
+    return;
+  }
+
+  detailContainer.hidden = false;
+  detailContainer.textContent = 'Cargando detalle…';
+
+  const { data, error } = await db.rpc(
+    'admin_get_staff_leave_detail',
+    {
+      p_staff_user_id: employee.staff_user_id,
+      p_year: year
+    }
+  );
+
+  if (error) {
+    console.error('Error consultando detalle:', error);
+    detailContainer.textContent =
+      'No se pudo cargar el detalle.';
+    return;
+  }
+
+  if (!data?.length) {
+    detailContainer.textContent =
+      'No hay solicitudes de vacaciones ni asuntos propios para este ejercicio.';
+    return;
+  }
+
+  const statusLabels = {
+    approved: '✅ Aprobada',
+    pending: '🟠 Pendiente',
+    rejected: '🔴 Rechazada'
+  };
+
+  const typeLabels = {
+    vacation: '🏖️ Vacaciones',
+    personal: '👤 Asuntos propios'
+  };
+
+  detailContainer.innerHTML = data.map(row => `
+    <div style="
+      padding:10px;
+      border-bottom:1px solid #e0e8e2;
+    ">
+      <strong>
+        ${typeLabels[row.absence_type] || 'Permiso'}
+      </strong>
+
+      <div class="muted">
+        📅 ${dateLabel(row.work_date)}
+      </div>
+
+      <div>
+        ${statusLabels[row.request_status] || row.request_status}
+      </div>
+
+      <div class="muted">
+        ${
+          row.counts_as_workday
+            ? '✅ Día laborable'
+            : '🔵 Descanso o festivo'
+        }
+      </div>
+    </div>
+  `).join('');
+
+});
+
 }
 
 yearSelector.addEventListener('change', () => {
