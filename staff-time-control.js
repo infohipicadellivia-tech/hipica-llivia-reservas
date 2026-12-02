@@ -345,10 +345,20 @@
         ← Volver a Gestión
       </button>
 
-      <section class="hero">
-        <h2>🕒 Mi control horario</h2>
-        <p>Consulta y confirma tus jornadas realizadas.</p>
-      </section>
+<section class="hero">
+  <h2>🕒 Mi control horario</h2>
+  <p>Consulta y confirma tus jornadas realizadas.</p>
+</section>
+
+<div class="staff-time-actions">
+  <button
+    id="openStaffAbsences"
+    class="secondary"
+    type="button"
+  >
+    🏖️ Mis ausencias
+  </button>
+</div>
 
       <div class="staff-time-toolbar">
         <button id="staffPrevWeek" class="secondary" type="button">
@@ -372,7 +382,13 @@
 
       <div id="staffTimeMessage" role="status" aria-live="polite"></div>
     `;
-
+document.getElementById('openStaffAbsences').onclick = () => {
+  if (typeof window.openStaffAbsences === 'function') {
+    window.openStaffAbsences();
+  } else {
+    alert('El módulo de ausencias todavía no está disponible.');
+  }
+};
     document.getElementById('staffTimeBack').onclick = () => {
       screenOpen = false;
       activeDate = null;
