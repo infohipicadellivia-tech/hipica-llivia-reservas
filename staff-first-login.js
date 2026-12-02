@@ -178,11 +178,7 @@
 
     try {
 
-      /*
-       * 1. Guardar contraseña en Supabase Auth.
-       */
-      const { error: passwordError } =
-        await db.auth.updateUser({
+     
       /*
  * Activación segura del trabajador.
  *
@@ -240,7 +236,7 @@ if (error) {
 }
 
 if (
-  data?.ok !== true ||
+  data?.ok !== tGuardar contraseña en Supabase Autrue ||
   data?.status !== 'accepted'
 ) {
   throw new Error(
