@@ -135,14 +135,110 @@
         ← Volver a Gestión
       </button>
 
-      <section class="hero">
-        <h2>👥 Gestión del personal</h2>
-        <p>Trabajadores y estado de sus cuentas.</p>
-      </section>
+    <section class="hero">
+  <h2>👥 Trabajadores</h2>
+  <p>Gestiona los trabajadores de la Hípica.</p>
+</section>
 
-      <div id="staffManagementList">
-        Cargando trabajadores…
-      </div>
+<section class="card">
+
+  <button
+    id="toggleNewStaffForm"
+    class="secondary"
+    type="button"
+  >
+    ➕ Nuevo trabajador
+  </button>
+
+  <div
+    id="newStaffFormContainer"
+    hidden
+    style="margin-top:18px"
+  >
+
+    <h3>Alta de trabajador</h3>
+
+    <form id="newStaffForm">
+
+      <label>
+        Nombre y apellidos *
+        <input
+          type="text"
+          name="full_name"
+          maxlength="150"
+          autocomplete="name"
+          required
+        >
+      </label>
+
+      <label>
+        Correo electrónico *
+        <input
+          type="email"
+          name="email"
+          maxlength="254"
+          autocomplete="email"
+          required
+        >
+      </label>
+
+      <label>
+        Teléfono
+        <input
+          type="tel"
+          name="phone"
+          maxlength="30"
+          autocomplete="tel"
+        >
+      </label>
+
+      <label>
+        Fecha de incorporación *
+        <input
+          type="date"
+          name="employment_start_date"
+          required
+        >
+      </label>
+
+      <p class="muted">
+        El trabajador recibirá una invitación
+        por correo electrónico para configurar
+        su acceso individual.
+      </p>
+
+      <button
+        id="submitNewStaff"
+        class="primary"
+        type="submit"
+        disabled
+      >
+        ✉️ Enviar invitación
+      </button>
+
+      <p
+        id="newStaffMessage"
+        class="muted"
+        role="status"
+        aria-live="polite"
+      >
+        El envío de invitaciones estará disponible
+        cuando terminemos las pruebas de seguridad.
+      </p>
+
+    </form>
+
+  </div>
+
+</section>
+
+<h3 style="margin-top:22px">
+  👥 Personal registrado
+</h3>
+
+<div id="staffManagementList">
+  Cargando trabajadores…
+</div>
     `;
 
 document.getElementById(
