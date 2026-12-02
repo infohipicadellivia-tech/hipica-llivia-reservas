@@ -251,6 +251,36 @@ document.getElementById(
   }
 };
 
+    // Abrir y cerrar el formulario de nuevo trabajador
+
+const toggleButton =
+  document.getElementById('toggleNewStaffForm');
+
+const formContainer =
+  document.getElementById('newStaffFormContainer');
+
+const newStaffForm =
+  document.getElementById('newStaffForm');
+
+// Estado inicial: formulario cerrado
+formContainer.hidden = true;
+
+toggleButton.addEventListener('click', () => {
+
+  const isHidden = formContainer.hidden;
+
+  formContainer.hidden = !isHidden;
+
+  toggleButton.textContent = isHidden
+    ? '✖ Cerrar formulario'
+    : '➕ Nuevo trabajador';
+
+});
+
+// Impedir envíos mientras validamos el alta
+newStaffForm.addEventListener('submit', event => {
+  event.preventDefault();
+});
     const list = document.getElementById(
       'staffManagementList'
     );
