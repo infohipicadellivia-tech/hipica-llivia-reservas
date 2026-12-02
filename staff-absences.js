@@ -38,10 +38,11 @@
   let busy = false;
 
   async function openAbsences() {
-    if (
-      !state?.profile ||
-      !['staff', 'admin'].includes(state.profile.role)
-    ) return;
+   if (
+  !state?.profile ||
+  state.profile.active !== true ||
+  !['staff', 'admin'].includes(state.profile.role)
+) return;
 
     content.innerHTML = `
       <button id="absenceBack" class="ghost" type="button">
@@ -249,7 +250,37 @@
         }
       );
 
-      if (error) throw error;
+      if (error) {
+
+  console.error(
+    'Error solicitando ausencia:',
+    error
+  );
+
+  if (
+    error.message?.includes(
+      'INSUFFICIENT_VACATION_BALANCE'
+    )
+  ) {
+    throw new Error(
+      'No es posible solicitar este período de vacaciones. ' +
+      'Revisa las fechas o consulta con administración.'
+    );
+  }
+
+  if (
+    error.message?.includes(
+      'VACATION_CROSSES_YEAR'
+    )
+  ) {
+    throw new Error(
+      'Para solicitar vacaciones entre dos años, ' +
+      'consulta con administración.'
+    );
+  }
+
+  throw error;
+}
 
       alert('Solicitud enviada correctamente.');
       form.reset();
