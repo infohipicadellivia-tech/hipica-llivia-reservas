@@ -1,0 +1,244 @@
+(() => {
+  'use strict';
+
+  const css = document.createElement('style');
+
+  css.textContent = `
+    .staff-management-card {
+      padding: 15px;
+      margin: 12px 0;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #fff;
+    }
+
+    .staff-management-card h3 {
+      margin: 0 0 10px;
+    }
+
+    .staff-management-card .muted {
+      margin-top: 5px;
+    }
+
+    .staff-management-card strong {
+      color: var(--green);
+    }
+  `;
+
+  document.head.appendChild(css);
+
+  const esc = value =>
+    String(value ?? '').replace(
+      /[&<>"']/g,
+      char => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      }[char])
+    );
+
+  function allowed() {
+    return (
+      state?.profile?.role === 'admin' &&
+      state.profile.active !== false
+    );
+  }
+
+  function dateLabel(value) {
+    if (!value) return 'Sin informar';
+
+    const [year, month, day] = value.split('-');
+
+    return `${day}/${month}/${year}`;
+  }
+
+  function invitationLabel(status) {
+    const labels = {
+      pending: '🟠 Pendiente',
+      creating: '⏳ Creando cuenta',
+      invited: '✉️ Invitación enviada',
+      accepted: '✅ Aceptada',
+      cancelled: '⚪ Cancelada',
+      failed: '🔴 Error'
+    };
+
+    return labels[status] || status || 'Sin invitación';
+  }
+
+  function activationLabel(status) {
+    const labels = {
+      pending: '🟠 Pendiente',
+      password_set: '🔐 Contraseña configurada',
+      completed: '✅ Completada',
+      requires_review: '⚠️ Requiere revisión'
+    };
+
+    return labels[status] || status || 'Sin datos';
+  }
+
+  function renderEmployee(employee) {
+    return `
+      <article class="staff-management-card">
+
+        <h3>${esc(employee.full_name || 'Trabajador')}</h3>
+
+        <div class="muted">
+          ✉️ ${esc(employee.email || 'Sin correo')}
+        </div>
+
+        <div class="muted">
+          📞 ${esc(employee.phone || 'Sin teléfono')}
+        </div>
+
+        <div class="muted">
+          📅 Incorporación:
+          ${dateLabel(employee.employment_start_date)}
+        </div>
+
+        <div class="muted">
+          Estado:
+          ${
+            employee.active
+              ? '✅ Activo'
+              : '🔒 Inactivo'
+          }
+        </div>
+
+        <div class="muted">
+          Invitación:
+          ${esc(invitationLabel(employee.invitation_status))}
+        </div>
+
+        <div class="muted">
+          Activación:
+          ${esc(activationLabel(employee.activation_status))}
+        </div>
+
+      </article>
+    `;
+  }
+
+  async function openStaffManagement() {
+    if (!allowed()) {
+      alert('Solo administración puede acceder.');
+      return;
+    }
+
+    content.innerHTML = `
+      <button
+        id="staffManagementBack"
+        class="ghost"
+        type="button"
+      >
+        ← Volver a Gestión
+      </button>
+
+      <section class="hero">
+        <h2>👥 Gestión del personal</h2>
+        <p>Trabajadores y estado de sus cuentas.</p>
+      </section>
+
+      <div id="staffManagementList">
+        Cargando trabajadores…
+      </div>
+    `;
+
+    document.getElementById(
+      'staffManagementBack'
+    ).onclick = () => {
+      setView('admin');
+    };
+
+    const list = document.getElementById(
+      'staffManagementList'
+    );
+
+    const { data, error } = await db.rpc(
+      'admin_get_staff_employees'
+    );
+
+    if (!list.isConnected) return;
+
+    if (error) {
+      console.error(
+        'Error cargando trabajadores:',
+        error
+      );
+
+      list.innerHTML = `
+        <div class="card error">
+          No se pudo cargar el personal.
+        </div>
+      `;
+
+      return;
+    }
+
+    const employees = data || [];
+
+    list.innerHTML = employees.length
+      ? employees.map(renderEmployee).join('')
+      : `
+        <div class="card muted">
+          Todavía no hay trabajadores registrados.
+        </div>
+      `;
+  }
+
+  function installButton() {
+    if (!allowed() || state.view !== 'admin') {
+      return;
+    }
+
+    const management = document.getElementById(
+      'adminManagement'
+    );
+
+    if (!management) return;
+
+    if (document.getElementById(
+      'openStaffManagement'
+    )) {
+      return;
+    }
+
+    const button = document.createElement('button');
+
+    button.id = 'openStaffManagement';
+    button.type = 'button';
+    button.className = 'secondary';
+    button.textContent = '👥 Gestión del personal';
+
+    button.onclick = openStaffManagement;
+
+    management.appendChild(button);
+  }
+
+  let scheduled = false;
+
+  const observer = new MutationObserver(() => {
+    if (scheduled) return;
+
+    scheduled = true;
+
+    requestAnimationFrame(() => {
+      scheduled = false;
+      installButton();
+    });
+  });
+
+  observer.observe(content, {
+    childList: true,
+    subtree: true
+  });
+
+  const timer = setInterval(() => {
+    if (!state?.profile) return;
+
+    clearInterval(timer);
+    installButton();
+  }, 250);
+
+})();
