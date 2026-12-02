@@ -253,3 +253,38 @@ action();
     }
   });
 }
+// Vigilar los cambios del Dashboard
+// para mantener los botones correctos
+// según el rol del usuario.
+
+const observer = new MutationObserver(() => {
+
+  if (scheduled || menuOpen) return;
+
+  scheduled = true;
+
+  requestAnimationFrame(() => {
+    scheduled = false;
+    installMenu();
+  });
+
+});
+
+observer.observe(content, {
+  childList: true,
+  subtree: true
+});
+
+// Comprobar la instalación inicial
+// cuando ya se haya cargado el perfil.
+
+const timer = setInterval(() => {
+
+  if (!state?.profile) return;
+
+  clearInterval(timer);
+  installMenu();
+
+}, 250);
+
+})();
