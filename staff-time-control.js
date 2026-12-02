@@ -31,6 +31,7 @@
   let loading = false;
   let activeDate = null;
   let weekRows = [];
+  let approvedAbsences = [];
 
   const css = document.createElement('style');
 
@@ -435,21 +436,51 @@ document.getElementById('openStaffAbsences').onclick = () => {
     const requestedWeek = localDateString(weekDate);
 
     try {
-      const { data, error } = await db.rpc(
-        'staff_get_my_week_control',
-        {
-          p_week_date: requestedWeek
-        }
-      );
+      const monday = mondayOf(weekDate);
 
-      if (error) throw error;
+const sunday = new Date(monday);
+sunday.setDate(sunday.getDate() + 6);
+
+const [weekResult, absencesResult] =
+  await Promise.all([
+
+    db.rpc(
+      'staff_get_my_week_control',
+      {
+        p_week_date: requestedWeek
+      }
+    ),
+
+    db.rpc(
+      'staff_get_my_approved_absences',
+      {
+        p_starts_on: localDateString(monday),
+        p_ends_on: localDateString(sunday)
+      }
+    )
+
+  ]);
+
+if (weekResult.error) {
+  throw weekResult.error;
+}
+
+if (absencesResult.error) {
+  throw absencesResult.error;
+}
+
+const data = weekResult.data;
+const absences = absencesResult.data;
 
       if (!screenOpen || requestedWeek !== localDateString(weekDate)) {
         return;
       }
 
-      weekRows = data || [];
-      renderWeek();
+weekRows = data || [];
+
+approvedAbsences = absences || [];
+
+renderWeek();
 
     } catch (error) {
       console.error('Error cargando control horario:', error);
