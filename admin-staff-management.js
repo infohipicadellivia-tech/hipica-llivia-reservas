@@ -568,10 +568,14 @@ form.addEventListener('submit', async event => {
     return;
   }
 
-  alert('Datos del trabajador actualizados correctamente.');
+    alert('Datos del trabajador actualizados correctamente.');
   await openStaffManagement();
 });
+
     });
+
+  });
+
 list.querySelectorAll('[data-staff-active]')
   .forEach(button => {
 
