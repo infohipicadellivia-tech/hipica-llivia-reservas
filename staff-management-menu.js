@@ -1,0 +1,201 @@
+(() => {
+  'use strict';
+
+  const MENU_ID = 'openStaffManagementMenu';
+
+  const MODULES = [
+    {
+      id: 'openStaffTimeControl',
+      label: '🕒 Mi control horario',
+      adminOnly: false
+    },
+    {
+      id: 'openAdminStaffAbsences',
+      label: '🏖️ Solicitudes del personal',
+      adminOnly: true
+    },
+    {
+      id: 'openStaffManagement',
+      label: '👥 Trabajadores',
+      adminOnly: true
+    }
+  ];
+
+  let menuOpen = false;
+  let scheduled = false;
+
+  function allowed() {
+    return (
+      state?.profile?.active === true &&
+      ['staff', 'admin'].includes(state.profile.role)
+    );
+  }
+
+  function isAdmin() {
+    return state?.profile?.role === 'admin';
+  }
+
+  function openMenu() {
+    if (!allowed()) return;
+
+    menuOpen = true;
+
+    const options = MODULES.filter(
+      item => !item.adminOnly || isAdmin()
+    );
+
+    content.innerHTML = `
+      <button
+        id="staffMenuBack"
+        class="ghost"
+        type="button"
+      >
+        ← Volver a Gestión
+      </button>
+
+      <section class="hero">
+        <h2>👥 Gestión de personal</h2>
+        <p>
+          Control horario, solicitudes
+          y gestión de trabajadores.
+        </p>
+      </section>
+
+      <div class="staff-management-options">
+        ${options.map(item => `
+          <button
+            type="button"
+            class="secondary"
+            data-staff-module="${item.id}"
+          >
+            ${item.label}
+          </button>
+        `).join('')}
+      </div>
+    `;
+
+    const styleId = 'staffManagementMenuStyles';
+
+    if (!document.getElementById(styleId)) {
+      const style = document.createElement('style');
+      style.id = styleId;
+
+      style.textContent = `
+        .staff-management-options {
+          display: grid;
+          gap: 12px;
+          margin-top: 20px;
+        }
+
+        .staff-management-options button {
+          width: 100%;
+          padding: 16px;
+          border-radius: 12px;
+          font-size: 16px;
+          font-weight: 700;
+        }
+      `;
+
+      document.head.appendChild(style);
+    }
+
+    document.getElementById('staffMenuBack')
+      .addEventListener('click', () => {
+        menuOpen = false;
+        setView('admin');
+      });
+
+    content.querySelectorAll(
+      '[data-staff-module]'
+    ).forEach(button => {
+
+      button.addEventListener('click', () => {
+
+        const targetId =
+          button.dataset.staffModule;
+
+        const originalButton =
+          document.getElementById(targetId);
+
+        if (!originalButton) {
+          alert(
+            'No se ha encontrado el módulo solicitado.'
+          );
+          return;
+        }
+
+        menuOpen = false;
+        originalButton.click();
+
+      });
+
+    });
+  }
+
+  function installMenu() {
+    if (!allowed()) return;
+    if (state.view !== 'admin') return;
+    if (menuOpen) return;
+
+    const management =
+      document.getElementById('adminManagement');
+
+    if (!management) return;
+
+    const existingMenu =
+      document.getElementById(MENU_ID);
+
+    if (!existingMenu) {
+      const button =
+        document.createElement('button');
+
+      button.id = MENU_ID;
+      button.type = 'button';
+      button.className = 'secondary';
+      button.textContent =
+        '👥 Gestión de personal';
+
+      button.addEventListener(
+        'click',
+        openMenu
+      );
+
+      management.appendChild(button);
+    }
+
+    // Ocultar los botones individuales
+    // únicamente en el panel principal.
+    MODULES.forEach(item => {
+      const button =
+        document.getElementById(item.id);
+
+      if (button) {
+        button.style.display = 'none';
+      }
+    });
+  }
+
+  const observer = new MutationObserver(() => {
+    if (scheduled || menuOpen) return;
+
+    scheduled = true;
+
+    requestAnimationFrame(() => {
+      scheduled = false;
+      installMenu();
+    });
+  });
+
+  observer.observe(content, {
+    childList: true,
+    subtree: true
+  });
+
+  const timer = setInterval(() => {
+    if (!state?.profile) return;
+
+    clearInterval(timer);
+    installMenu();
+  }, 250);
+
+})();
