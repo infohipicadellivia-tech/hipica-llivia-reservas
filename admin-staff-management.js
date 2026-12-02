@@ -277,9 +277,126 @@ toggleButton.addEventListener('click', () => {
 
 });
 
-// Impedir envíos mientras validamos el alta
-newStaffForm.addEventListener('submit', event => {
+// Activar únicamente cuando hayamos
+// validado el circuito completo de alta.
+const STAFF_INVITATIONS_ENABLED = false;
+
+const submitButton =
+  document.getElementById('submitNewStaff');
+
+const messageBox =
+  document.getElementById('newStaffMessage');
+
+submitButton.disabled = !STAFF_INVITATIONS_ENABLED;
+
+let submittingStaff = false;
+
+newStaffForm.addEventListener('submit', async event => {
   event.preventDefault();
+
+  if (!STAFF_INVITATIONS_ENABLED) {
+    messageBox.textContent =
+      'El envío de invitaciones está pendiente de validación.';
+    return;
+  }
+
+  if (submittingStaff) return;
+
+  const values = new FormData(newStaffForm);
+
+  const fullName =
+    String(values.get('full_name') || '').trim();
+
+  const email =
+    String(values.get('email') || '')
+      .trim()
+      .toLowerCase();
+
+  const phone =
+    String(values.get('phone') || '').trim();
+
+  const employmentStartDate =
+    String(values.get('employment_start_date') || '');
+
+  if (!fullName || !email || !employmentStartDate) {
+    messageBox.textContent =
+      'Completa los campos obligatorios.';
+    return;
+  }
+
+  if (!newStaffForm.reportValidity()) return;
+
+  if (!confirm(
+    `¿Enviar invitación a ${fullName} (${email})?`
+  )) {
+    return;
+  }
+
+  submittingStaff = true;
+  submitButton.disabled = true;
+  submitButton.textContent = 'Enviando…';
+  messageBox.textContent = '';
+
+  try {
+    const { data, error } = await db.functions.invoke(
+      'admin-create-staff-user',
+      {
+        body: {
+          full_name: fullName,
+          email,
+          phone,
+          employment_start_date: employmentStartDate
+        }
+      }
+    );
+
+    if (error) {
+      let detail = null;
+
+      if (error.context instanceof Response) {
+        detail = await error.context.clone().json()
+          .catch(() => null);
+      }
+
+      throw new Error(
+        detail?.message ||
+        detail?.error ||
+        error.message
+      );
+    }
+
+    if (data?.ok !== true || data?.status !== 'invited') {
+      throw new Error(
+        'La invitación no se ha confirmado.'
+      );
+    }
+
+    messageBox.textContent =
+      '✅ Invitación enviada correctamente.';
+
+    newStaffForm.reset();
+
+    alert(
+      'El trabajador ha sido creado y recibirá ' +
+      'un correo para configurar su contraseña.'
+    );
+
+    // Recargar el listado administrativo.
+    await openStaffManagement();
+
+  } catch (error) {
+    console.error('Error creando trabajador:', error);
+
+    messageBox.textContent =
+      'No se pudo confirmar el alta: ' +
+      error.message +
+      '. Comprueba el estado en administración antes de reintentar.';
+
+  } finally {
+    submittingStaff = false;
+    submitButton.disabled = !STAFF_INVITATIONS_ENABLED;
+    submitButton.textContent = '✉️ Enviar invitación';
+  }
 });
     const list = document.getElementById(
       'staffManagementList'
