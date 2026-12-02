@@ -172,39 +172,30 @@
     return value <= localDateString(new Date());
   }
 
- function isNonWorking(row) {
+function isNonWorking(row) {
 
   // Descansos, festivos y otras
-  // excepciones no laborables.
+  // jornadas no laborables.
   if (row.day_type !== 'work') {
     return true;
   }
 
-  // Las ausencias aprobadas de día
-  // completo no requieren fichaje.
-  const fullDayAbsences = [
-    'vacation',
-    'sick_leave',
-    'rest_change'
-  ];
+  // Consultamos las ausencias aprobadas
+  // correspondientes a este día.
+  const dayAbsences = approvedAbsences.filter(a =>
+    a.starts_on <= row.work_date &&
+    a.ends_on >= row.work_date
+  );
 
-  if (
-    fullDayAbsences.includes(row.absence_type)
-  ) {
-    return true;
-  }
+  // Solo las ausencias de jornada completa
+  // impiden registrar horas.
+  const hasFullDayAbsence = dayAbsences.some(a =>
+    a.start_time === null &&
+    a.end_time === null
+  );
 
-  // Una ausencia parcial mantiene
-  // la posibilidad de registrar
-  // las horas realmente trabajadas.
-  if (row.control_status === 'partial_absence') {
-    return false;
-  }
-
-  // Otras ausencias completas aprobadas.
-  return Boolean(row.absence_type);
+  return hasFullDayAbsence;
 }
-
   function canRegister(row) {
     return (
       isTodayOrPast(row.work_date) &&
