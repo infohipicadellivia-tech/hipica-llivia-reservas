@@ -453,12 +453,112 @@ list.querySelectorAll('[data-edit-staff]')
 
       if (!employee) return;
 
-      alert(
-        'Editar trabajador:\n\n' +
-        employee.full_name +
-        '\n\nEn el siguiente paso añadiremos ' +
-        'el formulario de edición.'
-      );
+     const card = button.closest('.staff-management-card');
+
+const previousForm = card.querySelector('.staff-edit-form');
+
+if (previousForm) {
+  previousForm.remove();
+  return;
+}
+
+const form = document.createElement('form');
+form.className = 'staff-edit-form';
+form.style.marginTop = '15px';
+
+form.innerHTML = `
+  <label>
+    Nombre y apellidos
+    <input
+      name="full_name"
+      type="text"
+      maxlength="150"
+      required
+      value="${esc(employee.full_name)}"
+    >
+  </label>
+
+  <label>
+    Teléfono
+    <input
+      name="phone"
+      type="tel"
+      maxlength="30"
+      value="${esc(employee.phone || '')}"
+    >
+  </label>
+
+  <label>
+    Fecha de incorporación
+    <input
+      name="employment_start_date"
+      type="date"
+      required
+      value="${esc(employee.employment_start_date || '')}"
+    >
+  </label>
+
+  <div class="staff-time-actions">
+    <button class="primary" type="submit">
+      💾 Guardar cambios
+    </button>
+
+    <button class="ghost" type="button" data-cancel-edit>
+      Cancelar
+    </button>
+  </div>
+
+  <p class="muted" role="status" aria-live="polite"></p>
+`;
+
+card.appendChild(form);
+
+form.querySelector('[data-cancel-edit]').onclick = () => {
+  form.remove();
+};
+
+form.addEventListener('submit', async event => {
+  event.preventDefault();
+
+  if (!form.reportValidity()) return;
+
+  const values = new FormData(form);
+
+  const fullName = String(values.get('full_name') || '').trim();
+  const phone = String(values.get('phone') || '').trim();
+  const startDate = String(values.get('employment_start_date') || '');
+
+  if (!fullName || !startDate) return;
+
+  if (!confirm(`¿Guardar los cambios de ${fullName}?`)) return;
+
+  const saveButton = form.querySelector('[type="submit"]');
+  const message = form.querySelector('[role="status"]');
+
+  saveButton.disabled = true;
+  saveButton.textContent = 'Guardando…';
+
+  const { error } = await db.rpc(
+    'admin_update_staff_employee',
+    {
+      p_staff_user_id: employee.staff_user_id,
+      p_full_name: fullName,
+      p_phone: phone || null,
+      p_employment_start_date: startDate
+    }
+  );
+
+  if (error) {
+    console.error('Error actualizando trabajador:', error);
+    message.textContent = 'No se pudieron guardar los cambios.';
+    saveButton.disabled = false;
+    saveButton.textContent = '💾 Guardar cambios';
+    return;
+  }
+
+  alert('Datos del trabajador actualizados correctamente.');
+  await openStaffManagement();
+});
     });
 
   });
