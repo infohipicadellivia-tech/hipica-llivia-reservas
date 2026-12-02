@@ -42,11 +42,14 @@
     menuOpen = true;
 // Ocultar el panel principal mientras
 // mostramos el submenú de personal.
-const managementPanel =
-  document.getElementById('adminManagement');
+// Ocultar todo el Dashboard principal
+// mientras mostramos Gestión de personal.
 
-if (managementPanel) {
-  managementPanel.style.display = 'none';
+const dashboardGrid =
+  document.getElementById('adminDashboardGrid');
+
+if (dashboardGrid) {
+  dashboardGrid.style.display = 'none';
 }
     const options = MODULES.filter(
       item => !item.adminOnly || isAdmin()
@@ -131,14 +134,7 @@ if (managementPanel) {
   .addEventListener('click', () => {
     menuOpen = false;
 
-    const managementPanel =
-      document.getElementById('adminManagement');
-
-    if (managementPanel) {
-      managementPanel.style.display = '';
-    }
-
-    setView('admin');
+setView('admin');
   });
 
     content.querySelectorAll(
