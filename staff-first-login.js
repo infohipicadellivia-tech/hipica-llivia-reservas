@@ -236,7 +236,7 @@ if (error) {
 }
 
 if (
-  data?.ok !== tGuardar contraseña en Supabase Autrue ||
+  data?.ok !== true ||
   data?.status !== 'accepted'
 ) {
   throw new Error(
@@ -244,11 +244,7 @@ if (
   );
 }
 
-      if (data !== true) {
-        throw new Error(
-          'INVITATION_COMPLETION_FAILED'
-        );
-      }
+
 
       /*
        * 3. Confirmación.
