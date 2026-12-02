@@ -40,6 +40,8 @@
     if (!allowed()) return;
 
     menuOpen = true;
+    window.staffManagementMenuActive = true;
+
 // Ocultar el panel principal mientras
 // mostramos el submenú de personal.
 // Ocultar todo el Dashboard principal
@@ -64,13 +66,13 @@ if (dashboardGrid) {
         ← Volver a Gestión
       </button>
 
-      <section class="hero">
-        <h2>👥 Gestión de personal</h2>
-        <p>
-          Control horario, solicitudes
-          y gestión de trabajadores.
-        </p>
-      </section>
+    <section class="staff-menu-heading">
+  <h2>👥 Gestión de personal</h2>
+  <p>
+    Control horario, solicitudes
+    y gestión de trabajadores.
+  </p>
+</section>
 
       <div class="staff-management-options">
         ${options.map(item => `
@@ -92,6 +94,21 @@ if (dashboardGrid) {
       style.id = styleId;
 
     style.textContent = `
+  .staff-menu-heading {
+  padding: 16px 4px;
+  margin-bottom: 12px;
+}
+
+.staff-menu-heading h2 {
+  margin: 0 0 8px;
+  color: #24513f;
+}
+
+.staff-menu-heading p {
+  margin: 0;
+  color: #667b70;
+  font-size: 14px;
+}
   .staff-management-options {
     display: grid;
     gap: 10px;
@@ -133,6 +150,7 @@ if (dashboardGrid) {
   document.getElementById('staffMenuBack')
   .addEventListener('click', () => {
     menuOpen = false;
+window.staffManagementMenuActive = false;
 
 setView('admin');
   });
@@ -164,6 +182,7 @@ if (typeof action !== 'function') {
 }
 
 menuOpen = false;
+window.staffManagementMenuActive = true;
 action();
        
       });
