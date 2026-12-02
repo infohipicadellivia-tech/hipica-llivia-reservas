@@ -154,9 +154,9 @@
 
     errorBox.textContent = '';
 
-    if (password.length < 8) {
+    if (password.length < 12) {
       errorBox.textContent =
-        'La contraseña debe tener al menos 8 caracteres.';
+        'La contraseña debe tener al menos 12 caracteres.';
       return;
     }
 
@@ -183,24 +183,70 @@
        */
       const { error: passwordError } =
         await db.auth.updateUser({
-          password
-        });
-
-      if (passwordError) {
-        throw passwordError;
-      }
-
       /*
-       * 2. Marcar invitación como completada.
-       */
-      const { data, error: invitationError } =
-        await db.rpc(
-          'staff_complete_invitation'
-        );
+ * Activación segura del trabajador.
+ *
+ * La Edge Function:
+ * - Comprueba la identidad.
+ * - Comprueba la invitación.
+ * - Guarda la contraseña.
+ * - Marca la invitación como aceptada.
+ */
 
-      if (invitationError) {
-        throw invitationError;
+const { data, error } =
+  await db.functions.invoke(
+    'staff-activate-account',
+    {
+      body: {
+        password
       }
+    }
+  );
+
+if (error) {
+  console.error(
+    'Error activando cuenta:',
+    error
+  );
+
+  let detail = null;
+
+  try {
+    if (error.context instanceof Response) {
+      detail = await error.context.clone().json();
+    }
+  } catch (e) {
+    console.warn(
+      'No se pudo leer el detalle del error:',
+      e
+    );
+  }
+
+  if (
+    detail?.error ===
+    'ACTIVATION_REQUIRES_REVIEW'
+  ) {
+    throw new Error(
+      'La contraseña se ha actualizado, pero la activación necesita revisión administrativa. No repitas el proceso.'
+    );
+  }
+
+  throw new Error(
+    detail?.message ||
+    detail?.error ||
+    error.message ||
+    'No se pudo activar la cuenta.'
+  );
+}
+
+if (
+  data?.ok !== true ||
+  data?.status !== 'accepted'
+) {
+  throw new Error(
+    'La activación no se ha confirmado.'
+  );
+}
 
       if (data !== true) {
         throw new Error(
