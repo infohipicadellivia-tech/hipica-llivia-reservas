@@ -736,22 +736,102 @@ for (const group of groups.values()) {
     }
   }
 
-  const dailyHTML = days.map(day => `
-    <div style="
-      padding:6px 0;
-      border-bottom:1px solid #edf1ee;
-    ">
-      📅 ${dateLabel(day.work_date)}
+// Por defecto, mostrar el calendario previsto
+let dailyDays = days;
+let historicalCalendar = false;
+let historyError = false;
 
-      <span class="muted">
-        ${
-          day.counts_as_workday
-            ? '✅ Laborable'
-            : '🔵 Descanso o festivo'
-        }
-      </span>
-    </div>
-  `).join('');
+// Para vacaciones aprobadas, consultar
+// el histórico guardado al aprobar.
+if (
+  request.absence_type === 'vacation' &&
+  request.request_status === 'approved'
+) {
+
+  const {
+    data: historicalDays,
+    error: historicalError
+  } = await db.rpc(
+    'admin_get_staff_vacation_days',
+    {
+      p_request_id: request.request_id
+    }
+  );
+
+  if (historicalError) {
+    console.error(
+      'Error consultando histórico diario:',
+      historicalError
+    );
+
+    historyError = true;
+
+  } else if (historicalDays?.length) {
+
+    // Mostrar únicamente las fechas
+    // correspondientes al ejercicio seleccionado.
+    dailyDays = historicalDays.filter(
+      day => Number(day.balance_year) === Number(year)
+    );
+
+    historicalCalendar = true;
+  }
+}
+
+const dailyHTML = historyError
+  ? `
+    <p class="muted">
+      ⚠️ No se pudo consultar el histórico de vacaciones.
+    </p>
+  `
+  : (
+    request.absence_type === 'vacation' &&
+    request.request_status === 'approved' &&
+    !historicalCalendar
+  )
+    ? `
+      <p class="muted">
+        ⚠️ No hay histórico diario registrado
+        para estas vacaciones.
+      </p>
+    `
+    : dailyDays.map(day => {
+
+        const charged = historicalCalendar
+          ? day.charged_workday
+          : day.counts_as_workday;
+
+        const dayType = historicalCalendar
+          ? day.day_type
+          : day.day_type;
+
+        const labels = {
+          work: 'Laborable',
+          rest: 'Descanso',
+          holiday: 'Festivo',
+          rest_holiday: 'Descanso/Festivo'
+        };
+
+        return `
+          <div style="
+            padding:7px 0;
+            border-bottom:1px solid #edf1ee;
+          ">
+            📅 ${dateLabel(day.work_date)}
+
+            <span class="muted">
+              ${charged
+                ? '✅ Descuenta vacaciones'
+                : '🔵 No descuenta'}
+            </span>
+
+            <div class="muted">
+              ${labels[dayType] || esc(dayType)}
+            </div>
+          </div>
+        `;
+
+      }).join('');
 
   cards.push(`
     <article class="card" style="margin-bottom:12px">
