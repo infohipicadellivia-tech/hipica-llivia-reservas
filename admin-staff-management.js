@@ -124,6 +124,18 @@
     ✏️ Editar trabajador
   </button>
 </div>
+<div style="margin-top:10px">
+  <button
+    class="${employee.active ? 'danger' : 'secondary'}"
+    type="button"
+    data-staff-active="${employee.staff_user_id}"
+    data-new-active="${employee.active ? 'false' : 'true'}"
+  >
+    ${employee.active
+      ? '🔴 Desactivar acceso'
+      : '🟢 Reactivar acceso'}
+  </button>
+</div>
       </article>
     `;
   }
@@ -560,10 +572,81 @@ form.addEventListener('submit', async event => {
   await openStaffManagement();
 });
     });
+list.querySelectorAll('[data-staff-active]')
+  .forEach(button => {
+
+    button.addEventListener('click', async () => {
+
+      const employee = employees.find(
+        item =>
+          item.staff_user_id ===
+          button.dataset.staffActive
+      );
+
+      if (!employee) return;
+
+      const newActive =
+        button.dataset.newActive === 'true';
+
+      const action =
+        newActive ? 'reactivar' : 'desactivar';
+
+      const reason = prompt(
+        `Indica el motivo para ${action} el acceso de ${employee.full_name}:`
+      )?.trim();
+
+      if (!reason) return;
+
+      if (!confirm(
+        `¿Confirmas que quieres ${action} el acceso de ${employee.full_name}?`
+      )) {
+        return;
+      }
+
+      button.disabled = true;
+      button.textContent = 'Procesando…';
+
+      const { error } = await db.rpc(
+        'admin_set_staff_active',
+        {
+          p_staff_user_id: employee.staff_user_id,
+          p_active: newActive,
+          p_reason: reason
+        }
+      );
+
+      if (error) {
+        console.error(
+          'Error cambiando acceso:',
+          error
+        );
+
+        alert(
+          'No se pudo cambiar el acceso: ' +
+          error.message
+        );
+
+        button.disabled = false;
+        button.textContent = newActive
+          ? '🟢 Reactivar acceso'
+          : '🔴 Desactivar acceso';
+
+        return;
+      }
+
+      alert(
+        `Acceso ${newActive ? 'reactivado' : 'desactivado'} correctamente.`
+      );
+
+      await openStaffManagement();
+
+       });
 
   });
-     } // Fin de openStaffManagement()
-  function installButton() {
+
+} // Fin de openStaffManagement()
+
+function installButton() {
     if (!allowed() || state.view !== 'admin') {
       return;
     }
