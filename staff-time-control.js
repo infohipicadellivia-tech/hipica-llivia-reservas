@@ -236,9 +236,55 @@
     const registered = row.has_time_record;
 
     let detail = '';
+const dayAbsences = approvedAbsences.filter(a =>
+  a.starts_on <= row.work_date &&
+  a.ends_on >= row.work_date
+);
 
-    if (row.day_type === 'work') {
-      detail = `
+const absenceLabels = {
+  vacation: '🏖️ Vacaciones',
+  sick_leave: '🤒 Baja médica',
+  medical: '🩺 Visita médica',
+  personal: '👤 Permiso personal',
+  other: '📋 Otros permisos',
+  rest_change: '🔄 Cambio de descanso'
+};
+
+dayAbsences.forEach(a => {
+
+  const label =
+    absenceLabels[a.absence_type] ||
+    'Ausencia autorizada';
+
+  detail += `
+    <div class="notice" style="margin-top:10px">
+      <strong>${label} aprobada</strong>
+
+      ${
+        a.start_time && a.end_time
+          ? `
+            <div style="margin-top:5px">
+              🕒 Ausencia autorizada:
+              ${timeValue(a.start_time)}
+              –
+              ${timeValue(a.end_time)}
+            </div>
+
+            <div class="muted">
+              Duración: ${a.absence_minutes} minutos
+            </div>
+          `
+          : `
+            <div class="muted">
+              Ausencia de jornada completa
+            </div>
+          `
+      }
+    </div>
+  `;
+});
+   if (row.day_type === 'work') {
+  detail += `
         <div class="staff-time-hours">
           <strong>Previsto:</strong>
           ${escapeHtml(hoursLabel(row, 'expected'))}
