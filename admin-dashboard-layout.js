@@ -64,6 +64,11 @@ const BUTTON_IDS = [
   function buildDashboardLayout() {
     if (state.view !== 'admin') return;
 
+  // No reconstruir el Dashboard cuando
+  // estamos dentro de Gestión de personal.
+  if (window.staffManagementMenuActive === true) {
+    return;
+  }
     const hero = content.querySelector('.hero');
     if (!hero) return;
 
