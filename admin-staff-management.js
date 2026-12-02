@@ -594,6 +594,10 @@ async function loadBalance(year) {
       <p class="muted">
         Permisos por horas aprobados:
         ${balance.personal_partial_approved_minutes} minutos
+        <p class="muted">
+  Permisos por horas pendientes:
+  ${balance.personal_partial_pending_minutes} minutos
+</p>
       </p>
     </div>
     <div class="card" style="margin-top:12px">
