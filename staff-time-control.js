@@ -13,7 +13,8 @@
     rest_holiday: '🔵🟣 Descanso/Festivo',
     vacation: '🏖️ Vacaciones',
     sick_leave: '🏥 Baja',
-    medical: '🏥 Permiso médico',
+    medical: '🩺 Visita médica',
+    partial_absence: '🩺 Ausencia parcial autorizada',
     personal: '📋 Permiso personal',
     other: '📋 Ausencia autorizada',
     rest_change: '🔵 Cambio de descanso',
@@ -170,10 +171,38 @@
     return value <= localDateString(new Date());
   }
 
-  function isNonWorking(row) {
-    return row.day_type !== 'work' ||
-      !!row.absence_type;
+ function isNonWorking(row) {
+
+  // Descansos, festivos y otras
+  // excepciones no laborables.
+  if (row.day_type !== 'work') {
+    return true;
   }
+
+  // Las ausencias aprobadas de día
+  // completo no requieren fichaje.
+  const fullDayAbsences = [
+    'vacation',
+    'sick_leave',
+    'rest_change'
+  ];
+
+  if (
+    fullDayAbsences.includes(row.absence_type)
+  ) {
+    return true;
+  }
+
+  // Una ausencia parcial mantiene
+  // la posibilidad de registrar
+  // las horas realmente trabajadas.
+  if (row.control_status === 'partial_absence') {
+    return false;
+  }
+
+  // Otras ausencias completas aprobadas.
+  return Boolean(row.absence_type);
+}
 
   function canRegister(row) {
     return (
