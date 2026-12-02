@@ -145,11 +145,15 @@
       </div>
     `;
 
-    document.getElementById(
-      'staffManagementBack'
-    ).onclick = () => {
-      setView('admin');
-    };
+document.getElementById(
+  'staffManagementBack'
+).onclick = () => {
+  if (typeof window.openStaffManagementMenu === 'function') {
+    window.openStaffManagementMenu();
+  } else {
+    setView('admin');
+  }
+};
 
     const list = document.getElementById(
       'staffManagementList'
@@ -215,7 +219,7 @@
 
     management.appendChild(button);
   }
-
+  window.openStaffEmployees = openStaffManagement;
   let scheduled = false;
 
   const observer = new MutationObserver(() => {
