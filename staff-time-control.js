@@ -427,11 +427,16 @@ document.getElementById('openStaffAbsences').onclick = () => {
     alert('El módulo de ausencias todavía no está disponible.');
   }
 };
-    document.getElementById('staffTimeBack').onclick = () => {
-      screenOpen = false;
-      activeDate = null;
-      setView('admin');
-    };
+   document.getElementById('staffTimeBack').onclick = () => {
+  screenOpen = false;
+  activeDate = null;
+
+  if (typeof window.openStaffManagementMenu === 'function') {
+    window.openStaffManagementMenu();
+  } else {
+    setView('admin');
+  }
+};
 
     document.getElementById('staffPrevWeek').onclick = () => {
       weekDate.setDate(weekDate.getDate() - 7);
@@ -634,7 +639,7 @@ renderWeek();
 
     management.appendChild(button);
   }
-
+  window.openStaffTimeControl = openTimeControl;
   let scheduled = false;
 
   const observer = new MutationObserver(() => {
