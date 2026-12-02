@@ -182,12 +182,17 @@
       </div>
     `;
 
-    document.getElementById(
-      'adminStaffAbsencesBack'
-    ).onclick = () => {
-      screenOpen = false;
-      setView('admin');
-    };
+ document.getElementById(
+  'adminStaffAbsencesBack'
+).onclick = () => {
+  screenOpen = false;
+
+  if (typeof window.openStaffManagementMenu === 'function') {
+    window.openStaffManagementMenu();
+  } else {
+    setView('admin');
+  }
+};
 
     await loadRequests();
   }
@@ -377,7 +382,7 @@
 
     management.appendChild(button);
   }
-
+  window.openAdminStaffAbsences = openAdminStaffAbsences;
   let scheduled = false;
 
   const observer = new MutationObserver(() => {
