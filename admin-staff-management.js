@@ -115,7 +115,15 @@
           Activación:
           ${esc(activationLabel(employee.activation_status))}
         </div>
-
+<div style="margin-top:14px">
+  <button
+    class="secondary"
+    type="button"
+    data-edit-staff="${employee.staff_user_id}"
+  >
+    ✏️ Editar trabajador
+  </button>
+</div>
       </article>
     `;
   }
@@ -432,8 +440,29 @@ newStaffForm.addEventListener('submit', async event => {
           Todavía no hay trabajadores registrados.
         </div>
       `;
-  }
+  
+list.querySelectorAll('[data-edit-staff]')
+  .forEach(button => {
 
+    button.addEventListener('click', () => {
+      const employee = employees.find(
+        item =>
+          item.staff_user_id ===
+          button.dataset.editStaff
+      );
+
+      if (!employee) return;
+
+      alert(
+        'Editar trabajador:\n\n' +
+        employee.full_name +
+        '\n\nEn el siguiente paso añadiremos ' +
+        'el formulario de edición.'
+      );
+    });
+
+  });
+     } // Fin de openStaffManagement()
   function installButton() {
     if (!allowed() || state.view !== 'admin') {
       return;
