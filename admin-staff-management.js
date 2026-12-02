@@ -495,82 +495,117 @@ list.querySelectorAll('[data-staff-balance]')
       container.hidden = false;
       container.textContent = 'Cargando saldos…';
 
-      const year = new Date().getFullYear();
+     const currentYear = new Date().getFullYear();
 
-      const { data, error } = await db.rpc(
-        'admin_get_staff_leave_balance',
-        {
-          p_staff_user_id: employee.staff_user_id,
-          p_year: year
-        }
-      );
+const yearSelector = document.createElement('select');
 
-      if (error) {
-        console.error('Error consultando saldos:', error);
-        container.textContent =
-          'No se pudieron consultar los saldos.';
-        return;
-      }
+yearSelector.id = 'staffBalanceYear';
 
-      const balance = data?.[0];
+yearSelector.style.marginBottom = '15px';
 
-      if (!balance) {
-        container.textContent =
-          'No hay información disponible.';
-        return;
-      }
+for (
+  let year = currentYear + 1;
+  year >= currentYear - 5;
+  year--
+) {
+  const option = document.createElement('option');
 
-      const days = value =>
-        Number(value ?? 0).toFixed(2).replace('.', ',');
+  option.value = year;
+  option.textContent = year;
 
-      container.innerHTML = `
-        <div class="card">
-          <h3>🏖️ Vacaciones ${year}</h3>
+  yearSelector.appendChild(option);
+}
 
-          <p>Correspondientes:
-            <strong>${days(balance.vacation_entitlement)} días</strong>
-          </p>
+yearSelector.value = currentYear;
 
-          <p>✅ Aprobadas:
-            ${balance.vacation_approved} días
-          </p>
+container.innerHTML = '';
 
-          <p>🟠 Pendientes:
-            ${balance.vacation_pending} días
-          </p>
+const yearLabel = document.createElement('label');
 
-          <p><strong>
-            Disponibles:
-            ${days(balance.vacation_available)} días
-          </strong></p>
-        </div>
+yearLabel.textContent = '📅 Ejercicio';
 
-        <div class="card">
-          <h3>👤 Asuntos propios ${year}</h3>
+yearLabel.appendChild(yearSelector);
 
-          <p>Correspondientes:
-            ${balance.personal_entitlement} jornadas
-          </p>
+container.appendChild(yearLabel);
 
-          <p>✅ Aprobadas:
-            ${balance.personal_approved}
-          </p>
+const balanceContent = document.createElement('div');
 
-          <p>🟠 Pendientes:
-            ${balance.personal_pending}
-          </p>
+container.appendChild(balanceContent);
 
-          <p><strong>
-            Disponibles:
-            ${balance.personal_available} jornadas
-          </strong></p>
+async function loadBalance(year) {
+  balanceContent.textContent = 'Cargando saldos…';
 
-          <p class="muted">
-            Permisos por horas aprobados:
-            ${balance.personal_partial_approved_minutes} minutos
-          </p>
-        </div>
-      `;
+  const { data, error } = await db.rpc(
+    'admin_get_staff_leave_balance',
+    {
+      p_staff_user_id: employee.staff_user_id,
+      p_year: year
+    }
+  );
+
+  if (error) {
+    console.error('Error consultando saldos:', error);
+    balanceContent.textContent =
+      'No se pudieron consultar los saldos.';
+    return;
+  }
+
+  const balance = data?.[0];
+
+  if (!balance) {
+    balanceContent.textContent =
+      'No hay información disponible.';
+    return;
+  }
+
+  const days = value =>
+    Number(value ?? 0).toFixed(2).replace('.', ',');
+
+  balanceContent.innerHTML = `
+    <div class="card">
+      <h3>🏖️ Vacaciones ${year}</h3>
+
+      <p>Correspondientes:
+        <strong>${days(balance.vacation_entitlement)} días</strong>
+      </p>
+
+      <p>✅ Aprobadas: ${balance.vacation_approved} días</p>
+      <p>🟠 Pendientes: ${balance.vacation_pending} días</p>
+
+      <p><strong>
+        Disponibles: ${days(balance.vacation_available)} días
+      </strong></p>
+    </div>
+
+    <div class="card">
+      <h3>👤 Asuntos propios ${year}</h3>
+
+      <p>Correspondientes:
+        ${balance.personal_entitlement} jornadas
+      </p>
+
+      <p>✅ Aprobadas: ${balance.personal_approved}</p>
+      <p>🟠 Pendientes: ${balance.personal_pending}</p>
+
+      <p><strong>
+        Disponibles: ${balance.personal_available} jornadas
+      </strong></p>
+
+      <p class="muted">
+        Permisos por horas aprobados:
+        ${balance.personal_partial_approved_minutes} minutos
+      </p>
+    </div>
+  `;
+}
+
+yearSelector.addEventListener('change', () => {
+  loadBalance(Number(yearSelector.value));
+});
+
+await loadBalance(currentYear);
+
+      
 
     });
 
