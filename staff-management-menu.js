@@ -80,21 +80,41 @@
       const style = document.createElement('style');
       style.id = styleId;
 
-      style.textContent = `
-        .staff-management-options {
-          display: grid;
-          gap: 12px;
-          margin-top: 20px;
-        }
+    style.textContent = `
+  .staff-management-options {
+    display: grid;
+    gap: 10px;
+    margin-top: 18px;
+  }
 
-        .staff-management-options button {
-          width: 100%;
-          padding: 16px;
-          border-radius: 12px;
-          font-size: 16px;
-          font-weight: 700;
-        }
-      `;
+  .staff-management-options button {
+    width: 100%;
+    padding: 13px 16px;
+    border-radius: 10px;
+    border: 1px solid #d7e5dc;
+    background: #ffffff;
+    color: #24513f;
+    font-size: 15px;
+    font-weight: 600;
+    text-align: left;
+    box-shadow: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .staff-management-options button::after {
+    content: '›';
+    font-size: 22px;
+    font-weight: 400;
+    color: #789989;
+  }
+
+  .staff-management-options button:hover {
+    background: #f1f7f3;
+    border-color: #a7c8b4;
+  }
+`;
 
       document.head.appendChild(style);
     }
