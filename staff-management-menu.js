@@ -190,70 +190,66 @@ action();
     });
   }
 
-  function installMenu() {
-    if (!allowed()) return;
-    if (state.view !== 'admin') return;
-    if (menuOpen) return;
+ function installMenu() {
+  if (!allowed()) return;
+  if (state.view !== 'admin') return;
+  if (menuOpen) return;
 
-    const management =
-      document.getElementById('adminManagement');
+  const management =
+    document.getElementById('adminManagement');
 
-    if (!management) return;
+  if (!management) return;
 
-    const existingMenu =
-      document.getElementById(MENU_ID);
+  const isStaffUser = state.profile.role === 'staff';
 
-    if (!existingMenu) {
-      const button =
-        document.createElement('button');
+  const menuButton =
+    document.getElementById(MENU_ID);
 
-      button.id = MENU_ID;
-      button.type = 'button';
-      button.className = 'secondary';
-      button.textContent =
-        '👥 Gestión de personal';
+  const timeButton =
+    document.getElementById('openStaffTimeControl');
 
-      button.addEventListener(
-        'click',
-        openMenu
-      );
-
-      management.appendChild(button);
+  // TRABAJADOR: acceso directo
+  if (isStaffUser) {
+    if (menuButton) {
+      menuButton.remove();
     }
 
-    // Ocultar los botones individuales
-    // únicamente en el panel principal.
-    MODULES.forEach(item => {
-      const button =
-        document.getElementById(item.id);
+    if (timeButton) {
+      timeButton.style.display = '';
+    }
 
-      if (button) {
-        button.style.display = 'none';
-      }
+    // Ocultar módulos exclusivos de administración
+    [
+      'openAdminStaffAbsences',
+      'openStaffManagement'
+    ].forEach(id => {
+      const button = document.getElementById(id);
+      if (button) button.style.display = 'none';
     });
+
+    return;
   }
 
-  const observer = new MutationObserver(() => {
-    if (scheduled || menuOpen) return;
+  // ADMINISTRADOR: menú unificado
+  if (!menuButton) {
+    const button = document.createElement('button');
 
-    scheduled = true;
+    button.id = MENU_ID;
+    button.type = 'button';
+    button.className = 'secondary';
+    button.textContent = '👥 Gestión de personal';
 
-    requestAnimationFrame(() => {
-      scheduled = false;
-      installMenu();
-    });
+    button.addEventListener('click', openMenu);
+
+    management.appendChild(button);
+  }
+
+  // Ocultar botones individuales del administrador
+  MODULES.forEach(item => {
+    const button = document.getElementById(item.id);
+
+    if (button) {
+      button.style.display = 'none';
+    }
   });
-
-  observer.observe(content, {
-    childList: true,
-    subtree: true
-  });
-
-  const timer = setInterval(() => {
-    if (!state?.profile) return;
-
-    clearInterval(timer);
-    installMenu();
-  }, 250);
-
-})();
+}
