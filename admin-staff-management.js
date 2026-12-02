@@ -660,32 +660,163 @@ detailButton.addEventListener('click', async () => {
     personal: '👤 Asuntos propios'
   };
 
-  detailContainer.innerHTML = data.map(row => `
+// Agrupar los días por solicitud
+const groups = new Map();
+
+data.forEach(row => {
+  if (!groups.has(row.request_id)) {
+    groups.set(row.request_id, {
+      request: row,
+      days: []
+    });
+  }
+
+  groups.get(row.request_id).days.push(row);
+});
+
+// Crear una tarjeta por solicitud
+const cards = [];
+
+for (const group of groups.values()) {
+
+  const request = group.request;
+  const days = group.days;
+
+  const workdays = days.filter(
+    day => day.counts_as_workday
+  ).length;
+
+  let allocationsHTML = '';
+
+  // Consultar imputaciones de vacaciones aprobadas
+  if (
+    request.absence_type === 'vacation' &&
+    request.request_status === 'approved'
+  ) {
+
+    const {
+      data: allocations,
+      error: allocationError
+    } = await db.rpc(
+      'admin_get_staff_vacation_allocations',
+      {
+        p_request_id: request.request_id
+      }
+    );
+
+    if (allocationError) {
+      console.error(
+        'Error consultando imputaciones:',
+        allocationError
+      );
+
+      allocationsHTML =
+        '<p class="muted">No se pudo consultar el reparto anual.</p>';
+
+    } else if (allocations?.length) {
+
+      allocationsHTML = `
+        <div class="muted" style="margin-top:8px">
+          <strong>📊 Reparto por ejercicio</strong>
+
+          ${allocations.map(item => `
+            <div>
+              ${item.balance_year}:
+              ${item.charged_workdays} días
+            </div>
+          `).join('')}
+        </div>
+      `;
+
+    } else {
+
+      allocationsHTML =
+        '<p class="muted">Sin desglose anual registrado.</p>';
+
+    }
+  }
+
+  const dailyHTML = days.map(day => `
     <div style="
-      padding:10px;
-      border-bottom:1px solid #e0e8e2;
+      padding:6px 0;
+      border-bottom:1px solid #edf1ee;
     ">
-      <strong>
-        ${typeLabels[row.absence_type] || 'Permiso'}
-      </strong>
+      📅 ${dateLabel(day.work_date)}
 
-      <div class="muted">
-        📅 ${dateLabel(row.work_date)}
-      </div>
-
-      <div>
-        ${statusLabels[row.request_status] || row.request_status}
-      </div>
-
-      <div class="muted">
+      <span class="muted">
         ${
-          row.counts_as_workday
-            ? '✅ Día laborable'
+          day.counts_as_workday
+            ? '✅ Laborable'
             : '🔵 Descanso o festivo'
         }
-      </div>
+      </span>
     </div>
   `).join('');
+
+  cards.push(`
+    <article class="card" style="margin-bottom:12px">
+
+      <h4>
+        ${typeLabels[request.absence_type] || 'Permiso'}
+      </h4>
+
+      <p>
+        📅 ${dateLabel(request.starts_on)}
+        al ${dateLabel(request.ends_on)}
+      </p>
+
+      <p>
+        ${statusLabels[request.request_status] ||
+          request.request_status}
+      </p>
+
+      <p>
+        Días laborables del período:
+        <strong>${workdays}</strong>
+      </p>
+
+      ${
+        request.absence_type === 'vacation' &&
+        request.request_status === 'approved'
+          ? `
+            <p>
+              Días descontados:
+              <strong>
+                ${request.charged_workdays ?? 'Sin registrar'}
+              </strong>
+            </p>
+          `
+          : ''
+      }
+
+      ${allocationsHTML}
+
+      ${
+        request.resolved_by_name
+          ? `
+            <p class="muted">
+              Aprobado/resuelto por:
+              ${esc(request.resolved_by_name)}
+            </p>
+          `
+          : ''
+      }
+
+      <details style="margin-top:12px">
+        <summary>
+          📅 Ver días del período
+        </summary>
+
+        <div style="margin-top:10px">
+          ${dailyHTML}
+        </div>
+      </details>
+
+    </article>
+  `);
+}
+
+detailContainer.innerHTML = cards.join('');
 
 });
 
