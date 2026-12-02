@@ -136,6 +136,21 @@
       : '🟢 Reactivar acceso'}
   </button>
 </div>
+<div style="margin-top:14px">
+  <button
+    class="secondary"
+    type="button"
+    data-staff-balance="${employee.staff_user_id}"
+  >
+    📊 Vacaciones y asuntos propios
+  </button>
+
+  <div
+    class="staff-balance-container"
+    style="margin-top:12px"
+    hidden
+  ></div>
+</div>
       </article>
     `;
   }
@@ -452,7 +467,114 @@ newStaffForm.addEventListener('submit', async event => {
           Todavía no hay trabajadores registrados.
         </div>
       `;
-  
+ // Consultar saldos de vacaciones y asuntos propios
+
+list.querySelectorAll('[data-staff-balance]')
+  .forEach(button => {
+
+    button.addEventListener('click', async () => {
+
+      const employee = employees.find(
+        item =>
+          item.staff_user_id ===
+          button.dataset.staffBalance
+      );
+
+      if (!employee) return;
+
+      const card = button.closest('.staff-management-card');
+      const container = card.querySelector(
+        '.staff-balance-container'
+      );
+
+      if (!container.hidden) {
+        container.hidden = true;
+        return;
+      }
+
+      container.hidden = false;
+      container.textContent = 'Cargando saldos…';
+
+      const year = new Date().getFullYear();
+
+      const { data, error } = await db.rpc(
+        'admin_get_staff_leave_balance',
+        {
+          p_staff_user_id: employee.staff_user_id,
+          p_year: year
+        }
+      );
+
+      if (error) {
+        console.error('Error consultando saldos:', error);
+        container.textContent =
+          'No se pudieron consultar los saldos.';
+        return;
+      }
+
+      const balance = data?.[0];
+
+      if (!balance) {
+        container.textContent =
+          'No hay información disponible.';
+        return;
+      }
+
+      const days = value =>
+        Number(value ?? 0).toFixed(2).replace('.', ',');
+
+      container.innerHTML = `
+        <div class="card">
+          <h3>🏖️ Vacaciones ${year}</h3>
+
+          <p>Correspondientes:
+            <strong>${days(balance.vacation_entitlement)} días</strong>
+          </p>
+
+          <p>✅ Aprobadas:
+            ${balance.vacation_approved} días
+          </p>
+
+          <p>🟠 Pendientes:
+            ${balance.vacation_pending} días
+          </p>
+
+          <p><strong>
+            Disponibles:
+            ${days(balance.vacation_available)} días
+          </strong></p>
+        </div>
+
+        <div class="card">
+          <h3>👤 Asuntos propios ${year}</h3>
+
+          <p>Correspondientes:
+            ${balance.personal_entitlement} jornadas
+          </p>
+
+          <p>✅ Aprobadas:
+            ${balance.personal_approved}
+          </p>
+
+          <p>🟠 Pendientes:
+            ${balance.personal_pending}
+          </p>
+
+          <p><strong>
+            Disponibles:
+            ${balance.personal_available} jornadas
+          </strong></p>
+
+          <p class="muted">
+            Permisos por horas aprobados:
+            ${balance.personal_partial_approved_minutes} minutos
+          </p>
+        </div>
+      `;
+
+    });
+
+  }); 
 list.querySelectorAll('[data-edit-staff]')
   .forEach(button => {
 
