@@ -18,16 +18,16 @@
     );
   }
 
-  function openModule(actionName) {
-    const action = window[actionName];
+function openModule(actionName, ...args) {
+  const action = window[actionName];
 
-    if (typeof action !== 'function') {
-      toast('Este módulo no está disponible.');
-      return;
-    }
-
-    action();
+  if (typeof action !== 'function') {
+    toast('Este módulo no está disponible.');
+    return;
   }
+
+  action(...args);
+}
 
   function renderStaffHomeV2() {
     if (!allowed()) return;
@@ -175,7 +175,17 @@
       'staffHomeOpenAlerts'
     ).onclick = () =>
       openModule('openAdminAlerts');
+// Abrir todas las reservas activas
+document.getElementById(
+  'staffHomeAllBookings'
+).onclick = () =>
+  openModule('openAdminBookings', 'all');
 
+// Abrir reservas confirmadas
+document.getElementById(
+  'staffHomeConfirmed'
+).onclick = () =>
+  openModule('openAdminBookings', 'confirmed');
     content.querySelectorAll(
       '[data-staff-action]'
     ).forEach(button => {
