@@ -121,9 +121,60 @@ if (
           <div><strong>Tipo</strong><div class="muted">${e(boardingContract.boarding_type || 'No informado')}</div></div>
           <div><strong>Fecha de inicio</strong><div class="muted">${date(boardingContract.starts_on)}</div></div>
           <div><strong>Fecha de finalización</strong><div class="muted">${date(boardingContract.ends_on)}</div></div>
-          <div><strong>Cuota mensual actual</strong><div class="muted"><strong>${e(money(boardingContract.monthly_price))}</strong></div></div>
-        </div><p class="muted">La cuota se consulta desde el contrato. Los cambios de tarifa con vigencia el mes siguiente se habilitarán cuando esté preparado su histórico en Supabase.</p>`
+          <div>   <strong>Cuota mensual vigente</strong>   <div class="muted">     <strong>       ${e(money(         boardingPriceHistory           .filter(x =>             x.valid_from <= new Intl.DateTimeFormat(               'sv-SE',               { timeZone: 'Europe/Madrid' }             ).format(new Date())           )           .sort((a, b) =>             b.valid_from.localeCompare(a.valid_from)           )[0]?.monthly_price           ?? boardingContract.monthly_price       ))}     </strong>   </div> </div>
+        </div><div style="margin-top:16px">    <h4>📋 Histórico de cuotas</h4>    ${     boardingPriceHistory.length       ? boardingPriceHistory.map(item => {            const today = new Intl.DateTimeFormat(             'sv-SE',             { timeZone: 'Europe/Madrid' }           ).format(new Date());            const future = item.valid_from > today;            return `             <div class="card" style="margin:8px 0">                <strong>                 ${e(money(item.monthly_price))}               </strong>                <div class="muted">                 Vigente desde:                 ${date(item.valid_from)}               </div>                ${                 future                   ? '<span class="status pending">📅 Programada</span>'                   : ''               }              </div>           `;          }).join('')       : '<p class="muted">Sin histórico registrado.</p>'   }  </div>`
         : '<p class="muted">No hay contrato de pupilaje activo.</p>'}
+      ${
+  boardingContract &&
+  state.profile?.role === 'admin'
+    ? `
+      <div style="margin-top:16px">
+
+        <button
+          id="editBoardingPrice"
+          class="secondary"
+          type="button"
+        >
+          ✏️ Cambiar cuota mensual
+        </button>
+
+        <div
+          id="boardingPriceEditor"
+          class="hidden"
+          style="margin-top:14px"
+        >
+
+          <label>
+            Nueva cuota mensual (€)
+            <input
+              id="newBoardingPrice"
+              type="number"
+              min="0"
+              step="0.01"
+              required
+            >
+          </label>
+
+          <p class="muted">
+            El nuevo importe se aplicará
+            el primer día del mes siguiente.
+            Los cargos anteriores no cambiarán.
+          </p>
+
+          <button
+            id="saveBoardingPrice"
+            class="primary"
+            type="button"
+          >
+            Guardar nueva cuota
+          </button>
+
+        </div>
+
+      </div>
+    `
+    : ''
+}
       </section>
 
       <section class="card"><h3>📷 Foto principal</h3><div id="horsePhoto">${photo ? '<div class="muted">Cargando foto…</div>' : '<div class="muted">Sin foto principal</div>'}</div>
@@ -147,6 +198,84 @@ if (
     $h('#chargeDate').value = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Madrid'}).format(new Date());
     $h('#horseDetailBack').onclick = () => openHorses(horseClientId);
     $h('#editHorseData').onclick = () => renderEditHorse(horse);
+    const editPriceButton =
+  document.getElementById('editBoardingPrice');
+
+if (editPriceButton) {
+
+  editPriceButton.onclick = () => {
+
+    document
+      .getElementById('boardingPriceEditor')
+      .classList.toggle('hidden');
+
+  };
+
+  document.getElementById(
+    'saveBoardingPrice'
+  ).onclick = async () => {
+
+    const input =
+      document.getElementById('newBoardingPrice');
+
+    const rawValue = input.value.trim();
+    const newPrice = Number(rawValue);
+
+    if (
+      rawValue === '' ||
+      !Number.isFinite(newPrice) ||
+      newPrice < 0 ||
+      Math.round(newPrice * 100) !==
+        newPrice * 100
+    ) {
+      return toast('Indica una cuota válida.');
+    }
+
+    const confirmed = confirm(
+      '¿Programar la nueva cuota de ' +
+      newPrice.toLocaleString('es-ES', {
+        style: 'currency',
+        currency: 'EUR'
+      }) +
+      ' para el mes siguiente?'
+    );
+
+    if (!confirmed) return;
+
+    const saveButton =
+      document.getElementById('saveBoardingPrice');
+
+    saveButton.disabled = true;
+    saveButton.textContent = 'Guardando…';
+
+    const { data, error } = await db.rpc(
+      'admin_schedule_boarding_price',
+      {
+        p_contract_id: boardingContract.id,
+        p_new_price: newPrice
+      }
+    );
+
+    if (error) {
+      console.error(error);
+
+      saveButton.disabled = false;
+      saveButton.textContent = 'Guardar nueva cuota';
+
+      return toast(
+        'No se pudo programar la nueva cuota.'
+      );
+    }
+
+    toast(
+      'Nueva cuota programada desde ' +
+      new Date(data + 'T12:00:00')
+        .toLocaleDateString('es-ES')
+    );
+
+    await openHorse(currentHorseId);
+  };
+}
     $h('#uploadHorsePhoto').onclick = uploadPhoto;
     $h('#addCharge').onclick = addCharge;
     content.querySelectorAll('[data-charge-paid]').forEach(b=>b.onclick=()=>markChargePaid(b.dataset.chargePaid));
