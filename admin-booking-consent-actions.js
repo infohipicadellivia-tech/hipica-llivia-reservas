@@ -3,31 +3,32 @@
 
   /*
    * HÍPICA DE LLÍVIA
-   * ACCIONES DE CONSENTIMIENTO EN RESERVAS
-   * V1.0
+   * GESTIÓN DE CONSENTIMIENTOS EN RESERVAS
+   * V1.1
    *
+   * Información y acciones por participante.
    * Reutiliza las RPC existentes.
-   *
-   * No modifica admin.js.
-   * No modifica las reglas de consentimiento.
    */
 
   const BASE_URL =
     'https://infohipicadellivia-tech.github.io/hipica-llivia-reservas/';
 
-  const RESOLVED = [
-    'accepted',
-    'accepted_paper',
-    'not_participating'
-  ];
-
   const STATUS_LABELS = {
-    accepted: '✅ Firmado digitalmente',
-    accepted_paper: '📄 Firmado en papel',
-    pending: '⚠️ Pendiente de firma',
-    identity_required: '🔗 Falta vincular participante',
-    document_not_active: '⚠️ Documento no activo',
-    not_participating: '🚫 No participó'
+    accepted: 'Firmado digitalmente',
+    accepted_paper: 'Firmado en papel',
+    pending: 'Pendiente de firma',
+    identity_required: 'Falta vincular participante',
+    document_not_active: 'Documento no activo',
+    not_participating: 'No participó'
+  };
+
+  const STATUS_ICONS = {
+    accepted: '✅',
+    accepted_paper: '📄',
+    pending: '🟠',
+    identity_required: '🟠',
+    document_not_active: '⚠️',
+    not_participating: '🚫'
   };
 
   let currentBookingId = null;
@@ -59,8 +60,6 @@
   function notify(message) {
     if (typeof window.toast === 'function') {
       window.toast(message);
-    } else if (typeof toast === 'function') {
-      toast(message);
     } else {
       alert(message);
     }
@@ -78,14 +77,109 @@
     );
   }
 
+  function formatDate(value) {
+    if (!value) return '';
+
+    const date = new Date(value);
+
+    if (Number.isNaN(date.getTime())) {
+      return '';
+    }
+
+    return date.toLocaleString('es-ES', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'Europe/Madrid'
+    });
+  }
+
   /*
-   * REFRESCAR ESTADOS
+   * ESTILOS
+   */
+
+  function installStyles() {
+    const id = 'bookingConsentActionsStyles';
+
+    let style = document.getElementById(id);
+
+    if (!style) {
+      style = document.createElement('style');
+      style.id = id;
+      document.head.appendChild(style);
+    }
+
+    style.textContent = `
+      #bookingConsentActionsPanel {
+        margin-top: 14px;
+      }
+
+      .booking-consent-card {
+        margin-top: 10px;
+        padding: 13px;
+        border: 1px solid #e5ede7;
+        border-radius: 12px;
+        background: #fff;
+      }
+
+      .booking-consent-card.complete {
+        border-left: 4px solid #176b3a;
+      }
+
+      .booking-consent-card.pending,
+      .booking-consent-card.review {
+        border-left: 4px solid #c58a16;
+      }
+
+      .booking-consent-card.inactive {
+        border-left: 4px solid #a0a8a2;
+      }
+
+      .booking-consent-name {
+        font-size: 15px;
+        font-weight: 800;
+        color: #214d3d;
+      }
+
+      .booking-consent-status {
+        margin-top: 7px;
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .booking-consent-meta {
+        margin-top: 6px;
+        font-size: 12px;
+        line-height: 1.5;
+        color: #58675e;
+      }
+
+      .booking-consent-actions {
+        display: flex;
+        gap: 7px;
+        flex-wrap: wrap;
+        margin-top: 11px;
+      }
+
+      .booking-consent-actions button {
+        width: auto;
+        min-height: 36px;
+        padding: 7px 11px;
+        margin: 0;
+        font-size: 12px;
+        border-radius: 9px;
+      }
+    `;
+  }
+
+  /*
+   * ACTUALIZAR FICHA
    */
 
   async function refresh() {
-    if (
-      typeof refreshCallback === 'function'
-    ) {
+    if (typeof refreshCallback === 'function') {
       await refreshCallback();
     } else if (currentBookingId) {
       await render(currentBookingId);
@@ -111,7 +205,7 @@
 
     if (!result?.token) {
       throw new Error(
-        'No se recibió el enlace de firma.'
+        'No se recibió el token de firma.'
       );
     }
 
@@ -120,46 +214,58 @@
       '?consent=' +
       encodeURIComponent(result.token);
 
+    let copied = false;
+
     try {
       await navigator.clipboard.writeText(url);
+      copied = true;
     } catch (error) {
       console.warn(
-        'No se pudo copiar automáticamente:',
+        'No se pudo copiar el enlace:',
         error
       );
     }
 
+    alert(
+      'Enlace de consentimiento generado.\n\n' +
+      `Participante: ${result.participant_name || ''}\n` +
+      `Versión: ${result.document_version || '-'}\n` +
+      'Caducidad: 72 horas.\n\n' +
+      (
+        copied
+          ? 'Enlace copiado al portapapeles.'
+          : 'Copia el enlace de la siguiente ventana.'
+      )
+    );
+
     window.prompt(
-      'Enlace de firma digital (72 horas):',
+      'Enlace de firma digital:',
       url
     );
   }
 
   /*
-   * REGISTRAR FIRMA EN PAPEL
+   * FIRMA EN PAPEL
    */
 
   async function registerPaper(participantId) {
-    const confirmed = confirm(
+    if (!confirm(
       '¿Has comprobado físicamente el consentimiento firmado en papel?\n\n' +
       'Se registrarán la fecha, la hora y tu usuario.'
-    );
-
-    if (!confirmed) return false;
+    )) {
+      return false;
+    }
 
     const { error } = await db.rpc(
       'admin_register_paper_consent',
       {
-        p_booking_participant_id:
-          participantId
+        p_booking_participant_id: participantId
       }
     );
 
     if (error) throw error;
 
-    notify(
-      'Consentimiento en papel registrado.'
-    );
+    notify('Consentimiento en papel registrado.');
 
     return true;
   }
@@ -168,9 +274,7 @@
    * NO PARTICIPÓ
    */
 
-  async function markNotParticipating(
-    participantId
-  ) {
+  async function markNotParticipating(participantId) {
     if (!confirm(
       '¿Confirmas que esta persona no participó?\n\n' +
       'El cambio afectará únicamente a esta reserva.'
@@ -181,8 +285,7 @@
     const { error } = await db.rpc(
       'admin_mark_booking_participant_not_participating',
       {
-        p_booking_participant_id:
-          participantId
+        p_booking_participant_id: participantId
       }
     );
 
@@ -205,8 +308,7 @@
     const { data, error } = await db.rpc(
       'admin_get_participant_link_candidates',
       {
-        p_booking_participant_id:
-          participantId
+        p_booking_participant_id: participantId
       }
     );
 
@@ -232,10 +334,6 @@
 
     if (choice === null) return false;
 
-    /*
-     * CREAR NUEVA IDENTIDAD
-     */
-
     if (choice.trim() === '0') {
       if (!confirm(
         '¿Crear y vincular un participante habitual?\n\n' +
@@ -249,23 +347,16 @@
       const result = await db.rpc(
         'admin_create_and_link_booking_participant',
         {
-          p_booking_participant_id:
-            participantId
+          p_booking_participant_id: participantId
         }
       );
 
       if (result.error) throw result.error;
 
-      notify(
-        'Participante creado y vinculado.'
-      );
+      notify('Participante creado y vinculado.');
 
       return true;
     }
-
-    /*
-     * VINCULAR IDENTIDAD EXISTENTE
-     */
 
     const number = Number(choice);
 
@@ -297,9 +388,7 @@
     const result = await db.rpc(
       'admin_link_booking_participant',
       {
-        p_booking_participant_id:
-          participantId,
-
+        p_booking_participant_id: participantId,
         p_customer_participant_id:
           selected.customer_participant_id
       }
@@ -313,7 +402,179 @@
   }
 
   /*
-   * RENDERIZAR ACCIONES
+   * INFORMACIÓN DE FIRMA
+   */
+
+  function buildConsentMetadata(item) {
+    const lines = [];
+
+    lines.push(
+      item.is_minor
+        ? 'Participante menor'
+        : 'Participante adulto'
+    );
+
+    if (item.document_version) {
+      lines.push(
+        'Versión del documento: ' +
+        escapeHtml(item.document_version)
+      );
+    }
+
+    if (item.consent_status === 'accepted') {
+      if (item.accepted_at) {
+        lines.push(
+          'Firmado: ' +
+          formatDate(item.accepted_at)
+        );
+      }
+
+      if (item.signer_name) {
+        lines.push(
+          'Firmante: ' +
+          escapeHtml(item.signer_name)
+        );
+      }
+
+      if (item.signer_role) {
+        const roles = {
+          self: 'Firma propia',
+          parent: 'Padre o madre',
+          guardian: 'Tutor/a legal',
+          authorized_adult:
+            'Persona adulta autorizada'
+        };
+
+        lines.push(
+          'Responsabilidad: ' +
+          escapeHtml(
+            roles[item.signer_role] ||
+            item.signer_role
+          )
+        );
+      }
+    }
+
+    if (item.consent_status === 'accepted_paper') {
+      if (item.paper_recorded_at) {
+        lines.push(
+          'Registrado: ' +
+          formatDate(item.paper_recorded_at)
+        );
+      }
+
+      if (item.paper_recorded_by_name) {
+        lines.push(
+          'Registrado por: ' +
+          escapeHtml(item.paper_recorded_by_name)
+        );
+      }
+    }
+
+    if (item.consent_status === 'not_participating') {
+      if (item.attendance_recorded_at) {
+        lines.push(
+          'No participación registrada: ' +
+          formatDate(item.attendance_recorded_at)
+        );
+      }
+
+      if (item.attendance_recorded_by_name) {
+        lines.push(
+          'Registrado por: ' +
+          escapeHtml(item.attendance_recorded_by_name)
+        );
+      }
+    }
+
+    return lines.map(
+      line => `<div>${line}</div>`
+    ).join('');
+  }
+
+  /*
+   * BOTONES POR ESTADO
+   */
+
+  function buildActionButtons(item) {
+    const id = item.booking_participant_id;
+    const status = item.consent_status;
+
+    if (!id) return '';
+
+    const participantId = escapeHtml(id);
+
+    if (status === 'identity_required') {
+      return `
+        <button
+          class="secondary"
+          type="button"
+          data-consent-action="link"
+          data-participant-id="${participantId}"
+        >
+          Vincular participante
+        </button>
+
+        <button
+          class="ghost"
+          type="button"
+          data-consent-action="absent"
+          data-participant-id="${participantId}"
+        >
+          No participó
+        </button>
+      `;
+    }
+
+    if (status === 'pending') {
+      return `
+        <button
+          class="secondary"
+          type="button"
+          data-consent-action="link-sign"
+          data-participant-id="${participantId}"
+        >
+          Generar enlace
+        </button>
+
+        <button
+          class="secondary"
+          type="button"
+          data-consent-action="paper"
+          data-participant-id="${participantId}"
+        >
+          Firmado en papel
+        </button>
+
+        <button
+          class="ghost"
+          type="button"
+          data-consent-action="absent"
+          data-participant-id="${participantId}"
+        >
+          No participó
+        </button>
+      `;
+    }
+
+    if (status === 'accepted_paper') {
+      return `
+        <button
+          class="ghost"
+          type="button"
+          data-consent-action="link-sign"
+          data-participant-id="${participantId}"
+        >
+          Solicitar firma digital
+        </button>
+      `;
+    }
+
+    return '';
+  }
+
+  /*
+   * RENDERIZAR PANEL
    */
 
   async function render(bookingId) {
@@ -321,36 +582,29 @@
 
     currentBookingId = bookingId;
 
+    installStyles();
+
     const requestId = ++loadingId;
 
     let panel = getPanel();
 
     if (!panel) {
       panel = document.createElement('section');
-
       panel.id = 'bookingConsentActionsPanel';
       panel.className = 'card';
-
-      panel.style.marginTop = '14px';
 
       const marker = document.querySelector(
         '[data-current-booking-id]'
       );
 
-      if (!marker) return;
+      if (!marker?.parentElement) return;
 
-      const bookingRoot = marker.parentElement;
-
-      if (!bookingRoot) return;
-
-      bookingRoot.appendChild(panel);
+      marker.parentElement.appendChild(panel);
     }
 
     panel.innerHTML = `
-      <h3>📄 Gestionar consentimientos</h3>
-      <p class="muted">
-        Consultando participantes…
-      </p>
+      <h3>📄 Consentimientos</h3>
+      <p class="muted">Consultando participantes…</p>
     `;
 
     const { data, error } = await db.rpc(
@@ -371,7 +625,7 @@
       console.error(error);
 
       panel.innerHTML = `
-        <h3>📄 Gestionar consentimientos</h3>
+        <h3>📄 Consentimientos</h3>
         <p class="error">
           No se pudieron consultar los consentimientos.
         </p>
@@ -384,8 +638,7 @@
 
     const effective = rows.filter(
       item =>
-        item.consent_status !==
-        'not_participating'
+        item.consent_status !== 'not_participating'
     );
 
     const covered = effective.filter(
@@ -396,7 +649,7 @@
     ).length;
 
     panel.innerHTML = `
-      <h3>📄 Gestionar consentimientos</h3>
+      <h3>📄 Consentimientos</h3>
 
       <p class="muted">
         ${covered}/${effective.length}
@@ -406,118 +659,55 @@
       ${
         rows.length
           ? rows.map(item => {
+              const status = item.consent_status;
 
-              const participantId =
-                item.booking_participant_id;
+              const complete = [
+                'accepted',
+                'accepted_paper'
+              ].includes(status);
 
-              const status =
-                item.consent_status;
-
-              let buttons = '';
-
-              if (
-                status === 'identity_required' &&
-                participantId
-              ) {
-                buttons = `
-                  <button
-                    class="secondary"
-                    type="button"
-                    data-consent-action="link"
-                    data-participant-id="${escapeHtml(participantId)}"
-                  >
-                    Vincular participante
-                  </button>
-
-                  <button
-                    class="ghost"
-                    type="button"
-                    data-consent-action="absent"
-                    data-participant-id="${escapeHtml(participantId)}"
-                  >
-                    No participó
-                  </button>
-                `;
-              }
-
-              if (
-                status === 'pending' &&
-                participantId
-              ) {
-                buttons = `
-                  <button
-                    class="secondary"
-                    type="button"
-                    data-consent-action="link-sign"
-                    data-participant-id="${escapeHtml(participantId)}"
-                  >
-                    Generar enlace
-                  </button>
-
-                  <button
-                    class="secondary"
-                    type="button"
-                    data-consent-action="paper"
-                    data-participant-id="${escapeHtml(participantId)}"
-                  >
-                    Firmado en papel
-                  </button>
-
-                  <button
-                    class="ghost"
-                    type="button"
-                    data-consent-action="absent"
-                    data-participant-id="${escapeHtml(participantId)}"
-                  >
-                    No participó
-                  </button>
-                `;
-              }
-
-              if (
-                status === 'accepted_paper' &&
-                participantId
-              ) {
-                buttons = `
-                  <button
-                    class="ghost"
-                    type="button"
-                    data-consent-action="link-sign"
-                    data-participant-id="${escapeHtml(participantId)}"
-                  >
-                    Solicitar firma digital
-                  </button>
-                `;
-              }
+              const cardClass =
+                complete
+                  ? 'complete'
+                  : status === 'not_participating'
+                    ? 'inactive'
+                    : status === 'identity_required' ||
+                      status === 'document_not_active'
+                      ? 'review'
+                      : 'pending';
 
               return `
                 <article
-                  class="notice"
-                  style="margin-top:10px"
-                  data-consent-participant="${escapeHtml(participantId || '')}"
+                  class="
+                    booking-consent-card
+                    ${cardClass}
+                  "
                 >
-                  <strong>
+                  <div class="booking-consent-name">
                     ${escapeHtml(
                       item.participant_name ||
                       'Participante'
                     )}
-                  </strong>
-
-                  <div class="muted">
-                    ${
-                      escapeHtml(
-                        STATUS_LABELS[status] ||
-                        status ||
-                        'Sin comprobar'
-                      )
-                    }
                   </div>
 
-                  <div
-                    class="admin-actions"
-                    style="margin-top:9px"
-                  >
-                    ${buttons}
+                  <div class="booking-consent-status">
+                    ${
+                      STATUS_ICONS[status] || '⚪'
+                    }
+
+                    ${escapeHtml(
+                      STATUS_LABELS[status] ||
+                      status ||
+                      'Sin comprobar'
+                    )}
+                  </div>
+
+                  <div class="booking-consent-meta">
+                    ${buildConsentMetadata(item)}
+                  </div>
+
+                  <div class="booking-consent-actions">
+                    ${buildActionButtons(item)}
                   </div>
                 </article>
               `;
@@ -538,15 +728,11 @@
     panel.querySelectorAll(
       '[data-consent-action]'
     ).forEach(button => {
-
       button.onclick = async () => {
         if (!allowed()) return;
 
-        const action =
-          button.dataset.consentAction;
-
-        const participantId =
-          button.dataset.participantId;
+        const action = button.dataset.consentAction;
+        const participantId = button.dataset.participantId;
 
         const item = rows.find(
           row =>
@@ -563,8 +749,7 @@
 
         button.disabled = true;
 
-        const originalText =
-          button.textContent;
+        const originalText = button.textContent;
 
         button.textContent = 'Procesando…';
 
@@ -574,8 +759,7 @@
           if (action === 'link') {
             changed = await linkParticipant(
               participantId,
-              item.participant_name ||
-                'Participante',
+              item.participant_name || 'Participante',
               item.is_minor === true
             );
           }
@@ -606,8 +790,7 @@
             error
           );
 
-          const message =
-            error?.message || '';
+          const message = error?.message || '';
 
           if (
             message.includes(
@@ -652,9 +835,6 @@
 
   /*
    * FUNCIÓN PÚBLICA
-   *
-   * Se conectará desde
-   * admin-calendar-details.js.
    */
 
   window.installBookingConsentActions =
