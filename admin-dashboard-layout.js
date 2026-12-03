@@ -1,81 +1,155 @@
 (() => {
-const BUTTON_IDS = [
-  'newPhoneBooking',
-  'openAdminCalendar',
-  'openAlerts',
-  'openClients',
-  'openHorseDirectory',
-  'openPasses',
-  'openAdminConsents',
-  'adminChargeHistory'
-];
+  'use strict';
 
-  const style = document.createElement('style');
+  /*
+   * HÍPICA DE LLÍVIA
+   * Dashboard Layout V2
+   *
+   * ADMIN:
+   * Mantiene Operativa y Gestión.
+   *
+   * STAFF:
+   * Utiliza el nuevo inicio V2.
+   * No reconstruye el Dashboard antiguo.
+   */
 
-  style.textContent = `
-    #adminDashboardGrid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 16px;
-      margin: 14px 0 18px;
-    }
+  const BUTTON_IDS = [
+    'newPhoneBooking',
+    'openAdminCalendar',
+    'openAlerts',
+    'openClients',
+    'openHorseDirectory',
+    'openPasses',
+    'openAdminConsents',
+    'adminChargeHistory'
+  ];
 
-    .admin-dashboard-column {
-      background: #f7f9f8;
-      border: 1px solid var(--line);
-      border-radius: 15px;
-      padding: 14px;
-    }
+  const STYLE_ID = 'adminDashboardLayoutV2Styles';
 
-    .admin-dashboard-column h3 {
-      margin: 0 0 12px;
-      color: var(--green);
-      font-size: 16px;
-    }
+  /*
+   * PERMISOS
+   */
 
-    .admin-dashboard-column button {
-      display: block;
-      width: 100%;
-      margin: 8px 0;
-    }
+  function isAdmin() {
+    return state?.profile?.role === 'admin';
+  }
 
-    .admin-dashboard-column button:first-of-type {
-      margin-top: 0;
-    }
+  function isStaff() {
+    return state?.profile?.role === 'staff';
+  }
 
-    .admin-dashboard-column button:last-of-type {
-      margin-bottom: 0;
-    }
+  /*
+   * ESTILOS
+   */
 
-    @media (max-width: 650px) {
+  if (!document.getElementById(STYLE_ID)) {
+
+    const style = document.createElement('style');
+
+    style.id = STYLE_ID;
+
+    style.textContent = `
       #adminDashboardGrid {
-        grid-template-columns: 1fr;
-        gap: 10px;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+        margin: 14px 0 18px;
       }
 
       .admin-dashboard-column {
-        padding: 10px;
+        background: #ffffff;
+        border: 1px solid #e5ede7;
+        border-radius: 20px;
+        padding: 18px;
+        box-shadow:
+          0 5px 22px rgba(25,55,39,.06);
       }
-    }
-  `;
 
-  document.head.appendChild(style);
+      .admin-dashboard-column h3 {
+        margin: 0 0 12px;
+        color: #214d3d;
+        font-size: 17px;
+      }
+
+      .admin-dashboard-column button {
+        display: block;
+        width: 100%;
+        margin: 8px 0;
+      }
+
+      .admin-dashboard-column button:first-of-type {
+        margin-top: 0;
+      }
+
+      .admin-dashboard-column button:last-of-type {
+        margin-bottom: 0;
+      }
+
+      @media (max-width: 650px) {
+        #adminDashboardGrid {
+          grid-template-columns: 1fr;
+          gap: 10px;
+        }
+
+        .admin-dashboard-column {
+          padding: 14px;
+        }
+      }
+    `;
+
+    document.head.appendChild(style);
+  }
+
+  /*
+   * CONSTRUIR DASHBOARD
+   *
+   * Solo para administradores.
+   */
 
   function buildDashboardLayout() {
-    if (state.view !== 'admin') return;
 
-  // No reconstruir el Dashboard cuando
-  // estamos dentro de Gestión de personal.
-  if (window.staffManagementMenuActive === true) {
-    return;
-  }
+    if (state.view !== 'admin') {
+      return;
+    }
+
+    /*
+     * El trabajador tiene su propio
+     * Dashboard V2.
+     */
+
+    if (isStaff()) {
+      return;
+    }
+
+    if (!isAdmin()) {
+      return;
+    }
+
+    /*
+     * No reconstruir el Dashboard
+     * dentro de Gestión de personal.
+     */
+
+    if (
+      window.staffManagementMenuActive === true
+    ) {
+      return;
+    }
+
     const hero = content.querySelector('.hero');
-    if (!hero) return;
 
-    let grid = content.querySelector('#adminDashboardGrid');
+    if (!hero) {
+      return;
+    }
+
+    let grid = content.querySelector(
+      '#adminDashboardGrid'
+    );
 
     if (!grid) {
+
       grid = document.createElement('div');
+
       grid.id = 'adminDashboardGrid';
 
       grid.innerHTML = `
@@ -90,7 +164,10 @@ const BUTTON_IDS = [
         </section>
       `;
 
-      hero.insertAdjacentElement('afterend', grid);
+      hero.insertAdjacentElement(
+        'afterend',
+        grid
+      );
     }
 
     const operational =
@@ -99,12 +176,22 @@ const BUTTON_IDS = [
     const management =
       grid.querySelector('#adminManagement');
 
+    if (!operational || !management) {
+      return;
+    }
+
+    /*
+     * OPERATIVA
+     */
+
     [
       'newPhoneBooking',
       'openAdminCalendar',
       'openAlerts'
     ].forEach(id => {
-      const button = document.getElementById(id);
+
+      const button =
+        document.getElementById(id);
 
       if (
         button &&
@@ -112,16 +199,23 @@ const BUTTON_IDS = [
       ) {
         operational.appendChild(button);
       }
+
     });
 
-[
-  'openClients',
-  'openHorseDirectory',
-  'openPasses',
-  'openAdminConsents',
-  'adminChargeHistory'
-].forEach(id => {
-      const button = document.getElementById(id);
+    /*
+     * GESTIÓN
+     */
+
+    [
+      'openClients',
+      'openHorseDirectory',
+      'openPasses',
+      'openAdminConsents',
+      'adminChargeHistory'
+    ].forEach(id => {
+
+      const button =
+        document.getElementById(id);
 
       if (
         button &&
@@ -129,13 +223,35 @@ const BUTTON_IDS = [
       ) {
         management.appendChild(button);
       }
+
     });
+
   }
 
+  /*
+   * OBSERVADOR
+   *
+   * Únicamente reconstruye las
+   * columnas para administradores.
+   */
+
+  let scheduled = false;
+
   const observer = new MutationObserver(() => {
-    if (state.view === 'admin') {
-      requestAnimationFrame(buildDashboardLayout);
-    }
+
+    if (!isAdmin()) return;
+
+    if (state.view !== 'admin') return;
+
+    if (scheduled) return;
+
+    scheduled = true;
+
+    requestAnimationFrame(() => {
+      scheduled = false;
+      buildDashboardLayout();
+    });
+
   });
 
   observer.observe(content, {
@@ -143,8 +259,23 @@ const BUTTON_IDS = [
     subtree: true
   });
 
+  /*
+   * INSTALACIÓN INICIAL
+   */
+
   const timer = setInterval(() => {
+
     if (!state?.profile) return;
+
+    if (isStaff()) {
+      clearInterval(timer);
+      return;
+    }
+
+    if (!isAdmin()) {
+      clearInterval(timer);
+      return;
+    }
 
     buildDashboardLayout();
 
@@ -155,5 +286,7 @@ const BUTTON_IDS = [
     if (ready) {
       clearInterval(timer);
     }
+
   }, 250);
+
 })();
