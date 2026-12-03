@@ -376,3 +376,137 @@
   }
 
 }
+/* =========================================
+   HIPICA LLIVIA - INICIO PERSONAL V2
+   ========================================= */
+
+.staff-home-v2 {
+  --staff-green: #214d3d;
+  --staff-sage: #eaf2eb;
+  --staff-cream: #f7f5ef;
+
+  background: var(--staff-cream);
+  border-radius: 20px;
+  padding-bottom: 22px;
+}
+
+/* CABECERA */
+
+.staff-home-v2 .staff-home-hero {
+  min-height: 175px;
+  padding: 22px;
+
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+
+  border-radius: 22px;
+  overflow: hidden;
+
+  background-image:
+    linear-gradient(
+      to top,
+      rgba(18,49,36,.88),
+      rgba(18,49,36,.08) 80%
+    ),
+    url("hero-hipica.JPG");
+
+  background-size: cover;
+  background-position: center;
+
+  color: white;
+}
+
+.staff-home-v2 .staff-home-hero h2 {
+  margin: 0;
+  font-size: 25px;
+}
+
+.staff-home-v2 .staff-home-hero p {
+  margin: 7px 0 0;
+  font-size: 14px;
+}
+
+/* TARJETAS */
+
+.staff-home-v2 .staff-home-section {
+  background: #fff;
+  border: 1px solid #edf0eb;
+  border-radius: 20px;
+
+  padding: 18px;
+  margin-top: 15px;
+
+  box-shadow:
+    0 5px 22px rgba(25,55,39,.055);
+}
+
+.staff-home-v2 .staff-home-section h3 {
+  margin: 0 0 14px;
+  color: var(--staff-green);
+  font-size: 18px;
+}
+
+/* BOTONES */
+
+.staff-home-v2 .staff-home-actions {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
+.staff-home-v2 .staff-home-actions button {
+  flex: 1;
+  min-width: 125px;
+}
+
+/* ACCESOS RAPIDOS */
+
+.staff-home-v2 .staff-home-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.staff-home-v2 .staff-home-shortcuts button {
+  min-height: 70px;
+  padding: 12px;
+
+  border: 1px solid #d7e5dc;
+  border-radius: 15px;
+
+  background: var(--staff-sage);
+  color: var(--staff-green);
+
+  font-size: 14px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.staff-home-v2 .staff-home-shortcuts button:last-child {
+  grid-column: 1 / -1;
+}
+
+/* MOVIL */
+
+@media (max-width: 520px) {
+
+  .staff-home-v2 .staff-home-hero {
+    min-height: 155px;
+    padding: 18px;
+  }
+
+  .staff-home-v2 .staff-home-section {
+    padding: 15px;
+  }
+
+  .staff-home-v2 .staff-home-shortcuts {
+    gap: 8px;
+  }
+
+  .staff-home-v2 .staff-home-shortcuts button {
+    font-size: 13px;
+    min-height: 64px;
+  }
+}
