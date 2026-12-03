@@ -1586,3 +1586,105 @@ input[type="radio"] {
   }
 
 }
+/* =========================================
+   HIPICA LLIVIA V2
+   SISTEMA GLOBAL DE ESTADOS Y ACCIONES
+   ========================================= */
+
+/* ACCIONES PRINCIPALES */
+
+.primary,
+button[data-staff-edit] {
+  background: #214d3d;
+  color: #ffffff;
+  border: 1px solid #214d3d;
+  font-weight: 750;
+}
+
+.primary:hover:not(:disabled),
+button[data-staff-edit]:hover:not(:disabled) {
+  background: #173b30;
+  color: #ffffff;
+}
+
+/* ACCIONES SECUNDARIAS */
+
+.secondary {
+  background: #ffffff;
+  color: #214d3d;
+  border: 1px solid #b9d1c2;
+}
+
+.secondary:hover:not(:disabled) {
+  background: #eaf2eb;
+}
+
+/* ESTADOS PENDIENTES */
+
+.status.pending,
+.status.pending_guarantee {
+  background: #fff1c7;
+  color: #805600;
+  border: 1px solid #e9cd78;
+}
+
+/* ESTADOS CONFIRMADOS */
+
+.status.confirmed,
+.status.completed {
+  background: #daf6e5;
+  color: #176b3a;
+  border: 1px solid #a9d9bb;
+}
+
+/* ESTADOS DE ERROR O CANCELACIÓN */
+
+.status.rejected,
+.status.cancelled,
+.status.cancelled_late,
+.status.no_show {
+  background: #fde1e1;
+  color: #8f1d1d;
+  border: 1px solid #efb6b6;
+}
+
+/* CONTROL HORARIO: SIN REGISTRAR */
+
+#content .staff-time-day:has([data-staff-edit])
+.staff-time-status {
+  background: #fff1c7;
+  color: #805600;
+  border: 1px solid #e9cd78;
+}
+
+/* CONTROL HORARIO: ACCIÓN REGISTRAR */
+
+#content .staff-time-day button[data-staff-edit] {
+  background: #214d3d;
+  color: #ffffff;
+  border: 1px solid #214d3d;
+  border-radius: 12px;
+  min-height: 46px;
+  padding: 12px 18px;
+}
+
+/* ESTADOS INFORMATIVOS */
+
+.calendar-badge {
+  background: #e4eef8;
+  color: #24547b;
+}
+
+/* AVISOS */
+
+.notice {
+  background: #edf5f1;
+  border-left: 4px solid #2f6d57;
+}
+
+/* ACCESIBILIDAD */
+
+button:focus-visible {
+  outline: 3px solid #8bbba1;
+  outline-offset: 3px;
+}
