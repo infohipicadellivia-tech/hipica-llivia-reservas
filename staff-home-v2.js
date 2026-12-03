@@ -185,6 +185,7 @@
         loadTodayHours();
     loadTodayAgenda();
     loadStaffHomeAlerts();
+    loadStaffPendingBookings();
   }
 async function loadTodayHours() {
   if (!allowed()) return;
@@ -387,6 +388,90 @@ async function loadTodayHours() {
   } catch (error) {
     console.error('Error cargando avisos:', error);
     box.textContent = 'No se pudieron cargar los avisos.';
+  }
+}
+  async function loadStaffPendingBookings() {
+  if (!allowed()) return;
+
+  const box = document.getElementById(
+    'staffHomePending'
+  );
+
+  if (!box) return;
+
+  box.textContent = 'Cargando reservas pendientes…';
+
+  try {
+    const { data, error } = await db
+      .from('booking_schedule')
+      .select('*')
+      .in('status', [
+        'pending',
+        'pending_guarantee'
+      ])
+      .order('starts_at', {
+        ascending: true
+      })
+      .limit(5);
+
+    if (error) throw error;
+
+    const bookings = data || [];
+
+    if (!bookings.length) {
+      box.textContent =
+        '✅ No hay reservas pendientes.';
+      return;
+    }
+
+    const formatBookingDate = value =>
+      new Date(value).toLocaleString(
+        'es-ES',
+        {
+          day: '2-digit',
+          month: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit'
+        }
+      );
+
+    box.innerHTML = bookings.map(booking => `
+      <article class="home-booking">
+
+        <div class="home-booking-title">
+          ${esc(
+            booking.service_name ||
+            'Actividad'
+          )}
+        </div>
+
+        <div class="home-booking-date">
+          ${formatBookingDate(booking.starts_at)}
+          · ${esc(
+            booking.client_name ||
+            'Cliente'
+          )}
+        </div>
+
+        <span class="status pending">
+          ${
+            booking.status === 'pending_guarantee'
+              ? 'Pendiente de garantía'
+              : 'Pendiente de confirmación'
+          }
+        </span>
+
+      </article>
+    `).join('');
+
+  } catch (error) {
+    console.error(
+      'Error cargando reservas pendientes:',
+      error
+    );
+
+    box.textContent =
+      'No se pudieron cargar las reservas pendientes.';
   }
 }
   window.renderStaffHomeV2 = renderStaffHomeV2;
