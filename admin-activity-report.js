@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  // HÍPICA DE LLÍVIA · INFORME DE ACTIVIDAD V5
+  // HÍPICA DE LLÍVIA · INFORME DE ACTIVIDAD V6
   // Consultas de solo lectura. La exportación CSV es local.
   const STYLE_ID = 'adminActivityReportStyles';
   let selectedYear = new Date().getFullYear();
@@ -56,6 +56,18 @@
       .activity-card-label{font-size:12px;color:#64776c;margin-bottom:8px}
       .activity-card-value{font-size:23px;font-weight:800;color:#214d3d;overflow-wrap:anywhere}
       .activity-empty{padding:18px;background:#f6f8f6;border-radius:12px;color:#66776c;text-align:center;font-size:13px}
+      .activity-signal{border-left:4px solid #a4b0a8}
+      .activity-signal-red{border-left-color:#c53b32;background:#fff6f4}
+      .activity-signal-orange{border-left-color:#c48122;background:#fff9ee}
+      .activity-signal-yellow{border-left-color:#b59a2a;background:#fffdf1}
+      .activity-signal-neutral{border-left-color:#91a39a}
+      .activity-signal-value{font-size:18px;font-weight:800;color:#214d3d;overflow-wrap:anywhere}
+      .activity-signal-caption{font-size:12px;color:#64776c;margin-top:6px}
+      .activity-alert-list{display:grid;gap:10px}
+      .activity-alert-item{padding:12px 14px;border:1px solid #e2ebe5;border-left-width:4px;border-radius:10px;background:#fff}
+      .activity-alert-item-head{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+      .activity-alert-item-head span{font-size:12px;font-weight:700}
+      .activity-alert-item p{margin:8px 0;line-height:1.5}
       .activity-details{margin-top:16px;border:1px solid #e2ebe5;border-radius:12px;padding:10px 12px;background:#fafcfb}
       .activity-details summary{cursor:pointer;color:#214d3d;font-weight:750;padding:6px 2px;list-style-position:inside}
       .activity-details summary:focus-visible{outline:2px solid #38785b;outline-offset:3px}
@@ -93,8 +105,12 @@
           <p class="activity-note">Pendiente de conectar facturación, cobros y gastos reales.</p>
         </section>
         <!-- 2. EVOLUCIÓN -->
-        <section class="activity-section"><h3>📈 Evolución y alertas</h3>${unavailable()}
-          <p class="activity-note">Pendiente de conectar tendencias, cobros pendientes, ocupación y alertas operativas.</p>
+        <section class="activity-section"><h3>📈 Evolución y alertas de gestión</h3>
+          <div id="activityAlertsSummary" aria-live="polite">Consultando alertas de gestión…</div>
+          <details class="activity-details"><summary>🔎 Ver alertas y desviaciones</summary>
+            <div id="activityAlertsDetail">Cargando alertas…</div>
+          </details>
+          <p class="activity-note">Se analizan caídas de reservas, ocupación de pupilaje, cuotas vencidas y desviaciones del control horario del personal. Sin alertas detectadas no significa necesariamente ausencia de problemas: puede faltar histórico o no haberse superado los umbrales. La comparación de tendencias usa los dos últimos meses completos cuando ambos pertenecen al año seleccionado.</p>
         </section>
         <!-- 3. PUPILAJE -->
         <section class="activity-section"><h3>🐴 Pupilaje</h3>
@@ -151,6 +167,62 @@
     loadBoardingReport(year,token);
     loadBookingsReport(year,token);
     loadTimeActivityReport(year,token);
+    loadManagementAlerts(year,token);
+  }
+
+  async function loadManagementAlerts(year, token) {
+    const summary = activeBox('activityAlertsSummary', token, year);
+    const detail = activeBox('activityAlertsDetail', token, year);
+    if (!summary || !detail) return;
+    summary.textContent = 'Consultando alertas de gestión…';
+    detail.textContent = 'Cargando alertas…';
+    const groups = [
+      {key:'bookings', icon:'📉', label:'Tendencia de reservas'},
+      {key:'boarding', icon:'🐴', label:'Ocupación de pupilaje'},
+      {key:'payments', icon:'💶', label:'Cuotas vencidas'},
+      {key:'staff_time', icon:'⏱️', label:'Control horario'}
+    ];
+    try {
+      const {data,error} = await db.rpc('admin_get_management_alerts', {p_year:year});
+      if (error) throw error;
+      if (!activeBox('activityAlertsSummary',token,year)) return;
+      const rows = Array.isArray(data) ? data : [];
+      const severityRank = {red:3, orange:2, yellow:1};
+      const severityText = {red:'Atención prioritaria', orange:'Revisar', yellow:'Seguimiento'};
+      summary.innerHTML = `<div class="activity-grid">${groups.map(g=>{
+        const found=rows.filter(r=>r.category===g.key);
+        const highest=found.reduce((best,r)=> (severityRank[r.severity]||0)>(severityRank[best]||0)?r.severity:best, '');
+        const value = found.length ? `${found.length} alerta${found.length===1?'':'s'}` : 'Sin alertas detectadas';
+        return `<div class="activity-card activity-signal ${highest ? 'activity-signal-'+highest : 'activity-signal-neutral'}">
+          <div class="activity-card-label">${g.icon} ${safeHtml(g.label)}</div>
+          <div class="activity-signal-value">${safeHtml(value)}</div>
+          <div class="activity-signal-caption">${safeHtml(highest ? severityText[highest] || 'Revisar' : 'No implica validación completa')}</div>
+        </div>`;
+      }).join('')}</div>`;
+      if (!rows.length) {
+        detail.innerHTML='<div class="activity-empty">Sin alertas detectadas para los criterios evaluados. Puede faltar histórico suficiente.</div>';
+        return;
+      }
+      detail.innerHTML = `<div class="activity-alert-list">${rows.map(r=>{
+        const group=groups.find(g=>g.key===r.category);
+        const severity=['red','orange','yellow'].includes(r.severity) ? r.severity : 'neutral';
+        const label=r.category==='payments' ? euro(r.metric_value) :
+          r.category==='bookings' ? `${number(r.metric_value,2)} %` :
+          r.category==='staff_time' && String(r.title||'').toLowerCase().includes('hora') ? hours(r.metric_value) :
+          number(r.metric_value,0);
+        return `<article class="activity-alert-item activity-signal-${severity}">
+          <div class="activity-alert-item-head"><strong>${safeHtml(group?.icon || '⚠️')} ${safeHtml(r.title)}</strong><span>${safeHtml(severityText[severity] || 'Información')}</span></div>
+          <p>${safeHtml(r.detail)}</p>
+          <div class="activity-note">${safeHtml(group?.label || r.category)} · Valor: ${safeHtml(label)}${r.reference_month ? ' · Referencia: '+safeHtml(monthName(r.reference_month))+' '+safeHtml(String(r.reference_month).slice(0,4)) : ''}</div>
+        </article>`;
+      }).join('')}</div>`;
+    } catch (err) {
+      console.error('Error alertas de gestión:',err);
+      if (activeBox('activityAlertsSummary',token,year)) {
+        summary.innerHTML='<div class="activity-alert">No se pudieron consultar las alertas de gestión.</div>';
+        detail.textContent='Consulta no disponible.';
+      }
+    }
   }
 
   async function loadBoardingReport(year,token) {
@@ -279,3 +351,4 @@
   }
   window.openAdminActivityReport=openAdminActivityReport;
 })();
+
