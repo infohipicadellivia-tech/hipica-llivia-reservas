@@ -3,13 +3,11 @@
 
   /*
    * HÍPICA DE LLÍVIA
-   * Navegación centralizada del personal V2.5
+   * Navegación del personal V2.6
    *
-   * - Inicio V2 para trabajadores.
-   * - Dashboard original para administradores.
-   * - Regresos principales centralizados.
-   * - Navegación interna conservada.
-   * - Sin modificaciones de datos.
+   * Barra inferior permanente.
+   * Navegación directa.
+   * Regresos centralizados.
    */
 
   const LEGACY_BUTTON_IDS = [
@@ -27,12 +25,6 @@
     'openStaffManagementMenu'
   ];
 
-  /*
-   * Botones que regresan al panel principal.
-   * Todos estos IDs se han identificado
-   * en los módulos existentes.
-   */
-
   const HOME_BACK_IDS = [
     'staffTimeBack',
     'calendarBack',
@@ -42,13 +34,9 @@
     'adminConsentsBack',
     'chargeHistoryBack',
     'staffMenuBack',
-    'alertBack'
+    'alertBack',
+    'horseDirectoryBack'
   ];
-
-  /*
-   * Botones de navegación interna.
-   * No deben regresar al inicio V2.
-   */
 
   const INTERNAL_BACK_IDS = [
     'clientBack',
@@ -61,13 +49,13 @@
     'passBackClient'
   ];
 
+  const NAV_ID = 'staffBottomNavV2';
+  const MORE_ID = 'staffMoreMenuV2';
+
   let scheduled = false;
   let navigatingHome = false;
   let phoneBookingFromHome = false;
-
-  /*
-   * PERMISOS
-   */
+  let activeSection = 'home';
 
   function isStaff() {
     return (
@@ -76,10 +64,6 @@
     );
   }
 
-  /*
-   * IDENTIFICAR INICIO V2
-   */
-
   function isStaffHome() {
     return Boolean(
       content.querySelector('.staff-home-v2')
@@ -87,41 +71,61 @@
   }
 
   /*
-   * VOLVER AL NUEVO INICIO
+   * NAVEGACIÓN DIRECTA
    */
+
+  function openModule(name, ...args) {
+    const action = window[name];
+
+    if (typeof action !== 'function') {
+      toast('Este módulo no está disponible.');
+      return false;
+    }
+
+    try {
+      const result = action(...args);
+
+      if (result && typeof result.catch === 'function') {
+        result.catch(error => {
+          console.error(error);
+          toast('No se pudo abrir el módulo.');
+        });
+      }
+
+      return true;
+
+    } catch (error) {
+      console.error(error);
+      toast('No se pudo abrir el módulo.');
+      return false;
+    }
+  }
 
   function openStaffHome() {
     if (!isStaff() || navigatingHome) return;
-
-    if (
-      typeof window.renderStaffHomeV2 !== 'function'
-    ) {
-      toast('No se ha cargado el inicio del personal.');
-      return;
-    }
 
     navigatingHome = true;
 
     try {
       window.staffManagementMenuActive = false;
       phoneBookingFromHome = false;
-
-      /*
-       * Conservamos esta vista porque
-       * los módulos existentes dependen
-       * de state.view === 'admin'.
-       */
-
       state.view = 'admin';
+
+      if (
+        typeof window.renderStaffHomeV2 !== 'function'
+      ) {
+        toast('No se ha cargado el inicio.');
+        return;
+      }
 
       window.renderStaffHomeV2();
 
-      const title =
-        document.getElementById('pageTitle');
+      const title = document.getElementById('pageTitle');
+      if (title) title.textContent = 'Inicio';
 
-      if (title) {
-        title.textContent = 'Inicio';
-      }
+      activeSection = 'home';
+      updateActiveNav();
+      closeMore();
 
       window.scrollTo(0, 0);
 
@@ -133,36 +137,266 @@
   window.openStaffHome = openStaffHome;
 
   /*
-   * CONTENEDOR DE BOTONES ANTIGUOS
+   * DETECTAR FORMULARIOS CON CAMBIOS
+   *
+   * Se registra el cambio cuando el usuario
+   * modifica un campo.
+   */
+
+  let formDirty = false;
+
+  document.addEventListener('input', event => {
+    if (!isStaff()) return;
+
+    if (
+      event.target.matches(
+        'input,textarea,select'
+      )
+    ) {
+      formDirty = true;
+    }
+  });
+
+  document.addEventListener('change', event => {
+    if (!isStaff()) return;
+
+    if (
+      event.target.matches(
+        'input,textarea,select'
+      )
+    ) {
+      formDirty = true;
+    }
+  });
+
+  function confirmNavigation() {
+    if (!formDirty) return true;
+
+    const confirmed = confirm(
+      'Tienes cambios que podrían no haberse guardado.\n\n' +
+      '¿Quieres salir de esta pantalla?'
+    );
+
+    if (confirmed) {
+      formDirty = false;
+    }
+
+    return confirmed;
+  }
+
+  /*
+   * BARRA INFERIOR
+   */
+
+  function installBottomNav() {
+    if (!isStaff()) return;
+
+    if (document.getElementById(NAV_ID)) {
+      return;
+    }
+
+    const nav = document.createElement('nav');
+
+    nav.id = NAV_ID;
+    nav.className = 'staff-bottom-nav-v2';
+
+    nav.setAttribute(
+      'aria-label',
+      'Navegación del personal'
+    );
+
+    nav.innerHTML = `
+      <button
+        type="button"
+        data-staff-nav="home"
+        class="active"
+      >
+        <span class="staff-nav-icon">🏠</span>
+        <span>Inicio</span>
+      </button>
+
+      <button
+        type="button"
+        data-staff-nav="clients"
+      >
+        <span class="staff-nav-icon">👥</span>
+        <span>Clientes</span>
+      </button>
+
+      <button
+        type="button"
+        data-staff-nav="horses"
+      >
+        <span class="staff-nav-icon">🐴</span>
+        <span>Caballos</span>
+      </button>
+
+      <button
+        type="button"
+        data-staff-nav="passes"
+      >
+        <span class="staff-nav-icon">🎟️</span>
+        <span>Bonos</span>
+      </button>
+
+      <button
+        type="button"
+        data-staff-nav="more"
+        aria-expanded="false"
+        aria-controls="${MORE_ID}"
+      >
+        <span class="staff-nav-icon">☰</span>
+        <span>Más</span>
+      </button>
+    `;
+
+    document.body.appendChild(nav);
+
+    const more = document.createElement('div');
+
+    more.id = MORE_ID;
+    more.className = 'staff-more-menu-v2 hidden';
+
+    more.innerHTML = `
+      <button
+        type="button"
+        data-staff-more="consents"
+      >
+        📄 Consentimientos
+      </button>
+
+      <button
+        type="button"
+        data-staff-more="charges"
+      >
+        💳 Histórico de cobros
+      </button>
+    `;
+
+    document.body.appendChild(more);
+
+    nav.querySelectorAll('[data-staff-nav]')
+      .forEach(button => {
+        button.addEventListener('click', () => {
+          navigate(button.dataset.staffNav);
+        });
+      });
+
+    more.querySelectorAll('[data-staff-more]')
+      .forEach(button => {
+        button.addEventListener('click', () => {
+          navigate(button.dataset.staffMore);
+        });
+      });
+
+    updateActiveNav();
+  }
+
+  function updateActiveNav() {
+    const nav = document.getElementById(NAV_ID);
+
+    if (!nav) return;
+
+    nav.querySelectorAll('[data-staff-nav]')
+      .forEach(button => {
+        const section = button.dataset.staffNav;
+
+        const active =
+          section === activeSection ||
+          (
+            section === 'more' &&
+            ['consents', 'charges'].includes(activeSection)
+          );
+
+        button.classList.toggle('active', active);
+
+        if (active) {
+          button.setAttribute('aria-current', 'page');
+        } else {
+          button.removeAttribute('aria-current');
+        }
+      });
+  }
+
+  function closeMore() {
+    document.getElementById(MORE_ID)
+      ?.classList.add('hidden');
+
+    document.querySelector(
+      '[data-staff-nav="more"]'
+    )?.setAttribute('aria-expanded', 'false');
+  }
+
+  function toggleMore() {
+    const menu = document.getElementById(MORE_ID);
+    if (!menu) return;
+
+    const opening = menu.classList.contains('hidden');
+
+    menu.classList.toggle('hidden', !opening);
+
+    document.querySelector(
+      '[data-staff-nav="more"]'
+    )?.setAttribute(
+      'aria-expanded',
+      String(opening)
+    );
+  }
+
+  function navigate(section) {
+    if (!isStaff()) return;
+
+    if (section === 'more') {
+      toggleMore();
+      return;
+    }
+
+    if (!confirmNavigation()) return;
+
+    if (section === 'home') {
+      openStaffHome();
+      return;
+    }
+
+    const actions = {
+      clients: 'openAdminClients',
+      horses: 'openAdminHorseDirectory',
+      passes: 'openAdminPasses',
+      consents: 'openAdminConsents',
+      charges: 'openAdminChargeHistory'
+    };
+
+    const action = actions[section];
+
+    if (!action) return;
+
+    if (openModule(action)) {
+      activeSection = section;
+      updateActiveNav();
+      closeMore();
+      window.scrollTo(0, 0);
+    }
+  }
+
+  /*
+   * OCULTAR ACCESOS ANTIGUOS
    */
 
   function getLegacyContainer() {
-    let container =
-      document.getElementById(
-        'staffLegacyActionsV2'
-      );
+    let container = document.getElementById(
+      'staffLegacyActionsV2'
+    );
 
     if (!container) {
       container = document.createElement('div');
-
       container.id = 'staffLegacyActionsV2';
       container.hidden = true;
-
-      container.setAttribute(
-        'aria-hidden',
-        'true'
-      );
-
+      container.setAttribute('aria-hidden', 'true');
       document.body.appendChild(container);
     }
 
     return container;
   }
-
-  /*
-   * CONSERVAR BOTONES ANTIGUOS
-   * SIN MOSTRARLOS EN PANTALLAS INTERIORES
-   */
 
   function moveLegacyButtons() {
     if (!isStaff()) return;
@@ -170,66 +404,39 @@
     const container = getLegacyContainer();
 
     LEGACY_BUTTON_IDS.forEach(id => {
-      const button =
-        document.getElementById(id);
+      const button = document.getElementById(id);
 
-      if (!button || !content.contains(button)) {
-        return;
-      }
+      if (!button || !content.contains(button)) return;
 
       container.appendChild(button);
     });
   }
 
-  /*
-   * ELIMINAR COLUMNAS ANTIGUAS
-   */
-
   function removeLegacyDashboard() {
     if (!isStaff()) return;
 
-    const grid =
-      content.querySelector(
-        '#adminDashboardGrid'
-      );
+    content.querySelector('#adminDashboardGrid')?.remove();
 
-    if (grid) {
-      grid.remove();
-    }
-
-    content.querySelectorAll(
-      '.admin-dashboard-column'
-    ).forEach(column => {
-      column.remove();
-    });
+    content.querySelectorAll('.admin-dashboard-column')
+      .forEach(column => column.remove());
   }
 
   /*
-   * IDENTIFICAR REGRESOS PRINCIPALES
+   * REGRESOS
    */
 
   function isHomeBackButton(button) {
     return Boolean(
-      isStaff() &&
       button &&
       content.contains(button) &&
-      !button.closest('form') &&
       HOME_BACK_IDS.includes(button.id)
     );
   }
 
-  /*
-   * DETECTAR REGRESOS A GESTIÓN
-   *
-   * Solo para textos explícitos.
-   */
-
   function isLegacyManagementBack(button) {
     if (
-      !isStaff() ||
       !button ||
       !content.contains(button) ||
-      button.closest('form') ||
       INTERNAL_BACK_IDS.includes(button.id)
     ) {
       return false;
@@ -237,10 +444,7 @@
 
     const text = (
       button.textContent || ''
-    )
-      .trim()
-      .replace(/\s+/g, ' ')
-      .toLowerCase();
+    ).trim().replace(/\s+/g, ' ').toLowerCase();
 
     return [
       '← volver a gestión',
@@ -252,140 +456,45 @@
     ].includes(text);
   }
 
-  /*
-   * IDENTIFICAR LISTADO PRINCIPAL DE RESERVAS
-   *
-   * renderAdmin() genera:
-   * - .admin-tabs con data-filter
-   * - tarjetas de reservas
-   *
-   * No genera un botón de regreso.
-   *
-   * Usamos estos elementos específicos
-   * para no añadir el botón en otros módulos.
-   */
-
   function isAdminBookingList() {
-    if (!isStaff()) return false;
-
-    if (state.view !== 'admin') return false;
-
-    if (isStaffHome()) return false;
-
-    /*
-     * El listado de reservas contiene
-     * las pestañas de filtro de admin.js.
-     */
-
-    const tabs =
-      content.querySelector(
-        '.admin-tabs [data-filter="pending"]'
-      );
-
-    const confirmed =
-      content.querySelector(
-        '.admin-tabs [data-filter="confirmed"]'
-      );
-
-    const all =
-      content.querySelector(
-        '.admin-tabs [data-filter="all"]'
-      );
-
     return Boolean(
-      tabs && confirmed && all
+      state.view === 'admin' &&
+      !isStaffHome() &&
+      content.querySelector('[data-filter="pending"]') &&
+      content.querySelector('[data-filter="confirmed"]') &&
+      content.querySelector('[data-filter="all"]')
     );
   }
-
-  /*
-   * AÑADIR BOTÓN VOLVER A INICIO
-   * EN LISTADOS DE RESERVAS.
-   */
 
   function installBookingBackButton() {
     if (!isAdminBookingList()) return;
 
-    if (
-      content.querySelector(
-        '#staffBookingsBackV2'
-      )
-    ) {
-      return;
-    }
+    if (content.querySelector('#staffBookingsBackV2')) return;
 
-    const tabs =
-      content.querySelector(
-        '.admin-tabs'
-      );
-
+    const tabs = content.querySelector('.admin-tabs');
     if (!tabs) return;
 
-    const button =
-      document.createElement('button');
+    const button = document.createElement('button');
 
     button.id = 'staffBookingsBackV2';
     button.type = 'button';
     button.className = 'ghost';
+    button.textContent = '← Volver a Inicio';
 
-    button.textContent =
-      '← Volver a Inicio';
+    button.onclick = openStaffHome;
 
-    button.style.marginBottom = '14px';
-
-    button.addEventListener(
-      'click',
-      openStaffHome
-    );
-
-    tabs.insertAdjacentElement(
-      'beforebegin',
-      button
-    );
+    tabs.insertAdjacentElement('beforebegin', button);
   }
-
-  /*
-   * REGISTRAR ORIGEN DE NUEVA RESERVA
-   */
-
-  function registerPhoneBookingOrigin(event) {
-    if (!isStaff()) return;
-
-    const button =
-      event.target.closest('button');
-
-    if (
-      button?.id === 'staffHomeNewBooking' &&
-      isStaffHome()
-    ) {
-      phoneBookingFromHome = true;
-    }
-  }
-
-  /*
-   * INTERCEPTAR REGRESOS
-   */
 
   function handleBackClick(event) {
     if (!isStaff()) return;
 
-    const button =
-      event.target.closest('button');
+    const button = event.target.closest('button');
 
-    if (
-      !button ||
-      !content.contains(button)
-    ) {
-      return;
-    }
-
-    /*
-     * NUEVA RESERVA DESDE INICIO
-     */
+    if (!button || !content.contains(button)) return;
 
     if (button.id === 'pbBack') {
-      if (!phoneBookingFromHome) {
-        return;
-      }
+      if (!phoneBookingFromHome) return;
 
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -394,41 +503,17 @@
       return;
     }
 
-    /*
-     * NAVEGACIÓN INTERNA
-     */
+    if (INTERNAL_BACK_IDS.includes(button.id)) return;
 
     if (
-      INTERNAL_BACK_IDS.includes(button.id)
+      !isHomeBackButton(button) &&
+      !isLegacyManagementBack(button)
     ) {
       return;
     }
 
-    /*
-     * REGRESOS PRINCIPALES
-     */
-
-    const shouldGoHome =
-      isHomeBackButton(button) ||
-      isLegacyManagementBack(button);
-
-    if (!shouldGoHome) return;
-
-    /*
-     * CONTROL HORARIO
-     *
-     * Permitimos ejecutar el controlador
-     * original para que restablezca
-     * sus variables internas.
-     */
-
     if (button.id === 'staffTimeBack') {
-      queueMicrotask(() => {
-        if (isStaff()) {
-          openStaffHome();
-        }
-      });
-
+      queueMicrotask(openStaffHome);
       return;
     }
 
@@ -438,68 +523,34 @@
     openStaffHome();
   }
 
-  /*
-   * ACTUALIZAR TEXTOS
-   */
-
   function updateBackButtons() {
     if (!isStaff()) return;
 
-    content.querySelectorAll(
-      'button'
-    ).forEach(button => {
-
+    content.querySelectorAll('button').forEach(button => {
       if (
         isHomeBackButton(button) ||
         isLegacyManagementBack(button)
       ) {
-        button.textContent =
-          '← Volver a Inicio';
+        button.textContent = '← Volver a Inicio';
       }
-
-      if (
-        button.id === 'pbBack' &&
-        phoneBookingFromHome
-      ) {
-        button.textContent =
-          '← Volver a Inicio';
-      }
-
     });
   }
 
   /*
-   * LIMPIEZA Y NAVEGACIÓN
+   * OBSERVADOR
    */
 
   function cleanStaffScreen() {
     if (!isStaff()) return;
 
+    installBottomNav();
     moveLegacyButtons();
     removeLegacyDashboard();
     installBookingBackButton();
     updateBackButtons();
+
+    document.body.classList.add('staff-v2-active');
   }
-
-  /*
-   * EVENTOS
-   */
-
-  document.addEventListener(
-    'click',
-    registerPhoneBookingOrigin,
-    true
-  );
-
-  document.addEventListener(
-    'click',
-    handleBackClick,
-    true
-  );
-
-  /*
-   * OBSERVADOR
-   */
 
   const observer = new MutationObserver(() => {
     if (!isStaff() || scheduled) return;
@@ -517,9 +568,24 @@
     subtree: true
   });
 
-  /*
-   * INSTALACIÓN INICIAL
-   */
+  document.addEventListener('click', event => {
+    if (!isStaff()) return;
+
+    const button = event.target.closest('button');
+
+    if (
+      button?.id === 'staffHomeNewBooking' &&
+      isStaffHome()
+    ) {
+      phoneBookingFromHome = true;
+    }
+  }, true);
+
+  document.addEventListener(
+    'click',
+    handleBackClick,
+    true
+  );
 
   const timer = setInterval(() => {
     if (!state?.profile) return;
@@ -531,11 +597,6 @@
     }
   }, 250);
 
-  /*
-   * FUNCIÓN PÚBLICA
-   */
-
-  window.cleanStaffNavigationV2 =
-    cleanStaffScreen;
+  window.cleanStaffNavigationV2 = cleanStaffScreen;
 
 })();
