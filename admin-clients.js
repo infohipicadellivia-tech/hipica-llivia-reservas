@@ -1,103 +1,177 @@
 (() => {
-  'use strict';
-  // Hípica de Llívia | Ficha de cliente V2, solo presentación.
-  // Reorganiza nodos existentes; no sustituye botones ni sus eventos.
-  const STYLE_ID = 'clientProfileVisualV2Styles';
-  const style = document.createElement('style');
-  style.id = STYLE_ID;
-  style.textContent = `
-    .client-v2-profile {--cv-border:#e2eae5;--cv-green:#214d3d;--cv-muted:#65776b}
-    .client-v2-profile .client-v2-header{background:linear-gradient(110deg,#245442,#36735d);border-radius:16px;padding:17px 19px;margin:8px 0 12px;color:#fff}
-    .client-v2-profile .client-v2-header h2{font-size:21px;line-height:1.25;margin:0 0 5px;color:#fff}
-    .client-v2-profile .client-v2-header>div{font-size:12px;line-height:1.5;overflow-wrap:anywhere}
-    .client-v2-profile .client-v2-web{margin-top:9px!important;padding:5px 9px!important;display:inline-block!important;width:auto!important;border-radius:20px!important;border:1px solid #dbe8df!important;background:#f2f7f4!important;color:#315f49!important;font-size:11px!important;text-align:left!important}
-    .client-v2-profile .client-v2-web .muted{display:none}
-    .client-v2-profile .client-v2-web strong{font-size:11px}
-    .client-v2-profile .client-v2-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:10px 0 16px}
-    .client-v2-profile .client-v2-metrics>.card{padding:11px 13px;margin:0;border:1px solid var(--cv-border);border-radius:12px;background:#fff;min-width:0}
-    .client-v2-profile .client-v2-metrics .metric{font-size:22px;margin:0 0 2px;color:var(--cv-green);font-weight:800}
-    .client-v2-profile .client-v2-metrics strong{font-size:12px}
-    .client-v2-profile .client-v2-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:11px 0 17px}
-    .client-v2-profile .client-v2-links button{width:100%!important;min-width:0;margin:0!important;padding:12px 11px!important;min-height:54px;border:1px solid var(--cv-border)!important;border-radius:12px!important;background:#fff!important;color:var(--cv-green)!important;text-align:left;font-size:13px;line-height:1.3}
-    .client-v2-profile .client-v2-links button strong{font-size:13px}
-    .client-v2-profile .client-v2-links button .muted{display:none}
-    .client-v2-profile .client-v2-links button:focus-visible{outline:3px solid #a9c5b2;outline-offset:2px}
-    .client-v2-profile .client-v2-section{margin:18px 0 9px;font-size:17px;color:var(--cv-green)}
-    .client-v2-profile .client-v2-pass-form{padding:13px;border:1px solid var(--cv-border);border-radius:13px;background:#fff;margin:8px 0 12px}
-    .client-v2-profile .client-v2-pass-form label{font-size:12px}
-    .client-v2-profile .client-v2-pass-form button{width:auto!important;margin:6px 0 0;padding:9px 15px}
-    .client-v2-profile .client-v2-pass-card{border:1px solid var(--cv-border);border-radius:12px;padding:12px;margin:8px 0;background:#fff}
-    .client-v2-profile .client-v2-pass-card h3{margin:0 0 3px;font-size:14px}
-    .client-v2-profile .client-v2-pass-card .admin-actions{gap:7px;margin-top:9px}
-    .client-v2-profile .client-v2-pass-card .admin-actions button{width:auto!important;margin:0!important;padding:7px 10px;font-size:12px}
-    .client-v2-profile .client-v2-reservation{border:1px solid var(--cv-border);border-radius:11px;padding:10px 12px;margin:7px 0;background:#fff;gap:8px}
-    .client-v2-profile .client-v2-reservation strong{font-size:13px}
-    .client-v2-profile .client-v2-reservation .muted{font-size:12px}
-    .client-v2-profile .client-v2-reservation .status{font-size:10px;padding:4px 7px}
-    @media(max-width:380px){.client-v2-profile .client-v2-links{gap:7px}.client-v2-profile .client-v2-links button{padding:10px 8px!important;font-size:12px}}
-  `;
-  document.getElementById(STYLE_ID)?.remove();document.head.appendChild(style);
-  const ROOT = typeof content !== 'undefined' ? content : document.getElementById('content');
-  if (!ROOT) return;
-  let scheduled = false;
-  function enhance() {
-    scheduled = false;
-    // Only the full customer detail page, never the customer list or other views.
-    const back = ROOT.querySelector('#clientBack');
-    const edit = ROOT.querySelector('#editClient');
-    const issue = ROOT.querySelector('#issuePass');
-    if (!back || !edit || !issue || ROOT.dataset.clientVisualV2 === '1') return;
-    ROOT.dataset.clientVisualV2 = '1';
-    ROOT.classList.add('client-v2-profile');
-    const header = [...ROOT.children].find(x => x.classList?.contains('hero'));
-    if (!header) return;
-    header.classList.add('client-v2-header');
-    const web = ROOT.querySelector('#deleteWebAccess') || [...ROOT.children].find(x => x.classList?.contains('service-card') && (x.textContent || '').includes('Usuario web: No'));
-    if (web) {
-      web.classList.add('client-v2-web');
-      header.insertAdjacentElement('afterend',web);
-    }
-    const metrics = [...ROOT.children].find(x => x.classList?.contains('grid') && x.querySelector('.metric'));
-    if (metrics) {
-      metrics.classList.add('client-v2-metrics');
-      (web || header).insertAdjacentElement('afterend',metrics);
-    }
-    const ids = ['editClient','contactPrefs','clientFiles','clientHorses','clientConsents'];
-    const links = ids.map(id=>ROOT.querySelector('#'+id)).filter(Boolean);
-    const linksWrapper = document.createElement('div');
-    linksWrapper.className = 'client-v2-links';
-    linksWrapper.setAttribute('aria-label','Accesos rápidos del cliente');
-    links.forEach(x=>linksWrapper.appendChild(x));
-    (metrics || web || header).insertAdjacentElement('afterend',linksWrapper);
-    // Remove the now-empty original grid; leave all other content untouched.
-    [...ROOT.children].filter(x=>x.classList?.contains('grid') && x!==metrics && x.children.length===0).forEach(x=>x.remove());
-    const titles = [...ROOT.children].filter(x=>x.tagName==='H2');
-    titles.forEach(x=>x.classList.add('client-v2-section'));
-    const passForm = issue.closest('.card');
-    if (passForm) passForm.classList.add('client-v2-pass-form');
-    const passTitle = titles.find(x=>x.textContent?.trim()==='Bonos');
-    const reservationTitle = titles.find(x=>x.textContent?.trim()==='Últimas reservas');
-    if (passTitle && reservationTitle) {
-      let node=passForm?.nextElementSibling;
-      while(node && node!==reservationTitle) {
-        if (node.classList.contains('card') && node.querySelector('[data-adjust], [data-moves]')) node.classList.add('client-v2-pass-card');
-        node=node.nextElementSibling;
-      }
-      node=reservationTitle.nextElementSibling;
-      while(node) {
-        if(node.classList.contains('card') && node.classList.contains('row'))node.classList.add('client-v2-reservation');
-        node=node.nextElementSibling;
-      }
-    }
+  let clients=[],selected=null;
+  const isStaff=()=>state.profile&&['staff','admin'].includes(state.profile.role);
+
+  function install(){
+    if(!isStaff()||document.querySelector('#openClients'))return;
+    const check=()=>{
+      if(state.view!=='admin')return;
+      const hero=content.querySelector('.hero');
+      if(!hero||document.querySelector('#openClients'))return;
+      const b=document.createElement('button');
+      b.id='openClients';b.type='button';b.className='secondary calendar-launch';
+      b.textContent='👥 Clientes';b.onclick=openClients;
+      hero.insertAdjacentElement('afterend',b);
+    };
+    new MutationObserver(check).observe(content,{childList:true,subtree:true});check();
   }
-  const observer = new MutationObserver(()=>{
-    if (scheduled) return;
-    scheduled=true;
-    setTimeout(()=>{
-      if (!ROOT.querySelector('#clientBack')) {ROOT.dataset.clientVisualV2='';ROOT.classList.remove('client-v2-profile');}
-      enhance();
-    },0);
-  });
-  observer.observe(ROOT,{childList:true,subtree:true});
-  enhance();
+
+  async function openClients(){
+    content.innerHTML='<div class="card muted">Cargando clientes…</div>';
+    const r=await db.from('customer_admin_summary').select('*').eq('active',true).order('full_name');
+    if(r.error){console.error(r.error);return toast('No se pudieron cargar los clientes.');}
+    clients=r.data||[];renderList();
+  }
+
+  function renderList(filter=''){
+    const f=filter.toLowerCase();
+    const rows=clients.filter(c=>!f||c.full_name?.toLowerCase().includes(f)||c.phone?.includes(filter)||c.email?.toLowerCase().includes(f));
+   content.innerHTML=`<button id="clBack" class="ghost">← Volver</button>
+<h2>Clientes</h2>
+
+
+      <label>Buscar por nombre, teléfono o email<input id="clSearch" value="${esc(filter)}" placeholder="Ej. Maria o 600123123"></label>
+      <div id="clRows">${rows.map(c=>`<button class="service-card" data-client="${c.client_id}" type="button"><div class="row"><div><h3>${esc(c.full_name)}</h3><div class="muted">${esc(c.phone||'Sin teléfono')}${c.email?' · '+esc(c.email):''}</div><div class="muted">
+  ${c.auth_user_id ? '🌐 Usuario web: Sí' : 'Usuario web: No'}
+</div></div><div style="text-align:right"><strong>${Number(c.visible_credit_total||0)} créditos</strong><div class="muted">${c.active_pass_count} bono(s)</div></div></div></button>`).join('')||'<div class="card muted">No hay clientes.</div>'}</div>`;
+    $('#clBack').onclick=()=>setView('admin');
+      $('#clSearch').oninput=e=>renderList(e.target.value);
+    content.querySelectorAll('[data-client]').forEach(b=>b.onclick=()=>openClient(b.dataset.client));
+  }
+
+  async function openClient(id){
+    selected=clients.find(x=>x.client_id===id);
+    if(!selected){await openClients();selected=clients.find(x=>x.client_id===id);if(!selected)return;}
+    const [bookings,passes,products]=await Promise.all([
+      db.from('booking_schedule').select('*').eq('client_id',selected.client_id).order('starts_at',{ascending:false}).limit(20),
+      db.from('passes').select('*').eq('client_id',selected.client_id).order('created_at',{ascending:false}),
+      db.from('pass_products').select('*').eq('active',true).order('price')
+    ]);
+    content.innerHTML=`<button id="clientBack" class="ghost">← Clientes</button>
+      <section class="hero"><h2>${esc(selected.full_name)}</h2><div>${esc(selected.phone||'')}${selected.email?' · '+esc(selected.email):''}</div></section>
+      <div class="grid">
+        <button id="editClient" class="secondary service-card" type="button"><strong>✏️ Editar datos</strong><div class="muted">Nombre, teléfono, email y observaciones</div></button>
+        <button id="contactPrefs" class="secondary service-card" type="button"><strong>📞 Preferencias de contacto</strong><div class="muted">Canales para reservas y bonos</div></button>
+        <button id="clientFiles" class="secondary service-card" type="button"><strong>📎 Archivos</strong><div class="muted">Fotos y documentos internos</div></button>
+        <button id="clientHorses" class="secondary service-card" type="button"><strong>🐴 Caballos</strong><div class="muted">Pupilaje y ficha equina</div></button>
+        <button
+  id="clientConsents"
+  class="secondary service-card"
+  type="button"
+>
+  <strong>
+    📄 Consentimientos
+  </strong>
+
+  <div class="muted">
+    Participantes, autorizaciones y documentos firmados
+  </div>
+</button>
+      </div>
+      ${selected.auth_user_id ? `
+  <button id="deleteWebAccess" class="secondary service-card" type="button">
+    <strong>🌐 Usuario web: Sí</strong>
+    <div class="muted">Eliminar acceso a la web de cliente</div>
+  </button>
+` : `
+  <div class="service-card">
+    <strong>🌐 Usuario web: No</strong>
+    <div class="muted">Este cliente no tiene cuenta para acceder a la web</div>
+  </div>
+`}
+      <div class="grid"><div class="card"><div class="metric">${Number(selected.visible_credit_total||0)}</div><strong>Créditos disponibles</strong></div><div class="card"><div class="metric">${selected.booking_count||0}</div><strong>Reservas</strong></div></div>
+      <h2>Bonos</h2>
+      <div class="card"><label>Crear bono<select id="productSelect">${(products.data||[]).map(p=>`<option value="${p.code}">${esc(p.name)} · ${p.price} €</option>`).join('')}</select></label><label>Caducidad opcional<input id="passExpiry" type="date"></label><button id="issuePass" class="primary" type="button">Crear bono</button></div>
+      ${(passes.data||[]).map(p=>`<article class="card"><div class="row"><div><h3>${esc(p.name)}</h3><div class="muted">${p.purchase_price!=null?Number(p.purchase_price)+' € · ':''}${esc(p.status)}</div></div><div class="metric">${Number(p.remaining_credits)}</div></div><div class="muted">de ${Number(p.initial_credits)} créditos${p.expires_at?' · caduca '+new Date(p.expires_at+'T12:00:00').toLocaleDateString('es-ES'):''}</div><div class="admin-actions"><button class="secondary" data-adjust="${p.id}" data-delta="1" type="button">+1 crédito</button><button class="ghost" data-adjust="${p.id}" data-delta="-1" type="button">-1 crédito</button><button class="ghost" data-moves="${p.id}" type="button">Movimientos</button></div></article>`).join('')||'<div class="card muted">Sin bonos.</div>'}
+      <h2>Últimas reservas</h2>${(bookings.data||[]).map(b=>`<div class="card row"><div><strong>${esc(b.service_name)}</strong><div class="muted">${formatDate(b.starts_at)} · ${formatHour(b.starts_at)} · ${b.participant_count||1} persona(s)</div></div><span class="status ${b.status}">${esc(b.status)}</span></div>`).join('')||'<div class="card muted">Sin reservas.</div>'}`;
+
+    $('#clientBack').onclick=()=>renderList();
+    $('#editClient').onclick=()=>window.openAdminCustomerEditor?window.openAdminCustomerEditor(id):toast('No se ha cargado el módulo de edición de clientes.');
+    $('#contactPrefs').onclick=()=>window.openCustomerContactPreferences?window.openCustomerContactPreferences(id):toast('No se ha cargado Preferencias de contacto.');
+    $('#clientFiles').onclick=()=>window.openCustomerFiles?window.openCustomerFiles(id):toast('No se ha cargado el módulo de archivos. Revisa index.html.');
+    $('#clientHorses').onclick=()=>window.openCustomerHorses?window.openCustomerHorses(id):toast('No se ha cargado el módulo de Caballos. Revisa index.html.');
+    $('#clientConsents').onclick = () =>
+  window.openCustomerConsents
+    ? window.openCustomerConsents(id)
+    : toast(
+        'No se ha cargado el módulo de Consentimientos. Revisa index.html.'
+      );
+    if (selected.auth_user_id) {
+  $('#deleteWebAccess').onclick = async () => {
+    const confirmed = confirm(
+      `¿Seguro que quieres eliminar el acceso web de ${selected.full_name}?\n\n` +
+      `La ficha del cliente, sus reservas, bonos, caballos e historial se conservarán.`
+    );
+
+    if (!confirmed) return;
+
+    const button = $('#deleteWebAccess');
+    button.disabled = true;
+
+    const originalHtml = button.innerHTML;
+    button.innerHTML = '<strong>Eliminando acceso…</strong>';
+
+    const { data, error } = await db.functions.invoke(
+      'admin-delete-web-user',
+      {
+        body: {
+          client_id: selected.client_id
+        }
+      }
+    );
+
+    if (error || !data?.ok) {
+  console.error('Error eliminando acceso web:', error, data);
+
+  button.disabled = false;
+  button.innerHTML = originalHtml;
+
+  const detail =
+    data?.message ||
+    data?.error ||
+    error?.message ||
+    'Error desconocido';
+
+  toast(`No se pudo eliminar el acceso web: ${detail}`);
+  return;
+}
+
+    toast('Acceso web eliminado correctamente.');
+
+    await openClients();
+    await openClient(id);
+  };
+}
+    $('#issuePass').onclick=()=>issuePass(id);
+    content.querySelectorAll('[data-adjust]').forEach(b=>b.onclick=()=>adjustPass(b.dataset.adjust,Number(b.dataset.delta)));
+    content.querySelectorAll('[data-moves]').forEach(b=>b.onclick=()=>showMovements(b.dataset.moves));
+  }
+
+
+  async function issuePass(clientId){
+    const code=$('#productSelect').value,expiry=$('#passExpiry').value||null;
+    if(!confirm('¿Crear este bono para el cliente?'))return;
+    const {error}=await db.rpc('admin_issue_customer_pass',{p_client_id:clientId,p_product_code:code,p_expires_at:expiry});
+    if(error){console.error(error);return toast('No se pudo crear el bono.');}
+    toast('Bono creado.');await openClients();await openClient(clientId);
+  }
+
+  async function adjustPass(passId,delta){
+    const reason=prompt(`Motivo del ajuste de ${delta>0?'+':''}${delta} crédito:`);if(!reason)return;
+    const {error}=await db.rpc('adjust_pass_balance',{p_pass_id:passId,p_delta:delta,p_reason:reason});
+    if(error){console.error(error);return toast('No se pudo ajustar el saldo.');}
+    toast('Saldo actualizado.');const id=selected.client_id;await openClients();await openClient(id);
+  }
+
+  async function showMovements(passId){
+    const r=await db.from('pass_movements').select('*').eq('pass_id',passId).order('created_at',{ascending:false});
+    if(r.error)return toast('No se cargaron los movimientos.');
+    content.innerHTML=`<button id="moveBack" class="ghost">← Volver al cliente</button><h2>Movimientos del bono</h2>${(r.data||[]).map(m=>`<div class="card row"><div><strong>${esc(m.reason)}</strong><div class="muted">${new Date(m.created_at).toLocaleString('es-ES')} · ${esc(m.movement_type)}</div></div><div><strong>${Number(m.credits)>0?'+':''}${Number(m.credits)}</strong><div class="muted">Saldo ${Number(m.balance_after)}</div></div></div>`).join('')||'<div class="card muted">Sin movimientos.</div>'}`;
+    $('#moveBack').onclick=()=>openClient(selected.client_id);
+  }
+
+  const timer=setInterval(()=>{if(state.profile){install();clearInterval(timer)}},250);
+  window.openAdminClients=openClients;
+  window.openAdminClient=openClient;
+  window.openClientFromPreferences=(clientId)=>openClient(clientId);
 })();
