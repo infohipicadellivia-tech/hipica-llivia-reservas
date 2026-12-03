@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  // HÍPICA DE LLÍVIA · INFORME DE ACTIVIDAD V4
+  // HÍPICA DE LLÍVIA · INFORME DE ACTIVIDAD V5
   // Consultas de solo lectura. La exportación CSV es local.
   const STYLE_ID = 'adminActivityReportStyles';
   let selectedYear = new Date().getFullYear();
@@ -56,6 +56,10 @@
       .activity-card-label{font-size:12px;color:#64776c;margin-bottom:8px}
       .activity-card-value{font-size:23px;font-weight:800;color:#214d3d;overflow-wrap:anywhere}
       .activity-empty{padding:18px;background:#f6f8f6;border-radius:12px;color:#66776c;text-align:center;font-size:13px}
+      .activity-details{margin-top:16px;border:1px solid #e2ebe5;border-radius:12px;padding:10px 12px;background:#fafcfb}
+      .activity-details summary{cursor:pointer;color:#214d3d;font-weight:750;padding:6px 2px;list-style-position:inside}
+      .activity-details summary:focus-visible{outline:2px solid #38785b;outline-offset:3px}
+      .activity-details[open] summary{margin-bottom:12px}
       .activity-table-wrapper{overflow-x:auto}.activity-table{width:100%;border-collapse:collapse;font-size:13px}
       .activity-table th,.activity-table td{padding:11px 9px;border-bottom:1px solid #e5ede7;text-align:left;white-space:nowrap}
       .activity-table th{background:#f2f7f3;color:#214d3d;font-weight:700}
@@ -88,37 +92,40 @@
           <div class="activity-grid">${metric('Ingresos totales')}${metric('Gastos totales')}${metric('Resultado')}${metric('Variación anual')}</div>
           <p class="activity-note">Pendiente de conectar facturación, cobros y gastos reales.</p>
         </section>
-        <!-- 2. PUPILAJE -->
+        <!-- 2. EVOLUCIÓN -->
+        <section class="activity-section"><h3>📈 Evolución y alertas</h3>${unavailable()}
+          <p class="activity-note">Pendiente de conectar tendencias, cobros pendientes, ocupación y alertas operativas.</p>
+        </section>
+        <!-- 3. PUPILAJE -->
         <section class="activity-section"><h3>🐴 Pupilaje</h3>
           <div id="activityBoardingSummary">Cargando datos de pupilaje…</div>
-          <h4 style="margin-top:20px">📅 Evolución mensual</h4>
-          <div id="activityBoardingTable" class="activity-table-wrapper">Cargando evolución…</div>
+          <details class="activity-details"><summary>📅 Ver detalle mensual de pupilaje</summary>
+            <div id="activityBoardingTable" class="activity-table-wrapper">Cargando evolución…</div>
+          </details>
           <p class="activity-note">Las cuotas previstas se calculan con contratos, tarifas vigentes y días de estancia. Cobradas y pendientes corresponden a cargos emitidos. Se excluyen cargos sin mes de facturación y no se incluyen costes ni rentabilidad.</p>
         </section>
-        <!-- 3. ACTIVIDAD -->
+        <!-- 4. ACTIVIDAD -->
         <section class="activity-section"><h3>📅 Actividad y reservas</h3>
           <div id="activityBookingsSummary">Cargando actividad…</div>
-          <h4 style="margin-top:20px">📊 Evolución mensual</h4>
-          <div id="activityBookingsTable" class="activity-table-wrapper">Cargando reservas…</div>
+          <details class="activity-details"><summary>📊 Ver detalle mensual de actividad y reservas</summary>
+            <div id="activityBookingsTable" class="activity-table-wrapper">Cargando reservas…</div>
+          </details>
           <p class="activity-note">Confirmadas significa actividad prevista. Realizadas cuenta solo reservas con estado completed. Los clientes únicos son por mes y no se suman para obtener el total anual.</p>
         </section>
-        <!-- 4. PERSONAL -->
+        <!-- 5. PERSONAL -->
         <section class="activity-section"><h3>👷 Vacaciones y asuntos propios</h3>
           <div id="activityStaffSummary">Cargando información…</div>
           <div id="activityStaffTable" class="activity-table-wrapper">Cargando trabajadores…</div>
           <p class="activity-note">Saldos del año seleccionado. Las solicitudes pendientes se descuentan provisionalmente del saldo disponible. El desglose disfrutadas/programadas está pendiente de validación histórica.</p>
         </section>
-        <!-- 5. CONTROL HORARIO -->
+        <!-- 6. CONTROL HORARIO -->
         <section class="activity-section"><h3>⏱️ Control horario del personal</h3>
           <div id="activityTimeSummary">Cargando control horario…</div>
           <h4 style="margin-top:20px">📅 Evolución mensual</h4>
           <div id="activityTimeTable" class="activity-table-wrapper">Cargando jornadas…</div>
           <p class="activity-note">Solo trabajadores activos con rol staff e incorporación registrada. No incluye los fichajes de administración. Las horas previstas abarcan jornadas sin registrar y se excluyen el día actual y fechas futuras. La diferencia total no equivale necesariamente a horas trabajadas de menos.</p>
         </section>
-        <!-- 6. EVOLUCIÓN -->
-        <section class="activity-section"><h3>📈 Evolución y alertas</h3>${unavailable()}
-          <p class="activity-note">Pendiente de conectar tendencias, cobros pendientes, ocupación y alertas operativas.</p>
-        </section>
+
       </div>`;
     const select = document.getElementById('activityYear');
     const currentYear = new Date().getFullYear();
