@@ -197,3 +197,182 @@
   width:100%;
   min-height:44px;
 }
+/* =========================================
+   HIPICA LLIVIA
+   NUEVO DISEÑO CLIENTE V2
+   ========================================= */
+
+.client-home-v2 {
+  --home-green: #214d3d;
+  --home-sage: #eaf2eb;
+  --home-cream: #f7f5ef;
+
+  background: var(--home-cream);
+  border-radius: 20px;
+  padding: 0 0 20px;
+}
+
+/* CABECERA FOTOGRAFICA */
+
+.client-home-v2 .home-hero {
+  position: relative;
+  min-height: 235px;
+
+  display: flex;
+  align-items: flex-end;
+
+  padding: 24px;
+
+  border-radius: 22px;
+  overflow: hidden;
+
+  background-image:
+    linear-gradient(
+      to top,
+      rgba(18, 49, 36, 0.85),
+      rgba(18, 49, 36, 0.05) 75%
+    ),
+    url("hero-hipica.JPG");
+
+  background-size: cover;
+  background-position: center 48%;
+
+  color: white;
+}
+
+.client-home-v2 .home-hero h2 {
+  margin: 0;
+  font-size: 27px;
+  font-weight: 750;
+  line-height: 1.2;
+}
+
+.client-home-v2 .home-hero p {
+  margin: 8px 0 0;
+  font-size: 14px;
+  opacity: 0.95;
+}
+
+/* TARJETAS */
+
+.client-home-v2 .home-section {
+  margin-top: 18px;
+  padding: 20px;
+
+  background: white;
+
+  border-radius: 20px;
+  border: 1px solid #edf0eb;
+
+  box-shadow:
+    0 5px 22px rgba(25, 55, 39, 0.055);
+}
+
+.client-home-v2 .home-section h3 {
+  margin: 0;
+  color: var(--home-green);
+  font-size: 19px;
+}
+
+/* CABECERA DE SECCIONES */
+
+.client-home-v2 .home-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+/* ACTIVIDADES */
+
+.client-home-v2 .home-booking {
+  padding: 14px 0;
+  border-bottom: 1px solid #edf0eb;
+}
+
+.client-home-v2 .home-booking:last-child {
+  border-bottom: none;
+}
+
+.client-home-v2 .home-booking-title {
+  font-weight: 750;
+  color: #263b30;
+  margin-bottom: 6px;
+}
+
+.client-home-v2 .home-booking-date {
+  color: #66756d;
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+
+/* BONOS */
+
+.client-home-v2 .home-pass {
+  background: var(--home-sage);
+  padding: 16px;
+  border-radius: 15px;
+  margin-top: 12px;
+}
+
+.client-home-v2 .home-pass-name {
+  font-weight: 750;
+  color: var(--home-green);
+}
+
+.client-home-v2 .home-pass-credits {
+  font-size: 25px;
+  font-weight: 800;
+  color: var(--home-green);
+  margin-top: 8px;
+}
+
+/* BOTONES */
+
+.client-home-v2 .home-action {
+  display: block;
+  width: 100%;
+  min-height: 48px;
+
+  margin-top: 16px;
+  padding: 13px 18px;
+
+  background: var(--home-green);
+  color: white;
+
+  border: none;
+  border-radius: 13px;
+
+  font-weight: 750;
+  text-align: center;
+  cursor: pointer;
+}
+
+.client-home-v2 .home-link {
+  background: none;
+  border: none;
+  color: var(--home-green);
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+/* ADAPTACION MOVIL */
+
+@media (max-width: 520px) {
+
+  .client-home-v2 .home-hero {
+    min-height: 205px;
+    padding: 20px;
+  }
+
+  .client-home-v2 .home-hero h2 {
+    font-size: 24px;
+  }
+
+  .client-home-v2 .home-section {
+    padding: 17px;
+  }
+
+}
