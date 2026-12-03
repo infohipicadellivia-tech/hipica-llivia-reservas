@@ -5,14 +5,13 @@
    * HÍPICA DE LLÍVIA
    * Navegación del personal V2
    *
-   * Controla los accesos heredados
-   * del Dashboard antiguo.
+   * Centraliza:
+   * - Regreso al nuevo inicio del trabajador.
+   * - Ocultación de accesos antiguos.
+   * - Conservación de la navegación interna.
    *
-   * No modifica reservas, cobros,
-   * consentimientos ni control horario.
+   * No modifica datos ni lógica de negocio.
    */
-
-  const STAFF_ROLE = 'staff';
 
   const LEGACY_BUTTON_IDS = [
     'newPhoneBooking',
@@ -29,17 +28,39 @@
     'openStaffManagementMenu'
   ];
 
+  /*
+   * Solo interceptamos botones que sabemos
+   * que regresan al panel principal.
+   *
+   * No interceptamos regresos internos
+   * como clientBack, historyBack,
+   * passBack, etc.
+   */
+
+  const HOME_BACK_IDS = [
+    'staffTimeBack',
+    'calendarBack',
+    'clBack',
+    'chargeHistoryBack',
+    'staffMenuBack'
+  ];
+
   let scheduled = false;
+  let navigatingHome = false;
+
+  /*
+   * PERMISOS
+   */
 
   function isStaff() {
     return (
-      state?.profile?.role === STAFF_ROLE &&
+      state?.profile?.role === 'staff' &&
       state.profile.active === true
     );
   }
 
   /*
-   * Identificamos el nuevo inicio.
+   * IDENTIFICAR INICIO V2
    */
 
   function isStaffHome() {
@@ -49,11 +70,57 @@
   }
 
   /*
-   * Contenedor invisible donde conservamos
-   * los botones antiguos.
-   *
-   * Importante:
-   * No eliminamos sus eventos.
+   * REGRESAR AL INICIO
+   */
+
+  function openStaffHome() {
+    if (!isStaff()) return;
+
+    if (navigatingHome) return;
+
+    navigatingHome = true;
+
+    try {
+      window.staffManagementMenuActive = false;
+
+      /*
+       * Los módulos del personal utilizan
+       * state.view = 'admin'.
+       *
+       * Lo mantenemos para no romper
+       * sus comprobaciones internas.
+       */
+
+      state.view = 'admin';
+
+      if (
+        typeof window.renderStaffHomeV2 !==
+        'function'
+      ) {
+        toast(
+          'No se ha cargado el inicio del personal.'
+        );
+        return;
+      }
+
+      window.renderStaffHomeV2();
+
+      const title =
+        document.getElementById('pageTitle');
+
+      if (title) {
+        title.textContent = 'Inicio';
+      }
+
+    } finally {
+      navigatingHome = false;
+    }
+  }
+
+  window.openStaffHome = openStaffHome;
+
+  /*
+   * CONSERVAR BOTONES ANTIGUOS
    */
 
   function getLegacyContainer() {
@@ -65,7 +132,6 @@
       container = document.createElement('div');
 
       container.id = 'staffLegacyActionsV2';
-
       container.hidden = true;
 
       container.setAttribute(
@@ -80,8 +146,8 @@
   }
 
   /*
-   * Guardamos los botones antiguos
-   * fuera de las pantallas visibles.
+   * MOVER ACCESOS ANTIGUOS FUERA
+   * DE LAS PANTALLAS VISIBLES.
    */
 
   function moveLegacyButtons() {
@@ -90,18 +156,14 @@
     const container = getLegacyContainer();
 
     LEGACY_BUTTON_IDS.forEach(id => {
-      const button = document.getElementById(id);
+      const button =
+        document.getElementById(id);
 
       if (!button) return;
 
       if (button.parentElement === container) {
         return;
       }
-
-      /*
-       * Solo trasladamos botones que
-       * estén dentro del contenido principal.
-       */
 
       if (!content.contains(button)) {
         return;
@@ -112,11 +174,10 @@
   }
 
   /*
-   * Eliminar únicamente contenedores
-   * vacíos del Dashboard antiguo.
+   * RETIRAR CONTENEDORES ANTIGUOS
    */
 
-  function removeEmptyDashboard() {
+  function removeLegacyDashboard() {
     if (!isStaff()) return;
 
     const grid = content.querySelector(
@@ -127,41 +188,112 @@
       grid.remove();
     }
 
-    const emptyColumns =
-      content.querySelectorAll(
-        '.admin-dashboard-column'
-      );
-
-    emptyColumns.forEach(column => {
+    content.querySelectorAll(
+      '.admin-dashboard-column'
+    ).forEach(column => {
       column.remove();
     });
   }
 
   /*
-   * Aplicar limpieza visual.
+   * IDENTIFICAR BOTONES DE REGRESO
+   */
+
+  function isHomeBackButton(button) {
+    if (!button || !isStaff()) {
+      return false;
+    }
+
+    if (!HOME_BACK_IDS.includes(button.id)) {
+      return false;
+    }
+
+    /*
+     * Solo actuamos si el botón
+     * está dentro de la pantalla visible.
+     */
+
+    if (!content.contains(button)) {
+      return false;
+    }
+
+    return true;
+  }
+
+  /*
+   * CAMBIAR REGRESO A INICIO V2
+   *
+   * Usamos captura para evitar que
+   * el controlador antiguo abra Gestión.
+   */
+
+  function handleBackClick(event) {
+    if (!isStaff()) return;
+
+    const button = event.target.closest(
+      'button'
+    );
+
+    if (!isHomeBackButton(button)) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopImmediatePropagation();
+
+    openStaffHome();
+  }
+
+  /*
+   * Actualizar el texto visible.
+   */
+
+  function updateBackButtons() {
+    if (!isStaff()) return;
+
+    HOME_BACK_IDS.forEach(id => {
+      const button =
+        document.getElementById(id);
+
+      if (
+        !button ||
+        !content.contains(button)
+      ) {
+        return;
+      }
+
+      button.textContent =
+        '← Volver a Inicio';
+    });
+  }
+
+  /*
+   * LIMPIEZA GENERAL
    */
 
   function cleanStaffScreen() {
     if (!isStaff()) return;
 
     moveLegacyButtons();
-    removeEmptyDashboard();
-
-    /*
-     * El inicio V2 conserva sus propios
-     * accesos rápidos.
-     */
-
-    if (isStaffHome()) {
-      return;
-    }
+    removeLegacyDashboard();
+    updateBackButtons();
   }
 
   /*
-   * Observador de cambios.
+   * Interceptamos clics antes de que
+   * se ejecuten los onclick originales.
    *
-   * Algunos módulos insertan botones
-   * después de cargar sus datos.
+   * No afecta a los botones del admin.
+   */
+
+  document.addEventListener(
+    'click',
+    handleBackClick,
+    true
+  );
+
+  /*
+   * OBSERVAR CAMBIOS DE PANTALLA
    */
 
   const observer = new MutationObserver(() => {
@@ -183,7 +315,7 @@
   });
 
   /*
-   * Instalación inicial.
+   * INSTALACIÓN INICIAL
    */
 
   const timer = setInterval(() => {
@@ -197,8 +329,7 @@
   }, 250);
 
   /*
-   * Acceso público para ejecutar
-   * una limpieza cuando sea necesario.
+   * ACCESO PÚBLICO
    */
 
   window.cleanStaffNavigationV2 =
