@@ -35,8 +35,9 @@
     .calendar-day.closed-day{opacity:.85}.calendar-day.closed-day .calendar-day-head{background:#fde8e8}
     .calendar-slot{padding:10px 12px;border-top:1px solid var(--line)}
     .calendar-slot-time{font-weight:850;color:var(--green);min-width:52px}
+    .calendar-slot.calendar-booked .calendar-slot-time{color:#176b3a}
     .calendar-entry{display:grid;grid-template-columns:54px minmax(0,1fr);gap:9px;align-items:start}
-    .calendar-entry .row{gap:6px;flex-wrap:wrap}.calendar-booked{background:#fff}
+    .calendar-entry .row{gap:6px;flex-wrap:wrap}.calendar-booked{background:#fff;border-left:3px solid #287254}
     .calendar-conflict{background:#fde8e8;color:#8f1d1d;border-radius:8px;padding:6px;margin-top:6px;font-size:12px;font-weight:700}
     .calendar-badge{font-size:10px;border-radius:99px;padding:3px 7px;background:#e6f0eb;color:var(--green)}
     .calendar-badge.flex{background:#fff1c7;color:#755817}
