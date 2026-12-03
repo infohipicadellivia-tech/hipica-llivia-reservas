@@ -179,7 +179,11 @@ function openExistingModule(buttonId) {
       'staffHomeCalendar'
     ).onclick = () =>
       openModule('openAdminCalendarAtDate');
-
+// Nueva reserva desde el inicio del personal
+document.getElementById(
+  'staffHomeNewBooking'
+).onclick = () =>
+  openModule('openAdminPhoneBooking');
     document.getElementById(
       'staffHomeOpenAlerts'
     ).onclick = () =>
