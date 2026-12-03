@@ -3,14 +3,13 @@
 
   /*
    * HÍPICA DE LLÍVIA
-   * Navegación del personal V2
+   * Navegación del personal V2.3
    *
-   * Centraliza:
-   * - Regreso al nuevo inicio del trabajador.
-   * - Ocultación de accesos antiguos.
-   * - Conservación de la navegación interna.
+   * Centraliza los regresos al inicio V2.
+   * Mantiene la navegación interna.
+   * Oculta los accesos heredados de Gestión.
    *
-   * No modifica datos ni lógica de negocio.
+   * No modifica datos de negocio.
    */
 
   const LEGACY_BUTTON_IDS = [
@@ -29,18 +28,23 @@
   ];
 
   /*
-   * Solo interceptamos botones que sabemos
-   * que regresan al panel principal.
+   * Botones que regresan al panel principal.
    *
-   * No interceptamos regresos internos
-   * como clientBack, historyBack,
-   * passBack, etc.
+   * No incluir aquí botones de navegación
+   * interna como:
+   * - clientBack
+   * - newHorseCustomerBack
+   * - historyBack
+   * - moveBack
    */
 
   const HOME_BACK_IDS = [
     'staffTimeBack',
     'calendarBack',
     'clBack',
+    'horseDirectoryBack',
+    'passBack',
+    'adminConsentsBack',
     'chargeHistoryBack',
     'staffMenuBack'
   ];
@@ -60,7 +64,7 @@
   }
 
   /*
-   * IDENTIFICAR INICIO V2
+   * INICIO V2
    */
 
   function isStaffHome() {
@@ -70,7 +74,7 @@
   }
 
   /*
-   * REGRESAR AL INICIO
+   * VOLVER AL INICIO
    */
 
   function openStaffHome() {
@@ -84,18 +88,15 @@
       window.staffManagementMenuActive = false;
 
       /*
-       * Los módulos del personal utilizan
-       * state.view = 'admin'.
-       *
-       * Lo mantenemos para no romper
-       * sus comprobaciones internas.
+       * Conservamos state.view = 'admin'
+       * porque los módulos existentes
+       * utilizan ese estado.
        */
 
       state.view = 'admin';
 
       if (
-        typeof window.renderStaffHomeV2 !==
-        'function'
+        typeof window.renderStaffHomeV2 !== 'function'
       ) {
         toast(
           'No se ha cargado el inicio del personal.'
@@ -120,7 +121,7 @@
   window.openStaffHome = openStaffHome;
 
   /*
-   * CONSERVAR BOTONES ANTIGUOS
+   * CONTENEDOR PARA ACCESOS ANTIGUOS
    */
 
   function getLegacyContainer() {
@@ -146,8 +147,9 @@
   }
 
   /*
-   * MOVER ACCESOS ANTIGUOS FUERA
-   * DE LAS PANTALLAS VISIBLES.
+   * CONSERVAR BOTONES ANTIGUOS
+   *
+   * No eliminamos sus eventos.
    */
 
   function moveLegacyButtons() {
@@ -174,7 +176,7 @@
   }
 
   /*
-   * RETIRAR CONTENEDORES ANTIGUOS
+   * ELIMINAR COLUMNAS ANTIGUAS
    */
 
   function removeLegacyDashboard() {
@@ -196,7 +198,8 @@
   }
 
   /*
-   * IDENTIFICAR BOTONES DE REGRESO
+   * COMPROBAR SI ES UN REGRESO
+   * AL INICIO PRINCIPAL.
    */
 
   function isHomeBackButton(button) {
@@ -208,12 +211,16 @@
       return false;
     }
 
+    if (!content.contains(button)) {
+      return false;
+    }
+
     /*
-     * Solo actuamos si el botón
-     * está dentro de la pantalla visible.
+     * No interceptar botones dentro
+     * de formularios internos.
      */
 
-    if (!content.contains(button)) {
+    if (button.closest('form')) {
       return false;
     }
 
@@ -221,18 +228,16 @@
   }
 
   /*
-   * CAMBIAR REGRESO A INICIO V2
+   * INTERCEPTAR REGRESO
    *
-   * Usamos captura para evitar que
-   * el controlador antiguo abra Gestión.
+   * Captura el clic antes del onclick
+   * original que ejecuta setView('admin').
    */
 
   function handleBackClick(event) {
     if (!isStaff()) return;
 
-    const button = event.target.closest(
-      'button'
-    );
+    const button = event.target.closest('button');
 
     if (!isHomeBackButton(button)) {
       return;
@@ -245,7 +250,7 @@
   }
 
   /*
-   * Actualizar el texto visible.
+   * ACTUALIZAR TEXTOS DE REGRESO
    */
 
   function updateBackButtons() {
@@ -255,20 +260,22 @@
       const button =
         document.getElementById(id);
 
-      if (
-        !button ||
-        !content.contains(button)
-      ) {
+      if (!button || !content.contains(button)) {
         return;
       }
 
-      button.textContent =
-        '← Volver a Inicio';
+      if (
+        button.textContent.trim() !==
+        '← Volver a Inicio'
+      ) {
+        button.textContent =
+          '← Volver a Inicio';
+      }
     });
   }
 
   /*
-   * LIMPIEZA GENERAL
+   * LIMPIEZA VISUAL
    */
 
   function cleanStaffScreen() {
@@ -280,10 +287,9 @@
   }
 
   /*
-   * Interceptamos clics antes de que
-   * se ejecuten los onclick originales.
+   * INTERCEPTACIÓN GLOBAL
    *
-   * No afecta a los botones del admin.
+   * Solo afecta a usuarios staff.
    */
 
   document.addEventListener(
@@ -293,7 +299,10 @@
   );
 
   /*
-   * OBSERVAR CAMBIOS DE PANTALLA
+   * OBSERVADOR DE CAMBIOS
+   *
+   * Los módulos reconstruyen contenido
+   * mediante content.innerHTML.
    */
 
   const observer = new MutationObserver(() => {
@@ -329,7 +338,7 @@
   }, 250);
 
   /*
-   * ACCESO PÚBLICO
+   * FUNCIONES PÚBLICAS
    */
 
   window.cleanStaffNavigationV2 =
