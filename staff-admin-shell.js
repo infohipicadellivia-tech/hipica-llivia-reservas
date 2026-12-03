@@ -1,69 +1,165 @@
 (() => {
   'use strict';
 
+  /*
+   * HÍPICA DE LLÍVIA
+   * SHELL COMPARTIDO V3.0
+   *
+   * Staff y Admin utilizan el
+   * Dashboard compartido.
+   *
+   * Los clientes mantienen su navegación.
+   */
+
   const STAFF_ROLES = ['staff', 'admin'];
 
   let shellApplied = false;
 
+  /*
+   * PERMISOS
+   */
+
   function isStaffUser() {
-    return !!state.profile &&
-      STAFF_ROLES.includes(state.profile.role);
+    return (
+      state?.profile?.active === true &&
+      STAFF_ROLES.includes(
+        state.profile.role
+      )
+    );
   }
 
+  /*
+   * OCULTAR NAVEGACIÓN DEL CLIENTE
+   */
+
+  function hideClientNavigation() {
+    if (!isStaffUser()) return;
+
+    const nav =
+      document.querySelector('.bottom-nav');
+
+    if (
+      nav &&
+      !nav.classList.contains('hidden')
+    ) {
+      nav.classList.add('hidden');
+    }
+  }
+
+  /*
+   * ABRIR DASHBOARD COMPARTIDO
+   */
+
+  function openSharedDashboard() {
+    if (!isStaffUser()) return;
+
+    /*
+     * Activar navegación V3
+     * exclusivamente para administración.
+     */
+
+    if (
+      state.profile.role === 'admin'
+    ) {
+      window.adminHomeV3Enabled = true;
+    }
+
+    /*
+     * Los módulos existentes siguen
+     * utilizando state.view = 'admin'.
+     */
+
+    state.view = 'admin';
+
+    if (
+      typeof window.renderStaffHomeV2 ===
+      'function'
+    ) {
+      window.renderStaffHomeV2();
+    } else {
+      /*
+       * Recuperación si el módulo V3
+       * todavía no está disponible.
+       */
+      if (
+        typeof setView === 'function'
+      ) {
+        setView('admin');
+      }
+    }
+
+    /*
+     * Preparar barra inferior compartida.
+     */
+
+    if (
+      typeof window.refreshSharedNavigationV3 ===
+      'function'
+    ) {
+      window.refreshSharedNavigationV3();
+    }
+
+    hideClientNavigation();
+  }
+
+  /*
+   * INSTALACIÓN INICIAL
+   */
+
   function applyStaffShell() {
-    if (!isStaffUser() || shellApplied) return;
+    if (
+      !isStaffUser() ||
+      shellApplied
+    ) {
+      return;
+    }
 
     shellApplied = true;
 
-    const nav = document.querySelector('.bottom-nav');
+    hideClientNavigation();
 
-    if (nav) {
-      nav.classList.add('hidden');
-    }
+    /*
+     * Esperamos brevemente a que
+     * los módulos estén registrados.
+     */
 
-    const goHome = () => {
-      if (state.profile?.role === 'staff') {
-
-        state.view = 'admin';
-
-        if (
-          typeof window.renderStaffHomeV2 === 'function'
-        ) {
-          window.renderStaffHomeV2();
-        } else {
-          setView('admin');
-        }
-
-      } else {
-        setView('admin');
-      }
-    };
-
-    setTimeout(goHome, 350);
+    setTimeout(
+      openSharedDashboard,
+      350
+    );
   }
 
-  const navObserver = new MutationObserver(() => {
-    if (!isStaffUser()) return;
+  /*
+   * OBSERVAR NAVEGACIÓN DE CLIENTES
+   */
 
-    const nav = document.querySelector('.bottom-nav');
+  const navObserver =
+    new MutationObserver(() => {
+      if (!isStaffUser()) return;
 
-    if (nav && !nav.classList.contains('hidden')) {
-      nav.classList.add('hidden');
+      hideClientNavigation();
+    });
+
+  navObserver.observe(
+    document.body,
+    {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['class']
     }
-  });
+  );
 
-  navObserver.observe(document.body, {
-    subtree: true,
-    childList: true,
-    attributes: true,
-    attributeFilter: ['class']
-  });
+  /*
+   * ESPERAR PERFIL
+   */
 
   const timer = setInterval(() => {
-    if (state?.profile) {
-      applyStaffShell();
-      clearInterval(timer);
-    }
+    if (!state?.profile) return;
+
+    clearInterval(timer);
+
+    applyStaffShell();
   }, 150);
 
 })();
