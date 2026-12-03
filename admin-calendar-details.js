@@ -225,7 +225,7 @@
       content.querySelectorAll('[data-calendar-booking-detail]').forEach(button => {
         if (button.dataset.bound === '1') return;
         button.dataset.bound = '1';
-        button.onclick = () => openBookingDetail(button.dataset.calendarBookingDetail);
+        button.onclick = () => {   bookingDetailOrigin = 'calendar';    openBookingDetail(     button.dataset.calendarBookingDetail   ); };
       });
     } catch (error) {
       console.error('Error enriqueciendo el calendario:', error);
