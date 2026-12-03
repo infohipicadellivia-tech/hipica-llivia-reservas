@@ -3,20 +3,27 @@
 
   /*
    * HÍPICA DE LLÍVIA
-   * DASHBOARD COMPARTIDO V3.0
+   * DASHBOARD COMPARTIDO V3.2
    *
-   * Roles:
-   * - staff
-   * - admin
+   * Personal y Administración.
    *
-   * Conserva las consultas existentes.
-   * No modifica datos de negocio.
+   * Incluye:
+   * - Horario del trabajador
+   * - Agenda de hoy
+   * - Avisos operativos
+   * - Comunicaciones pendientes
+   * - Jornadas sin registrar
+   * - Reservas pendientes
+   * - Accesos administrativos
    *
-   * Activación administrativa pendiente
-   * de adaptar la navegación.
+   * No modifica datos.
    */
 
   const ROLES = ['staff', 'admin'];
+
+  /*
+   * PERMISOS
+   */
 
   function allowed() {
     return (
@@ -26,11 +33,17 @@
   }
 
   function isAdmin() {
-    return state?.profile?.role === 'admin';
+    return (
+      allowed() &&
+      state.profile.role === 'admin'
+    );
   }
 
   function isWorker() {
-    return state?.profile?.role === 'staff';
+    return (
+      allowed() &&
+      state.profile.role === 'staff'
+    );
   }
 
   /*
@@ -50,21 +63,39 @@
     );
   }
 
+  function notify(message) {
+    if (typeof window.toast === 'function') {
+      window.toast(message);
+    } else {
+      alert(message);
+    }
+  }
+
   function openModule(name, ...args) {
     if (!allowed()) return;
 
     const action = window[name];
 
     if (typeof action !== 'function') {
-      console.warn('Módulo no disponible:', name);
-      toast('Este módulo todavía no está disponible.');
+      console.warn(
+        'Módulo no disponible:',
+        name
+      );
+
+      notify(
+        'Este módulo todavía no está disponible.'
+      );
+
       return;
     }
 
     try {
       const result = action(...args);
 
-      if (result && typeof result.catch === 'function') {
+      if (
+        result &&
+        typeof result.catch === 'function'
+      ) {
         result.catch(error => {
           console.error(
             'Error abriendo módulo:',
@@ -72,7 +103,9 @@
             error
           );
 
-          toast('No se pudo abrir el módulo.');
+          notify(
+            'No se pudo abrir el módulo.'
+          );
         });
       }
 
@@ -83,7 +116,9 @@
         error
       );
 
-      toast('No se pudo abrir el módulo.');
+      notify(
+        'No se pudo abrir el módulo.'
+      );
     }
   }
 
@@ -104,11 +139,14 @@
       return '--:--';
     }
 
-    return new Intl.DateTimeFormat('es-ES', {
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZone: 'Europe/Madrid'
-    }).format(date);
+    return new Intl.DateTimeFormat(
+      'es-ES',
+      {
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'Europe/Madrid'
+      }
+    ).format(date);
   }
 
   function formatDateTime(value) {
@@ -120,13 +158,38 @@
       return 'Sin fecha';
     }
 
-    return new Intl.DateTimeFormat('es-ES', {
-      day: '2-digit',
-      month: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZone: 'Europe/Madrid'
-    }).format(date);
+    return new Intl.DateTimeFormat(
+      'es-ES',
+      {
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'Europe/Madrid'
+      }
+    ).format(date);
+  }
+
+  function formatWorkDate(value) {
+    if (!value) return 'Sin fecha';
+
+    const date = new Date(
+      String(value).slice(0, 10) +
+      'T12:00:00'
+    );
+
+    if (Number.isNaN(date.getTime())) {
+      return 'Sin fecha';
+    }
+
+    return date.toLocaleDateString(
+      'es-ES',
+      {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric'
+      }
+    );
   }
 
   /*
@@ -138,11 +201,6 @@
 
     window.staffManagementMenuActive = false;
 
-    /*
-     * Conservamos la vista admin porque
-     * los módulos existentes la utilizan.
-     */
-
     state.view = 'admin';
 
     const name = (
@@ -150,25 +208,25 @@
       'Personal'
     ).split(' ')[0];
 
-    const title = document.getElementById('pageTitle');
+    const title =
+      document.getElementById('pageTitle');
 
     if (title) {
       title.textContent = 'Inicio';
     }
 
-    const today = new Date();
-
-    const dateLabel = today.toLocaleDateString(
-      'es-ES',
-      {
-        weekday: 'long',
-        day: 'numeric',
-        month: 'long'
-      }
-    );
+    const dateLabel =
+      new Date().toLocaleDateString(
+        'es-ES',
+        {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long'
+        }
+      );
 
     /*
-     * Tarjeta exclusiva del trabajador.
+     * HORARIO EXCLUSIVO DEL TRABAJADOR
      */
 
     const workerHoursHtml = isWorker()
@@ -197,10 +255,7 @@
       : '';
 
     /*
-     * Herramientas exclusivas de administración.
-     *
-     * Los informes se habilitarán cuando
-     * exista el módulo correspondiente.
+     * HERRAMIENTAS ADMINISTRATIVAS
      */
 
     const adminToolsHtml = isAdmin()
@@ -224,7 +279,7 @@
               class="secondary"
               type="button"
               disabled
-              title="Módulo pendiente de desarrollo"
+              title="Pendiente de desarrollo"
             >
               📊 Informes de actividad
             </button>
@@ -234,6 +289,10 @@
         </section>
       `
       : '';
+
+    /*
+     * CONSTRUIR INICIO
+     */
 
     content.innerHTML = `
       <div class="staff-home-v2">
@@ -260,7 +319,7 @@
 
         </section>
 
-        <!-- HORARIO EXCLUSIVO STAFF -->
+        <!-- HORARIO STAFF -->
 
         ${workerHoursHtml}
 
@@ -296,14 +355,22 @@
 
         </section>
 
-        <!-- AVISOS -->
+        <!-- AVISOS UNIFICADOS -->
 
         <section class="staff-home-section">
 
           <h3>🔔 Avisos</h3>
 
+          <div
+            id="staffHomeAlertSummary"
+            class="notice"
+            aria-live="polite"
+          >
+            Consultando avisos…
+          </div>
+
           <div id="staffHomeAlerts">
-            Cargando avisos…
+            Cargando avisos operativos…
           </div>
 
           ${
@@ -311,22 +378,39 @@
               ? `
                 <div
                   id="adminHomeTimeAlerts"
-                  class="notice"
+                  aria-live="polite"
                 >
-                  El control de jornadas pendientes
-                  se incorporará aquí.
+                  Consultando control horario…
                 </div>
               `
               : ''
           }
 
-          <button
-            id="staffHomeOpenAlerts"
-            class="secondary"
-            type="button"
-          >
-            Ver bandeja de avisos
-          </button>
+          <div class="staff-home-actions">
+
+            <button
+              id="staffHomeOpenAlerts"
+              class="secondary"
+              type="button"
+            >
+              🔔 Ver bandeja de avisos
+            </button>
+
+            ${
+              isAdmin()
+                ? `
+                  <button
+                    id="adminHomeTimeAlertsButton"
+                    class="secondary hidden"
+                    type="button"
+                  >
+                    🕒 Gestión de personal
+                  </button>
+                `
+                : ''
+            }
+
+          </div>
 
         </section>
 
@@ -374,11 +458,15 @@
      */
 
     const timeButton =
-      document.getElementById('staffHomeTime');
+      document.getElementById(
+        'staffHomeTime'
+      );
 
     if (timeButton) {
       timeButton.onclick = () =>
-        openModule('openStaffTimeControl');
+        openModule(
+          'openStaffTimeControl'
+        );
     }
 
     document.getElementById(
@@ -393,22 +481,32 @@
     document.getElementById(
       'staffHomeNewBooking'
     ).onclick = () =>
-      openModule('openAdminPhoneBooking');
+      openModule(
+        'openAdminPhoneBooking'
+      );
 
     document.getElementById(
       'staffHomeOpenAlerts'
     ).onclick = () =>
-      openModule('openAdminAlerts');
+      openModule(
+        'openAdminAlerts'
+      );
 
     document.getElementById(
       'staffHomeAllBookings'
     ).onclick = () =>
-      openModule('openAdminBookings', 'all');
+      openModule(
+        'openAdminBookings',
+        'all'
+      );
 
     document.getElementById(
       'staffHomeConfirmed'
     ).onclick = () =>
-      openModule('openAdminBookings', 'confirmed');
+      openModule(
+        'openAdminBookings',
+        'confirmed'
+      );
 
     /*
      * ACCIONES ADMINISTRATIVAS
@@ -423,13 +521,26 @@
 
       if (personnelButton) {
         personnelButton.onclick = () =>
-          openModule('openStaffManagementMenu');
+          openModule(
+            'openStaffManagementMenu'
+          );
       }
 
+      const timeAlertsButton =
+        document.getElementById(
+          'adminHomeTimeAlertsButton'
+        );
+
+      if (timeAlertsButton) {
+        timeAlertsButton.onclick = () =>
+          openModule(
+            'openStaffManagementMenu'
+          );
+      }
     }
 
     /*
-     * CARGAR INFORMACIÓN
+     * CARGAR DATOS
      */
 
     if (isWorker()) {
@@ -437,7 +548,7 @@
     }
 
     loadTodayAgenda();
-    loadStaffHomeAlerts();
+    loadUnifiedAlerts();
     loadStaffPendingBookings();
   }
 
@@ -446,7 +557,7 @@
    */
 
   async function loadTodayHours() {
-    if (!isWorker() || !allowed()) return;
+    if (!isWorker()) return;
 
     const box =
       document.getElementById(
@@ -455,7 +566,8 @@
 
     if (!box) return;
 
-    const dateKey = localDateKey(new Date());
+    const dateKey =
+      localDateKey(new Date());
 
     try {
       const { data, error } = await db.rpc(
@@ -468,7 +580,9 @@
       if (error) throw error;
 
       const row = (data || []).find(
-        item => item.work_date === dateKey
+        item =>
+          String(item.work_date).slice(0, 10) ===
+          dateKey
       );
 
       if (!box.isConnected) return;
@@ -494,7 +608,9 @@
       }
 
       const shortTime = value =>
-        value ? String(value).slice(0, 5) : '';
+        value
+          ? String(value).slice(0, 5)
+          : '';
 
       const start1 =
         shortTime(row.expected_start_1);
@@ -503,11 +619,13 @@
         shortTime(row.expected_end_1);
 
       if (!start1 || !end1) {
-        box.textContent = 'Sin horario previsto.';
+        box.textContent =
+          'Sin horario previsto.';
         return;
       }
 
-      let hours = `${start1} – ${end1}`;
+      let hours =
+        `${start1} – ${end1}`;
 
       if (
         row.expected_start_2 &&
@@ -554,7 +672,8 @@
 
     today.setHours(0, 0, 0, 0);
 
-    const tomorrow = new Date(today);
+    const tomorrow =
+      new Date(today);
 
     tomorrow.setDate(
       tomorrow.getDate() + 1
@@ -585,7 +704,8 @@
 
       if (!box.isConnected) return;
 
-      const bookings = data || [];
+      const bookings =
+        data || [];
 
       if (!bookings.length) {
         box.innerHTML = `
@@ -596,39 +716,49 @@
         return;
       }
 
-      box.innerHTML = bookings.map(booking => `
-        <article class="home-booking">
+      box.innerHTML = bookings.map(
+        booking => `
 
-          <div class="home-booking-title">
-            ${safeHtml(
-              booking.service_name || 'Actividad'
-            )}
-          </div>
+          <article class="home-booking">
 
-          <div class="home-booking-date">
-            🕒 ${formatHour(booking.starts_at)}
-            · ${safeHtml(
-              booking.client_name || 'Cliente'
-            )}
-            · ${Number(
-              booking.participant_count || 1
-            )} participante(s)
-          </div>
+            <div class="home-booking-title">
+              ${safeHtml(
+                booking.service_name ||
+                'Actividad'
+              )}
+            </div>
 
-          <span class="status ${
-            booking.status === 'confirmed'
-              ? 'confirmed'
-              : 'pending'
-          }">
-            ${
+            <div class="home-booking-date">
+              🕒 ${formatHour(
+                booking.starts_at
+              )}
+
+              · ${safeHtml(
+                booking.client_name ||
+                'Cliente'
+              )}
+
+              · ${Number(
+                booking.participant_count || 1
+              )} participante(s)
+            </div>
+
+            <span class="status ${
               booking.status === 'confirmed'
-                ? 'Confirmada'
-                : 'Solicitada'
-            }
-          </span>
+                ? 'confirmed'
+                : 'pending'
+            }">
+              ${
+                booking.status === 'confirmed'
+                  ? 'Confirmada'
+                  : 'Solicitada'
+              }
+            </span>
 
-        </article>
-      `).join('');
+          </article>
+
+        `
+      ).join('');
 
     } catch (error) {
       console.error(
@@ -644,10 +774,20 @@
   }
 
   /*
-   * AVISOS OPERATIVOS
+   * AVISOS UNIFICADOS
+   *
+   * ADMIN:
+   * - Avisos internos
+   * - Comunicaciones de clientes
+   * - Jornadas sin registrar
+   *
+   * STAFF:
+   * - Avisos internos
+   *
+   * No se insertan registros.
    */
 
-  async function loadStaffHomeAlerts() {
+  async function loadUnifiedAlerts() {
     if (!allowed()) return;
 
     const box =
@@ -655,58 +795,378 @@
         'staffHomeAlerts'
       );
 
-    if (!box) return;
+    const summary =
+      document.getElementById(
+        'staffHomeAlertSummary'
+      );
 
-    try {
-      const { data, error } = await db
-        .from('operational_alerts')
-        .select(
-          'id,title,message,created_at'
-        )
-        .eq('audience', 'internal')
-        .eq('status', 'pending')
-        .order(
-          'created_at',
-          { ascending: false }
-        )
-        .limit(3);
+    const timeBox =
+      document.getElementById(
+        'adminHomeTimeAlerts'
+      );
 
-      if (error) throw error;
+    if (!box || !summary) return;
+
+    const adminMode = isAdmin();
+
+    /*
+     * Ejecutar consultas.
+     *
+     * Para el administrador consultamos
+     * todas las audiencias pendientes.
+     *
+     * Para el trabajador consultamos
+     * únicamente avisos internos.
+     */
+
+    const operationalQuery = db
+      .from('operational_alerts')
+      .select(
+        'id,title,message,created_at,audience,status',
+        { count: 'exact' }
+      )
+      .eq('status', 'pending')
+      .order(
+        'created_at',
+        { ascending: false }
+      )
+      .limit(5);
+
+    if (!adminMode) {
+      operationalQuery.eq(
+        'audience',
+        'internal'
+      );
+    }
+
+    const requests = [
+      operationalQuery
+    ];
+
+    if (adminMode) {
+      requests.push(
+        db.rpc(
+          'admin_get_missing_staff_time_records'
+        )
+      );
+    }
+
+    const results =
+      await Promise.allSettled(requests);
+
+    /*
+     * AVISOS OPERATIVOS
+     */
+
+    let operationalCount = 0;
+    let timeCount = 0;
+
+    let operationalOk = false;
+    let timeOk = !adminMode;
+
+    const operationalResult =
+      results[0];
+
+    if (
+      operationalResult.status === 'fulfilled' &&
+      !operationalResult.value.error
+    ) {
+      operationalOk = true;
+
+      const response =
+        operationalResult.value;
+
+      const alerts =
+        response.data || [];
+
+      operationalCount =
+        response.count ?? alerts.length;
 
       if (!box.isConnected) return;
 
-      const alerts = data || [];
-
       if (!alerts.length) {
-        box.textContent =
-          '✅ No hay avisos operativos pendientes.';
-        return;
+        box.innerHTML = `
+          <p class="muted">
+            ✅ No hay avisos operativos pendientes.
+          </p>
+        `;
+      } else {
+        box.innerHTML = alerts.map(
+          alert => `
+
+            <article class="home-booking">
+
+              <div class="home-booking-title">
+                ${
+                  alert.audience === 'internal'
+                    ? '🔒'
+                    : '👤'
+                }
+
+                ${safeHtml(
+                  alert.title || 'Aviso'
+                )}
+              </div>
+
+              <div class="muted">
+                ${safeHtml(
+                  alert.message || ''
+                )}
+              </div>
+
+              <div
+                class="home-booking-date"
+                style="margin-top:7px"
+              >
+                ${formatDateTime(
+                  alert.created_at
+                )}
+              </div>
+
+              <span class="status pending">
+                Pendiente
+              </span>
+
+            </article>
+
+          `
+        ).join('');
       }
 
-      box.innerHTML = alerts.map(alert => `
-        <article class="home-booking">
-
-          <strong>
-            ${safeHtml(alert.title || 'Aviso')}
-          </strong>
-
-          <div class="muted">
-            ${safeHtml(alert.message || '')}
-          </div>
-
-        </article>
-      `).join('');
-
-    } catch (error) {
+    } else {
       console.error(
-        'Error cargando avisos:',
-        error
+        'Error cargando avisos operativos:',
+        operationalResult.status === 'fulfilled'
+          ? operationalResult.value.error
+          : operationalResult.reason
       );
 
       if (box.isConnected) {
         box.textContent =
-          'No se pudieron cargar los avisos.';
+          'No se pudieron consultar los avisos operativos.';
       }
+    }
+
+    /*
+     * JORNADAS SIN REGISTRAR
+     *
+     * Exclusivo de administración.
+     */
+
+    if (adminMode && timeBox) {
+
+      const timeResult =
+        results[1];
+
+      if (
+        timeResult?.status === 'fulfilled' &&
+        !timeResult.value.error
+      ) {
+        timeOk = true;
+
+        const missing =
+          timeResult.value.data || [];
+
+        timeCount = missing.length;
+
+        if (!timeBox.isConnected) return;
+
+        if (!missing.length) {
+          timeBox.innerHTML = `
+            <p class="muted">
+              ✅ No hay jornadas pendientes
+              de registrar en el periodo consultado.
+            </p>
+          `;
+
+        } else {
+
+          /*
+           * Mostrar hasta cinco incidencias.
+           *
+           * El total se conserva en el resumen.
+           */
+
+          const visible =
+            missing.slice(0, 5);
+
+          timeBox.innerHTML = `
+            <div
+              class="notice"
+              style="margin-top:14px"
+            >
+              <strong>
+                🕒 ${timeCount}
+                jornada(s) sin registrar
+              </strong>
+
+              <div class="muted">
+                Control horario del personal
+              </div>
+            </div>
+
+            ${visible.map(item => `
+
+              <article class="home-booking">
+
+                <div class="home-booking-title">
+                  ⚠️ ${safeHtml(
+                    item.full_name ||
+                    'Trabajador'
+                  )}
+                </div>
+
+                <div class="home-booking-date">
+                  📅 ${formatWorkDate(
+                    item.work_date
+                  )}
+
+                  · ${Math.round(
+                    Number(
+                      item.expected_minutes || 0
+                    )
+                  )} minutos previstos
+                </div>
+
+                <span class="status pending">
+                  ${
+                    item.issue_type ===
+                    'partial_absence'
+                      ? 'Permiso parcial sin registro'
+                      : 'Jornada sin registrar'
+                  }
+                </span>
+
+              </article>
+
+            `).join('')}
+
+            ${
+              timeCount > visible.length
+                ? `
+                  <p class="muted">
+                    Y ${
+                      timeCount - visible.length
+                    } jornada(s) más.
+                  </p>
+                `
+                : ''
+            }
+          `;
+
+          const button =
+            document.getElementById(
+              'adminHomeTimeAlertsButton'
+            );
+
+          if (button) {
+            button.classList.remove(
+              'hidden'
+            );
+          }
+        }
+
+      } else {
+
+        console.error(
+          'Error consultando control horario:',
+          timeResult?.status === 'fulfilled'
+            ? timeResult.value.error
+            : timeResult?.reason
+        );
+
+        if (timeBox.isConnected) {
+          timeBox.textContent =
+            'No se pudieron consultar las jornadas pendientes.';
+        }
+      }
+    }
+
+    /*
+     * RESUMEN GENERAL
+     *
+     * No mostramos cero incidencias
+     * cuando una consulta ha fallado.
+     */
+
+    if (!summary.isConnected) return;
+
+    if (operationalOk && timeOk) {
+
+      const total =
+        operationalCount + timeCount;
+
+      if (total === 0) {
+        summary.innerHTML = `
+          <strong>
+            ✅ Todo al día
+          </strong>
+
+          <div>
+            No hay avisos pendientes.
+          </div>
+        `;
+
+      } else {
+
+        summary.innerHTML = `
+          <strong>
+            🔔 ${total}
+            aviso(s) pendiente(s)
+          </strong>
+
+          <div style="margin-top:6px">
+            📩 ${operationalCount}
+            aviso(s) operativos
+          </div>
+
+          ${
+            adminMode
+              ? `
+                <div>
+                  🕒 ${timeCount}
+                  jornada(s) sin registrar
+                </div>
+              `
+              : ''
+          }
+        `;
+      }
+
+    } else {
+
+      summary.innerHTML = `
+        <strong>
+          ⚠️ Consulta incompleta
+        </strong>
+
+        <div>
+          No se han podido comprobar
+          todos los avisos.
+        </div>
+
+        ${
+          operationalOk
+            ? `
+              <div>
+                📩 ${operationalCount}
+                avisos operativos consultados.
+              </div>
+            `
+            : ''
+        }
+
+        ${
+          adminMode && timeOk
+            ? `
+              <div>
+                🕒 ${timeCount}
+                jornadas pendientes detectadas.
+              </div>
+            `
+            : ''
+        }
+      `;
     }
   }
 
@@ -742,7 +1202,8 @@
 
       if (!box.isConnected) return;
 
-      const bookings = data || [];
+      const bookings =
+        data || [];
 
       if (!bookings.length) {
         box.textContent =
@@ -750,32 +1211,42 @@
         return;
       }
 
-      box.innerHTML = bookings.map(booking => `
-        <article class="home-booking">
+      box.innerHTML = bookings.map(
+        booking => `
 
-          <div class="home-booking-title">
-            ${safeHtml(
-              booking.service_name || 'Actividad'
-            )}
-          </div>
+          <article class="home-booking">
 
-          <div class="home-booking-date">
-            ${formatDateTime(booking.starts_at)}
-            · ${safeHtml(
-              booking.client_name || 'Cliente'
-            )}
-          </div>
+            <div class="home-booking-title">
+              ${safeHtml(
+                booking.service_name ||
+                'Actividad'
+              )}
+            </div>
 
-          <span class="status pending">
-            ${
-              booking.status === 'pending_guarantee'
-                ? 'Pendiente de garantía'
-                : 'Pendiente de confirmación'
-            }
-          </span>
+            <div class="home-booking-date">
+              ${formatDateTime(
+                booking.starts_at
+              )}
 
-        </article>
-      `).join('');
+              · ${safeHtml(
+                booking.client_name ||
+                'Cliente'
+              )}
+            </div>
+
+            <span class="status pending">
+              ${
+                booking.status ===
+                'pending_guarantee'
+                  ? 'Pendiente de garantía'
+                  : 'Pendiente de confirmación'
+              }
+            </span>
+
+          </article>
+
+        `
+      ).join('');
 
     } catch (error) {
       console.error(
