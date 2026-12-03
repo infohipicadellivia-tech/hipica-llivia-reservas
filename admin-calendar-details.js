@@ -831,8 +831,34 @@ ${liabilityHtml}
 
   `;
 
-  $('#bookingDetailBack').onclick =
-    returnToCalendar;
+$('#bookingDetailBack').onclick =
+  returnToCalendar;
+
+/*
+ * HÍPICA DE LLÍVIA
+ * Gestión de consentimientos desde
+ * el detalle de la reserva.
+ *
+ * Reutilizamos el módulo compartido.
+ */
+
+if (
+  typeof window.installBookingConsentActions ===
+  'function'
+) {
+  await window.installBookingConsentActions(
+    bookingId,
+
+    async () => {
+      /*
+       * Después de vincular un participante,
+       * registrar papel o indicar No participó,
+       * actualizamos toda la ficha.
+       */
+      await openBookingDetail(bookingId);
+    }
+  );
+}
 }
 
   function scrollBackToSlot() {
