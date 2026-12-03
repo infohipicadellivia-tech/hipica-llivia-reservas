@@ -28,7 +28,16 @@ function openModule(actionName, ...args) {
 
   action(...args);
 }
+function openExistingModule(buttonId) {
+  const button = document.getElementById(buttonId);
 
+  if (!button) {
+    toast('No se ha encontrado el acceso al módulo.');
+    return;
+  }
+
+  button.click();
+}
   function renderStaffHomeV2() {
     if (!allowed()) return;
 
