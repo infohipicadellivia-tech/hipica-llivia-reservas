@@ -182,8 +182,93 @@
       button.onclick = () =>
         openModule(button.dataset.staffAction);
     });
+        loadTodayHours();
   }
+async function loadTodayHours() {
+  if (!allowed()) return;
 
+  const box = document.getElementById(
+    'staffHomeTodayHours'
+  );
+
+  if (!box) return;
+
+  box.textContent = 'Cargando horario…';
+
+  const today = new Date();
+
+  const dateKey = [
+    today.getFullYear(),
+    String(today.getMonth() + 1).padStart(2, '0'),
+    String(today.getDate()).padStart(2, '0')
+  ].join('-');
+
+  try {
+    const { data, error } = await db.rpc(
+      'staff_get_my_week_control',
+      {
+        p_week_date: dateKey
+      }
+    );
+
+    if (error) throw error;
+
+    const row = (data || []).find(
+      item => item.work_date === dateKey
+    );
+
+    if (!row) {
+      box.textContent =
+        'No hay horario previsto para hoy.';
+      return;
+    }
+
+    if (row.day_type !== 'work') {
+      const labels = {
+        rest: 'Descanso',
+        holiday: 'Festivo',
+        rest_holiday: 'Descanso/Festivo'
+      };
+
+      box.textContent =
+        labels[row.day_type] ||
+        'Día no laborable';
+
+      return;
+    }
+
+    const shortTime = value =>
+      value ? String(value).slice(0, 5) : '';
+
+    const morning =
+      shortTime(row.expected_start_1) +
+      ' – ' +
+      shortTime(row.expected_end_1);
+
+    const afternoon =
+      row.expected_start_2 &&
+      row.expected_end_2
+        ? ' · ' +
+          shortTime(row.expected_start_2) +
+          ' – ' +
+          shortTime(row.expected_end_2)
+        : '';
+
+    box.textContent =
+      'Horario previsto: ' +
+      morning +
+      afternoon;
+
+  } catch (error) {
+    console.error(
+      'Error cargando horario de hoy:',
+      error
+    );
+
+    box.textContent =
+      'No se pudo consultar el horario.';
+  }
+}
   window.renderStaffHomeV2 = renderStaffHomeV2;
 
 })();
