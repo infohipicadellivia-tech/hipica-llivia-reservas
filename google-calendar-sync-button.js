@@ -1,34 +1,64 @@
 (() => {
-  async function syncBooking(bookingId, button) {
-    if (!bookingId) return toast('Falta el identificador de la reserva.');
-    const previous = button.textContent;
-    button.disabled = true;
-    button.textContent = 'Sincronizando…';
-    const { data, error } = await db.functions.invoke('sync-google-calendar-session', {
-      body: { booking_id: bookingId }
-    });
-    button.disabled = false;
-    button.textContent = previous;
-    if (error) { console.error(error); return toast('No se pudo sincronizar con Google Calendar.'); }
-    if (data?.error) { console.error(data); return toast(data.error); }
-    toast(data.action === 'created' ? 'Sesión creada en Google Calendar.' : 'Google Calendar actualizado.');
-    if (data.htmlLink) window.open(data.htmlLink, '_blank', 'noopener');
+  'use strict';
+
+  /*
+   * HÍPICA DE LLÍVIA
+   * GOOGLE CALENDAR V2.0
+   *
+   * La sincronización automática
+   * se gestiona desde Supabase.
+   *
+   * El botón manual queda desactivado
+   * en la interfaz.
+   *
+   * Conservamos una función manual
+   * para diagnóstico y recuperación.
+   */
+
+  async function syncBooking(bookingId) {
+    if (!bookingId) {
+      console.error(
+        'Falta el identificador de la reserva.'
+      );
+      return false;
+    }
+
+    const { data, error } =
+      await db.functions.invoke(
+        'sync-google-calendar-session',
+        {
+          body: {
+            booking_id: bookingId
+          }
+        }
+      );
+
+    if (error || data?.error) {
+      console.error(
+        'Error sincronizando Google Calendar:',
+        error,
+        data
+      );
+
+      return false;
+    }
+
+    console.log(
+      'Google Calendar sincronizado:',
+      data
+    );
+
+    return true;
   }
 
-  function install() {
-    const detailBack = document.querySelector('#bookingDetailBack');
-    if (!detailBack || document.querySelector('#syncGoogleCalendar')) return;
-    const bookingId = document.querySelector('[data-current-booking-id]')?.dataset.currentBookingId;
-    if (!bookingId) return;
-    const button = document.createElement('button');
-    button.id = 'syncGoogleCalendar';
-    button.type = 'button';
-    button.className = 'secondary calendar-launch';
-    button.textContent = '📅 Sincronizar sesión con Google Calendar';
-    button.onclick = () => syncBooking(bookingId, button);
-    detailBack.insertAdjacentElement('afterend', button);
-  }
+  /*
+   * Función manual disponible
+   * únicamente para diagnóstico.
+   *
+   * No se muestra ningún botón.
+   */
 
-  const observer = new MutationObserver(install);
-  observer.observe(content, { childList: true, subtree: true });
+  window.syncBookingGoogleCalendarManual =
+    syncBooking;
+
 })();
