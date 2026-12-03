@@ -39,5 +39,17 @@
     content.querySelectorAll('[data-pass-client]').forEach(b=>b.onclick=async()=>{if(window.openAdminClients)await window.openAdminClients();if(window.openAdminClient)window.openAdminClient(b.dataset.passClient)});
   }
 
-  const timer=setInterval(()=>{if(state?.profile){install();clearInterval(timer)}},250);
+  /*
+   * Acceso directo al módulo de Bonos
+   * desde el inicio V2 del personal.
+   */
+  window.openAdminPasses = openPasses;
+
+  const timer = setInterval(() => {
+    if (state?.profile) {
+      install();
+      clearInterval(timer);
+    }
+  }, 250);
+
 })();
