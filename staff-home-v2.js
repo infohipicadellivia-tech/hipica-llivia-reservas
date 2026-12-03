@@ -184,6 +184,7 @@
     });
         loadTodayHours();
     loadTodayAgenda();
+    loadStaffHomeAlerts();
   }
 async function loadTodayHours() {
   if (!allowed()) return;
@@ -346,6 +347,46 @@ async function loadTodayHours() {
 
     box.textContent =
       'No se pudo cargar la agenda.';
+  }
+}
+ async function loadStaffHomeAlerts() {
+  if (!allowed()) return;
+
+  const box = document.getElementById('staffHomeAlerts');
+  if (!box) return;
+
+  box.textContent = 'Cargando avisos…';
+
+  try {
+    const { data, error } = await db
+      .from('operational_alerts')
+      .select('id,title,message,created_at')
+      .eq('audience', 'internal')
+      .eq('status', 'pending')
+      .order('created_at', { ascending: false })
+      .limit(3);
+
+    if (error) throw error;
+
+    const alerts = data || [];
+
+    if (!alerts.length) {
+      box.textContent = '✅ No tienes avisos pendientes.';
+      return;
+    }
+
+    box.innerHTML = alerts.map(alert => `
+      <div class="home-booking">
+        <strong>${esc(alert.title || 'Aviso')}</strong>
+        <div class="muted">
+          ${esc(alert.message || '')}
+        </div>
+      </div>
+    `).join('');
+
+  } catch (error) {
+    console.error('Error cargando avisos:', error);
+    box.textContent = 'No se pudieron cargar los avisos.';
   }
 }
   window.renderStaffHomeV2 = renderStaffHomeV2;
