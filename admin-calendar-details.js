@@ -863,7 +863,15 @@ ${liabilityHtml}
 
     setView('admin');
   }
-
+/*
+ * Acceso público al detalle de reserva.
+ *
+ * Permite abrir la ficha existente
+ * desde Agenda de hoy y Reservas pendientes
+ * del Dashboard V3.
+ */
+window.openCalendarBookingDetail =
+  openBookingDetail;
   installStyles();
 
   const observer = new MutationObserver(() => {
