@@ -1760,7 +1760,47 @@ button[data-staff-edit]:hover {
   }
 
 }
+/* =========================================
+   HIPICA LLIVIA V2.10
+   CORRECCION ALTURA BARRA INFERIOR
+   ========================================= */
 
+body.staff-v2-active .staff-bottom-nav-v2 {
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+
+  padding: 4px 5px
+    calc(4px + env(safe-area-inset-bottom)) !important;
+
+  align-items: center;
+  align-content: center;
+  grid-auto-rows: auto;
+
+  margin: 0 !important;
+}
+
+body.staff-v2-active .staff-bottom-nav-v2 button {
+  height: 48px;
+  min-height: 48px;
+  max-height: 48px;
+
+  margin: 0 !important;
+  padding: 3px 2px !important;
+}
+
+body.staff-v2-active .staff-bottom-nav-v2 .staff-nav-icon {
+  margin: 0;
+  padding: 0;
+  line-height: 1;
+}
+
+/* Espacio para que la barra no tape el contenido */
+
+body.staff-v2-active .app-shell {
+  padding-bottom:
+    calc(72px + env(safe-area-inset-bottom));
+}
 /* =====================================================
    FIN SISTEMA VISUAL V2.9
    ===================================================== */
