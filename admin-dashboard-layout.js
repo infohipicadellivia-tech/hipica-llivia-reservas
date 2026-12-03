@@ -3,14 +3,17 @@
 
   /*
    * HÍPICA DE LLÍVIA
-   * Dashboard Layout V2
-   *
-   * ADMIN:
-   * Mantiene Operativa y Gestión.
+   * DASHBOARD LAYOUT V3.1
    *
    * STAFF:
-   * Utiliza el nuevo inicio V2.
-   * No reconstruye el Dashboard antiguo.
+   * Utiliza el inicio compartido V3.
+   *
+   * ADMIN:
+   * Utiliza el inicio compartido V3
+   * cuando adminHomeV3Enabled = true.
+   *
+   * El Dashboard antiguo se conserva
+   * como respaldo.
    */
 
   const BUTTON_IDS = [
@@ -24,27 +27,51 @@
     'adminChargeHistory'
   ];
 
-  const STYLE_ID = 'adminDashboardLayoutV2Styles';
+  const STYLE_ID = 'adminDashboardLayoutV3Styles';
+
+  let scheduled = false;
 
   /*
    * PERMISOS
    */
 
   function isAdmin() {
-    return state?.profile?.role === 'admin';
+    return (
+      state?.profile?.role === 'admin'
+    );
   }
 
   function isStaff() {
-    return state?.profile?.role === 'staff';
+    return (
+      state?.profile?.role === 'staff'
+    );
   }
 
   /*
-   * ESTILOS
+   * COMPROBAR SI ESTÁ ACTIVO V3
+   */
+
+  function isSharedDashboardEnabled() {
+    return (
+      isStaff() ||
+      (
+        isAdmin() &&
+        window.adminHomeV3Enabled === true
+      )
+    );
+  }
+
+  /*
+   * ESTILOS DEL DASHBOARD ANTIGUO
+   *
+   * Se conservan únicamente para
+   * compatibilidad y recuperación.
    */
 
   if (!document.getElementById(STYLE_ID)) {
 
-    const style = document.createElement('style');
+    const style =
+      document.createElement('style');
 
     style.id = STYLE_ID;
 
@@ -61,6 +88,7 @@
         border: 1px solid #e5ede7;
         border-radius: 20px;
         padding: 18px;
+
         box-shadow:
           0 5px 22px rgba(25,55,39,.06);
       }
@@ -86,6 +114,7 @@
       }
 
       @media (max-width: 650px) {
+
         #adminDashboardGrid {
           grid-template-columns: 1fr;
           gap: 10px;
@@ -94,6 +123,7 @@
         .admin-dashboard-column {
           padding: 14px;
         }
+
       }
     `;
 
@@ -101,9 +131,9 @@
   }
 
   /*
-   * CONSTRUIR DASHBOARD
+   * CONSTRUIR DASHBOARD ANTIGUO
    *
-   * Solo para administradores.
+   * Únicamente cuando V3 no está activo.
    */
 
   function buildDashboardLayout() {
@@ -113,21 +143,27 @@
     }
 
     /*
-     * El trabajador tiene su propio
-     * Dashboard V2.
+     * No reconstruir el Dashboard
+     * cuando el inicio compartido V3
+     * está habilitado.
      */
 
-    if (isStaff()) {
+    if (isSharedDashboardEnabled()) {
       return;
     }
+
+    /*
+     * El Dashboard antiguo solo
+     * corresponde a administración.
+     */
 
     if (!isAdmin()) {
       return;
     }
 
     /*
-     * No reconstruir el Dashboard
-     * dentro de Gestión de personal.
+     * No reconstruir dentro de
+     * Gestión de personal.
      */
 
     if (
@@ -136,31 +172,40 @@
       return;
     }
 
-    const hero = content.querySelector('.hero');
+    const hero =
+      content.querySelector('.hero');
 
     if (!hero) {
       return;
     }
 
-    let grid = content.querySelector(
-      '#adminDashboardGrid'
-    );
+    let grid =
+      content.querySelector(
+        '#adminDashboardGrid'
+      );
 
     if (!grid) {
 
-      grid = document.createElement('div');
+      grid =
+        document.createElement('div');
 
       grid.id = 'adminDashboardGrid';
 
       grid.innerHTML = `
         <section class="admin-dashboard-column">
+
           <h3>Operativa</h3>
+
           <div id="adminOperational"></div>
+
         </section>
 
         <section class="admin-dashboard-column">
+
           <h3>Gestión</h3>
+
           <div id="adminManagement"></div>
+
         </section>
       `;
 
@@ -171,12 +216,19 @@
     }
 
     const operational =
-      grid.querySelector('#adminOperational');
+      grid.querySelector(
+        '#adminOperational'
+      );
 
     const management =
-      grid.querySelector('#adminManagement');
+      grid.querySelector(
+        '#adminManagement'
+      );
 
-    if (!operational || !management) {
+    if (
+      !operational ||
+      !management
+    ) {
       return;
     }
 
@@ -231,28 +283,46 @@
   /*
    * OBSERVADOR
    *
-   * Únicamente reconstruye las
-   * columnas para administradores.
+   * Solo trabaja cuando el Dashboard
+   * antiguo está habilitado.
    */
 
-  let scheduled = false;
+  const observer =
+    new MutationObserver(() => {
 
-  const observer = new MutationObserver(() => {
+      if (!isAdmin()) {
+        return;
+      }
 
-    if (!isAdmin()) return;
+      if (
+        state.view !== 'admin'
+      ) {
+        return;
+      }
 
-    if (state.view !== 'admin') return;
+      if (
+        isSharedDashboardEnabled()
+      ) {
+        return;
+      }
 
-    if (scheduled) return;
+      if (scheduled) {
+        return;
+      }
 
-    scheduled = true;
+      scheduled = true;
 
-    requestAnimationFrame(() => {
-      scheduled = false;
-      buildDashboardLayout();
+      requestAnimationFrame(() => {
+        scheduled = false;
+
+        if (
+          !isSharedDashboardEnabled()
+        ) {
+          buildDashboardLayout();
+        }
+      });
+
     });
-
-  });
 
   observer.observe(content, {
     childList: true,
@@ -261,13 +331,19 @@
 
   /*
    * INSTALACIÓN INICIAL
+   *
+   * Conservamos la posibilidad
+   * de construir el Dashboard antiguo
+   * si V3 todavía no está activado.
    */
 
   const timer = setInterval(() => {
 
-    if (!state?.profile) return;
+    if (!state?.profile) {
+      return;
+    }
 
-    if (isStaff()) {
+    if (isSharedDashboardEnabled()) {
       clearInterval(timer);
       return;
     }
@@ -279,9 +355,10 @@
 
     buildDashboardLayout();
 
-    const ready = BUTTON_IDS.every(id =>
-      document.getElementById(id)
-    );
+    const ready =
+      BUTTON_IDS.every(id =>
+        document.getElementById(id)
+      );
 
     if (ready) {
       clearInterval(timer);
