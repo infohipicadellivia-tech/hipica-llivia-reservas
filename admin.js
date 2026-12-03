@@ -3532,6 +3532,29 @@ window.runAdminBookingActionFromCalendar =
       'today'
     );
   };
+  /*
+ * Acceso a los filtros de reservas
+ * desde el nuevo inicio del personal.
+ */
+window.openAdminBookings = function(filter = 'pending') {
+  if (!isAdmin()) {
+    toast('No tienes permisos para consultar reservas.');
+    return;
+  }
+
+  const allowedFilters = [
+    'pending',
+    'confirmed',
+    'all'
+  ];
+
+  const selectedFilter = allowedFilters.includes(filter)
+    ? filter
+    : 'pending';
+
+  state.view = 'admin';
+  renderAdmin(selectedFilter);
+};
   const originalSetView = setView;
   setView = function(v) {
     if (v !== 'admin') return originalSetView(v);
