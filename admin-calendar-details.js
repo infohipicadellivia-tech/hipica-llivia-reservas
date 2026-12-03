@@ -15,7 +15,7 @@
   const style=document.createElement('style');
   style.id='calendarDetailsStyles';
   style.textContent=`
-    .calendar-session-summary{margin:8px 0;padding:10px;border:1px solid #e3eee7;border-radius:11px;background:#f7faf8}
+    .calendar-session-summary{margin:8px 0;padding:10px;border:1px solid #edf0ee;border-radius:11px;background:#fff}
     .calendar-session-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:8px 0}
     .calendar-session-metric{min-width:0;background:#fff;border:1px solid #e5ede7;border-radius:8px;padding:7px 2px;text-align:center;font-size:10px;overflow-wrap:anywhere;line-height:1.25}
     .calendar-session-metric strong{display:block;font-size:17px;color:#214d3d;margin-bottom:3px}
@@ -23,6 +23,7 @@
     .calendar-session-consent.complete{background:#daf6e5;color:#176b3a}
     .calendar-session-consent.pending,.calendar-session-consent.review{background:#fff1c7;color:#805600}
     .calendar-session-consent.unknown{background:#e8edf0;color:#46525b}
+    .calendar-booking-card .calendar-session-consent{background:transparent;padding:5px 0;font-size:11px;font-weight:650}
     .calendar-session-groups{margin-top:7px}
     .calendar-session-groups summary{cursor:pointer;color:#214d3d;font-weight:750;font-size:13px;padding:6px 0}
     .calendar-booking-card{margin-top:7px;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff}
