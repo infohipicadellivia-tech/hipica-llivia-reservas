@@ -44,10 +44,14 @@
   function contractRows(rows) {
     return rows.map(r=>({Trabajador:r.staff_name,Inicio:date(r.employment_start_date),Fin:r.employment_end_date?date(r.employment_end_date):'Abierto',Contrato:r.contract_type||'',Jornada:r.weekly_hours==null?'':`${r.weekly_hours} h/semana`,Categoría:r.professional_category||'',Convenio:r.collective_agreement||'',Centro:r.workplace_name||''}));
   }
+  const companyRows = c => c ? [{ 'Razón social':c.legal_name||'', 'CIF/NIF':c.tax_id||'', 'Domicilio fiscal':c.registered_address||'', 'CP':c.postal_code||'', 'Municipio':c.municipality||'', 'Provincia':c.province||'', 'CCC':c.social_security_account||'', 'Centro':c.workplace_name||'', 'Dirección centro':c.workplace_address||'' }] : [];
+  const identifiersRows = r => r?.identifiers?.length ? r.identifiers.map(x=>({Trabajador:x.name,NAF:x.naf||'No informado'})) : [];
   function view() {
     if(!report)return;
     const root=$('inspectionResult');if(!root)return;
     const sections=[
+      ['Identificación de empresa',companyRows(report.company)],
+      ...(report.includeIdentifiers ? [['Identificación laboral adicional',identifiersRows(report)]] : []),
       ['Resumen mensual',monthSummary(report.summary)],
       ['Detalle diario',dailyRows(report.daily)],
       ['Jornadas registradas',report.records.map(r=>({Trabajador:r.staff_name,Fecha:date(r.work_date),'Entrada 1':time(r.actual_start_1),'Salida 1':time(r.actual_end_1),'Entrada 2':time(r.actual_start_2),'Salida 2':time(r.actual_end_2),'Horas realizadas':minutes(r.worked_minutes),'Registrado el':r.submitted_at?new Date(r.submitted_at).toLocaleString('es-ES'):'','Notas':r.notes||''}))],
@@ -69,14 +73,14 @@
   }
   function printReport() {
     if(!report)return;
-    const sections=[['Resumen mensual',monthSummary(report.summary)],['Detalle diario',dailyRows(report.daily)],['Jornadas registradas',report.records.map(r=>({Trabajador:r.staff_name,Fecha:date(r.work_date),'Entrada 1':time(r.actual_start_1),'Salida 1':time(r.actual_end_1),'Entrada 2':time(r.actual_start_2),'Salida 2':time(r.actual_end_2),'Horas realizadas':minutes(r.worked_minutes)}))],['Correcciones',correctionRows(report.corrections)],['Contratos',contractRows(report.contracts)]];
+    const sections=[['Identificación de empresa',companyRows(report.company)],...(report.includeIdentifiers?[['Identificación laboral adicional',identifiersRows(report)]]:[]),['Resumen mensual',monthSummary(report.summary)],['Detalle diario',dailyRows(report.daily)],['Jornadas registradas',report.records.map(r=>({Trabajador:r.staff_name,Fecha:date(r.work_date),'Entrada 1':time(r.actual_start_1),'Salida 1':time(r.actual_end_1),'Entrada 2':time(r.actual_start_2),'Salida 2':time(r.actual_end_2),'Horas realizadas':minutes(r.worked_minutes)}))],['Correcciones',correctionRows(report.corrections)],['Contratos',contractRows(report.contracts)]];
     const html=`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Informe de inspección laboral</title><style>body{font-family:Arial,sans-serif;font-size:11px;color:#243d32}h1{font-size:20px}h2{margin-top:24px;font-size:15px;break-after:avoid}table{border-collapse:collapse;width:100%;font-size:9px}th,td{border:1px solid #ccd9d0;padding:5px;text-align:left;overflow-wrap:anywhere}th{background:#edf5ef}tr{break-inside:avoid}p{line-height:1.4}@page{size:A4 landscape;margin:12mm}</style></head><body><h1>Hípica de Llívia · Informe laboral</h1><p>Trabajador: ${esc(report.staffName)}<br>Período: ${esc(report.from)} a ${esc(report.to)}<br>Generado: ${esc(new Date().toLocaleString('es-ES'))}</p><p>Consulta administrativa. Requiere revisión de integridad e históricos antes de aportación oficial.</p>${sections.map(([name,rows])=>`<h2>${esc(name)}</h2>${rowsTable(rows,rows.length?Object.keys(rows[0]):[])}`).join('')}</body></html>`;
     const w=window.open('','_blank');if(!w){alert('Permite las ventanas emergentes para imprimir el informe.');return;}
     w.document.open();w.document.write(html);w.document.close();w.focus();setTimeout(()=>w.print(),350);
   }
   function exportExcel() {
     if(!report)return;
-    const sheets=[['Resumen',monthSummary(report.summary)],['Diario',dailyRows(report.daily)],['Registros',report.records.map(r=>({Trabajador:r.staff_name,Fecha:date(r.work_date),'Entrada 1':time(r.actual_start_1),'Salida 1':time(r.actual_end_1),'Entrada 2':time(r.actual_start_2),'Salida 2':time(r.actual_end_2),Minutos:r.worked_minutes,Notas:r.notes||''}))],['Correcciones',correctionRows(report.corrections)],['Contratos',contractRows(report.contracts)]];
+    const sheets=[['Empresa',companyRows(report.company)],...(report.includeIdentifiers?[['Identificadores',identifiersRows(report)]]:[]),['Resumen',monthSummary(report.summary)],['Diario',dailyRows(report.daily)],['Registros',report.records.map(r=>({Trabajador:r.staff_name,Fecha:date(r.work_date),'Entrada 1':time(r.actual_start_1),'Salida 1':time(r.actual_end_1),'Entrada 2':time(r.actual_start_2),'Salida 2':time(r.actual_end_2),Minutos:r.worked_minutes,Notas:r.notes||''}))],['Correcciones',correctionRows(report.corrections)],['Contratos',contractRows(report.contracts)]];
     const xmlEsc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
     const cell=v=>`<Cell><Data ss:Type="String">${xmlEsc(v)}</Data></Cell>`;
     const xml=`<?xml version="1.0" encoding="UTF-8"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">${sheets.map(([name,rows])=>`<Worksheet ss:Name="${name}"><Table>${rows.length?`<Row>${Object.keys(rows[0]).map(cell).join('')}</Row>${rows.map(r=>`<Row>${Object.values(r).map(cell).join('')}</Row>`).join('')}`:''}</Table></Worksheet>`).join('')}</Workbook>`;
@@ -85,6 +89,7 @@
   async function load() {
     if(!admin())return;
     const token=++generation,from=$('inspectionFrom').value,to=$('inspectionTo').value,staff=$('inspectionStaff').value||null;
+    const includeIdentifiers=!!$('inspectionIncludeIds')?.checked;
     const msg=$('inspectionMessage');report=null;$('inspectionResult').innerHTML='';
     if(!from||!to||from>to||to>today()||Math.round((new Date(to)-new Date(from))/86400000)>366){msg.textContent='Elige un período válido de hasta 366 días, sin fechas futuras.';return;}
     msg.textContent='Consultando los datos del informe…';
@@ -99,13 +104,23 @@
       if(calls.some(r=>r.error))throw calls.find(r=>r.error).error;
       if(token!==generation||!$('inspectionRoot')?.isConnected)return;
       const [summary,daily,records,corrections]=calls.map(r=>r.data||[]);
+      const companyResult=await db.rpc('admin_get_company_legal_details');
+      if(companyResult.error)throw companyResult.error;
+      const company=companyResult.data?.[0]||null;
       const targetStaff = staff ? staffDirectory.filter(x=>x.staff_user_id===staff) : staffDirectory;
       const employmentResults = await Promise.all(targetStaff.map(x=>db.rpc('admin_get_staff_employment',{p_staff_user_id:x.staff_user_id})));
       if(employmentResults.some(r=>r.error))throw employmentResults.find(r=>r.error).error;
       if(token!==generation||!$('inspectionRoot')?.isConnected)return;
       const contracts=employmentResults.flatMap((r,i)=>(r.data||[]).filter(c=>c.employment_start_date<=to && (!c.employment_end_date||c.employment_end_date>=from)).map(c=>({...c,staff_name:targetStaff[i].full_name})));
       const staffName=staff ? ($('inspectionStaff').selectedOptions[0]?.textContent||'Trabajador') : 'Toda la plantilla';
-      report={from,to,staffName,summary,daily,records,corrections,contracts};
+      let identifiers=[];
+      if(includeIdentifiers){
+        if(!staff)throw new Error('Para incluir identificadores selecciona un único trabajador.');
+        const identifierResult=await db.rpc('admin_get_staff_legal_identifier',{p_staff_user_id:staff});
+        if(identifierResult.error)throw identifierResult.error;
+        identifiers=[{name:staffName,naf:identifierResult.data?.[0]?.social_security_number||''}];
+      }
+      report={from,to,staffName,summary,daily,records,corrections,contracts,company,includeIdentifiers,identifiers};
       msg.textContent='Consulta completada. Revisa los datos antes de exportar.';view();
     }catch(error){console.error('Error informe inspección:',error);if(token===generation)msg.textContent='No se pudo generar el informe: '+(error.message||'Error desconocido');}
   }
@@ -113,7 +128,7 @@
     if(!admin())return;
     generation++;style();state.view='admin';
     const month=today().slice(0,7),first=month+'-01';
-    content.innerHTML=`<main id="inspectionRoot" class="inspection"><button type="button" class="ghost" id="inspectionBack">← Gestión de personal</button><h2>📄 Informe para Inspección de Trabajo</h2><p class="inspection-note">Consulta de solo lectura. Solo administración. El documento requiere revisión de integridad y de los requisitos legales antes de aportarlo oficialmente.</p><section class="inspection-card"><div class="inspection-grid"><label>Trabajador<select id="inspectionStaff"><option value="">Cargando…</option></select></label><label>Desde<input id="inspectionFrom" type="date" value="${first}"></label><label>Hasta<input id="inspectionTo" type="date" max="${today()}" value="${today()}"></label></div><div class="inspection-actions"><button type="button" class="primary" id="inspectionLoad">Generar vista previa</button></div><p id="inspectionMessage" role="status" aria-live="polite"></p></section><div id="inspectionResult"></div></main>`;
+    content.innerHTML=`<main id="inspectionRoot" class="inspection"><button type="button" class="ghost" id="inspectionBack">← Gestión de personal</button><h2>📄 Informe para Inspección de Trabajo</h2><p class="inspection-note">Consulta de solo lectura. Solo administración. El documento requiere revisión de integridad y de los requisitos legales antes de aportarlo oficialmente.</p><section class="inspection-card"><div class="inspection-grid"><label>Trabajador<select id="inspectionStaff"><option value="">Cargando…</option></select></label><label>Desde<input id="inspectionFrom" type="date" value="${first}"></label><label>Hasta<input id="inspectionTo" type="date" max="${today()}" value="${today()}"></label></div><label style="margin-top:12px"><input id="inspectionIncludeIds" type="checkbox" style="width:auto"> Incluir NAF en el expediente completo (solo un trabajador; contiene datos personales)</label><div class="inspection-actions"><button type="button" class="primary" id="inspectionLoad">Generar vista previa</button></div><p id="inspectionMessage" role="status" aria-live="polite"></p></section><div id="inspectionResult"></div></main>`;
     $('inspectionBack').onclick=()=>{generation++;if(typeof window.openStaffManagementMenu==='function')window.openStaffManagementMenu();else if(typeof window.renderStaffHomeV2==='function')window.renderStaffHomeV2();};
     $('inspectionLoad').onclick=load;
     try {
