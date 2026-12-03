@@ -3555,6 +3555,18 @@ window.openAdminBookings = function(filter = 'pending') {
   state.view = 'admin';
   renderAdmin(selectedFilter);
 };
+  /*
+ * Acceso directo al histórico de cobros
+ * desde el nuevo inicio del personal.
+ */
+window.openAdminChargeHistory = function () {
+  if (!isAdmin()) {
+    toast('No tienes permisos para consultar cobros.');
+    return;
+  }
+
+  openChargeHistory();
+};
   const originalSetView = setView;
   setView = function(v) {
     if (v !== 'admin') return originalSetView(v);
