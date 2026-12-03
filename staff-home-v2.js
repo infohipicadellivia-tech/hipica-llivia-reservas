@@ -3,23 +3,17 @@
 
   /*
    * HÍPICA DE LLÍVIA
-   * DASHBOARD COMPARTIDO V3.5
+   * DASHBOARD COMPARTIDO V3.6
    *
-   * PERSONAL Y ADMINISTRACIÓN
+   * Personal y Administración.
    *
-   * Recupera:
-   * - Marcar avisos como leídos
-   * - Abrir detalle desde Agenda
-   * - Gestionar reservas pendientes
+   * Agenda agrupada por actividad y horario.
+   * Participantes efectivos.
+   * Grupos de reserva.
+   * Menores.
+   * Consentimientos.
    *
-   * Conserva:
-   * - Filtros por alert_type
-   * - Control horario
-   * - Avisos de jornadas pendientes
-   * - Barra inferior
-   * - Navegación V3
-   *
-   * No duplica la lógica de reservas.
+   * Conserva las funcionalidades V3.5.
    */
 
   const ROLES = ['staff', 'admin'];
@@ -28,6 +22,11 @@
     'booking_confirmed',
     'booking_created_confirmed',
     'booking_reminder_24h'
+  ];
+
+  const RESOLVED_CONSENTS = [
+    'accepted',
+    'accepted_paper'
   ];
 
   /*
@@ -42,17 +41,13 @@
   }
 
   function isAdmin() {
-    return (
-      allowed() &&
-      state.profile.role === 'admin'
-    );
+    return allowed() &&
+      state.profile.role === 'admin';
   }
 
   function isWorker() {
-    return (
-      allowed() &&
-      state.profile.role === 'staff'
-    );
+    return allowed() &&
+      state.profile.role === 'staff';
   }
 
   /*
@@ -86,11 +81,7 @@
     const action = window[name];
 
     if (typeof action !== 'function') {
-      console.warn(
-        'Módulo no disponible:',
-        name
-      );
-
+      console.warn('Módulo no disponible:', name);
       notify('Este módulo no está disponible.');
       return false;
     }
@@ -98,10 +89,7 @@
     try {
       const result = action(...args);
 
-      if (
-        result &&
-        typeof result.catch === 'function'
-      ) {
+      if (result && typeof result.catch === 'function') {
         result.catch(error => {
           console.error(
             'Error abriendo módulo:',
@@ -127,11 +115,25 @@
     }
   }
 
-  function localDateKey(date) {
+  function madridDateKey(value) {
+    const parts = new Intl.DateTimeFormat(
+      'en-GB',
+      {
+        timeZone: 'Europe/Madrid',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }
+    ).formatToParts(new Date(value));
+
+    const values = Object.fromEntries(
+      parts.map(part => [part.type, part.value])
+    );
+
     return [
-      date.getFullYear(),
-      String(date.getMonth() + 1).padStart(2, '0'),
-      String(date.getDate()).padStart(2, '0')
+      values.year,
+      values.month,
+      values.day
     ].join('-');
   }
 
@@ -187,78 +189,159 @@
     });
   }
 
-  /*
-   * FECHAS DEL DÍA EN EUROPE/MADRID
-   */
+  function safeNumber(value, fallback = 0) {
+    const number = Number(value);
 
-  function getTodayRange() {
-    const now = new Date();
-
-    const parts = new Intl.DateTimeFormat(
-      'en-CA',
-      {
-        timeZone: 'Europe/Madrid',
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit'
-      }
-    ).formatToParts(now);
-
-    const values = Object.fromEntries(
-      parts.map(part => [
-        part.type,
-        part.value
-      ])
-    );
-
-    const dateKey = [
-      values.year,
-      values.month,
-      values.day
-    ].join('-');
-
-    return dateKey;
+    return Number.isFinite(number) && number >= 0
+      ? number
+      : fallback;
   }
 
   /*
-   * ABRIR DETALLE DESDE EL INICIO
+   * DETALLE DE RESERVA
    */
 
   function openBookingFromHome(bookingId) {
     if (!bookingId) {
-      return notify(
-        'No se pudo identificar la reserva.'
-      );
-    }
-
-    if (
-      typeof window.openBookingDetailFromHome ===
-      'function'
-    ) {
-      openModule(
-        'openBookingDetailFromHome',
-        bookingId
-      );
-
+      notify('No se pudo identificar la reserva.');
       return;
     }
 
-    notify(
-      'No se ha cargado el detalle de reservas.'
+    openModule(
+      'openBookingDetailFromHome',
+      bookingId
     );
   }
 
+  function openPendingManagement() {
+    openModule('openAdminBookings', 'pending');
+  }
+
   /*
-   * GESTIÓN DE RESERVAS
-   *
-   * Reutilizamos admin.js.
+   * ESTILOS ESPECÍFICOS DE AGENDA
    */
 
-  function openPendingManagement() {
-    openModule(
-      'openAdminBookings',
-      'pending'
-    );
+  function installAgendaStyles() {
+    if (
+      document.getElementById(
+        'staffAgendaV36Styles'
+      )
+    ) {
+      return;
+    }
+
+    const style = document.createElement('style');
+
+    style.id = 'staffAgendaV36Styles';
+
+    style.textContent = `
+      .staff-agenda-session {
+        margin: 14px 0;
+        padding: 15px;
+        background: #f7f9f7;
+        border: 1px solid #e5ede7;
+        border-radius: 16px;
+      }
+
+      .staff-agenda-session h4 {
+        margin: 0 0 10px;
+        color: #214d3d;
+        font-size: 17px;
+      }
+
+      .staff-agenda-metrics {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        margin: 12px 0;
+      }
+
+      .staff-agenda-metric {
+        background: white;
+        border: 1px solid #e5ede7;
+        border-radius: 11px;
+        padding: 10px;
+        font-size: 13px;
+      }
+
+      .staff-agenda-metric strong {
+        display: block;
+        color: #214d3d;
+        font-size: 19px;
+      }
+
+      .staff-agenda-consents {
+        margin: 10px 0;
+        padding: 11px;
+        border-radius: 11px;
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .staff-agenda-consents.complete {
+        background: #daf6e5;
+        color: #176b3a;
+      }
+
+      .staff-agenda-consents.pending {
+        background: #fff1c7;
+        color: #805600;
+      }
+
+      .staff-agenda-consents.review {
+        background: #fde1e1;
+        color: #8f1d1d;
+      }
+
+      .staff-agenda-consents.unknown {
+        background: #e8edf0;
+        color: #46525b;
+      }
+
+      .staff-agenda-groups {
+        margin-top: 12px;
+      }
+
+      .staff-agenda-groups summary {
+        cursor: pointer;
+        color: #214d3d;
+        font-weight: 750;
+        padding: 10px 0;
+      }
+
+      .staff-agenda-group {
+        background: white;
+        border: 1px solid #e5ede7;
+        border-radius: 12px;
+        padding: 12px;
+        margin-top: 9px;
+      }
+
+      .staff-agenda-group strong {
+        color: #214d3d;
+      }
+
+      .staff-agenda-group .secondary {
+        margin-top: 10px;
+      }
+
+      .staff-agenda-group .muted {
+        font-size: 13px;
+        margin-top: 5px;
+      }
+
+      @media (max-width: 360px) {
+        .staff-agenda-session {
+          padding: 11px;
+        }
+
+        .staff-agenda-metric {
+          padding: 8px;
+        }
+      }
+    `;
+
+    document.head.appendChild(style);
   }
 
   /*
@@ -269,45 +352,34 @@
     if (!allowed()) return;
 
     window.staffManagementMenuActive = false;
-
     state.view = 'admin';
+
+    installAgendaStyles();
 
     const name = (
       state.profile?.full_name || 'Personal'
     ).split(' ')[0];
 
-    const title =
-      document.getElementById('pageTitle');
+    const title = document.getElementById('pageTitle');
 
-    if (title) {
-      title.textContent = 'Inicio';
-    }
+    if (title) title.textContent = 'Inicio';
 
-    const dateLabel =
-      new Date().toLocaleDateString(
-        'es-ES',
-        {
-          weekday: 'long',
-          day: 'numeric',
-          month: 'long',
-          timeZone: 'Europe/Madrid'
-        }
-      );
-
-    /*
-     * HORARIO EXCLUSIVO STAFF
-     */
+    const dateLabel = new Date().toLocaleDateString(
+      'es-ES',
+      {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        timeZone: 'Europe/Madrid'
+      }
+    );
 
     const workerHoursHtml = isWorker()
       ? `
         <section class="staff-home-section">
-
           <h3>🕒 Horario de hoy</h3>
 
-          <div
-            id="staffHomeTodayHours"
-            class="muted"
-          >
+          <div id="staffHomeTodayHours" class="muted">
             Cargando horario…
           </div>
 
@@ -318,29 +390,22 @@
           >
             Registrar jornada
           </button>
-
         </section>
       `
       : '';
 
-    /*
-     * ADMINISTRACIÓN
-     */
-
     const adminToolsHtml = isAdmin()
       ? `
         <section class="staff-home-section">
-
           <h3>⚙️ Administración</h3>
 
           <div class="staff-home-actions">
-
             <button
               id="adminHomePersonnel"
               class="secondary"
               type="button"
             >
-              👥 Gestión de personal
+              Gestión de personal
             </button>
 
             <button
@@ -349,27 +414,18 @@
               type="button"
               disabled
             >
-              📊 Informes de actividad
+              Informes de actividad
             </button>
-
           </div>
-
         </section>
       `
       : '';
-
-    /*
-     * CONTENIDO
-     */
 
     content.innerHTML = `
       <div class="staff-home-v2">
 
         <section class="staff-home-hero">
-
-          <h2>
-            ¡Hola, ${safeHtml(name)}!
-          </h2>
+          <h2>¡Hola, ${safeHtml(name)}!</h2>
 
           <p>
             ${
@@ -380,15 +436,11 @@
           </p>
 
           <p>${safeHtml(dateLabel)}</p>
-
         </section>
 
         ${workerHoursHtml}
 
-        <!-- AGENDA -->
-
         <section class="staff-home-section">
-
           <h3>📅 Agenda de hoy</h3>
 
           <div id="staffHomeAgenda">
@@ -396,7 +448,6 @@
           </div>
 
           <div class="staff-home-actions">
-
             <button
               id="staffHomeCalendar"
               class="secondary"
@@ -412,15 +463,10 @@
             >
               + Nueva reserva
             </button>
-
           </div>
-
         </section>
 
-        <!-- AVISOS -->
-
         <section class="staff-home-section">
-
           <h3>🔔 Avisos</h3>
 
           <div
@@ -446,13 +492,12 @@
           }
 
           <div class="staff-home-actions">
-
             <button
               id="staffHomeOpenAlerts"
               class="secondary"
               type="button"
             >
-              🔔 Ver bandeja de avisos
+              Ver bandeja de avisos
             </button>
 
             ${
@@ -463,20 +508,15 @@
                     class="secondary hidden"
                     type="button"
                   >
-                    🕒 Gestión de personal
+                    Gestión de personal
                   </button>
                 `
                 : ''
             }
-
           </div>
-
         </section>
 
-        <!-- RESERVAS PENDIENTES -->
-
         <section class="staff-home-section">
-
           <h3>🟠 Reservas pendientes</h3>
 
           <div id="staffHomePending">
@@ -484,7 +524,6 @@
           </div>
 
           <div class="staff-home-actions">
-
             <button
               id="staffHomeAllBookings"
               class="secondary"
@@ -500,9 +539,7 @@
             >
               Ver confirmadas
             </button>
-
           </div>
-
         </section>
 
         ${adminToolsHtml}
@@ -510,14 +547,8 @@
       </div>
     `;
 
-    /*
-     * ACCIONES COMUNES
-     */
-
     const timeButton =
-      document.getElementById(
-        'staffHomeTime'
-      );
+      document.getElementById('staffHomeTime');
 
     if (timeButton) {
       timeButton.onclick = () =>
@@ -546,57 +577,34 @@
     document.getElementById(
       'staffHomeAllBookings'
     ).onclick = () =>
-      openModule(
-        'openAdminBookings',
-        'all'
-      );
+      openModule('openAdminBookings', 'all');
 
     document.getElementById(
       'staffHomeConfirmed'
     ).onclick = () =>
-      openModule(
-        'openAdminBookings',
-        'confirmed'
-      );
-
-    /*
-     * ACCIONES ADMINISTRATIVAS
-     */
+      openModule('openAdminBookings', 'confirmed');
 
     if (isAdmin()) {
-
-      const personnel =
-        document.getElementById(
-          'adminHomePersonnel'
-        );
+      const personnel = document.getElementById(
+        'adminHomePersonnel'
+      );
 
       if (personnel) {
         personnel.onclick = () =>
-          openModule(
-            'openStaffManagementMenu'
-          );
+          openModule('openStaffManagementMenu');
       }
 
-      const timeAlerts =
-        document.getElementById(
-          'adminHomeTimeAlertsButton'
-        );
+      const timeAlerts = document.getElementById(
+        'adminHomeTimeAlertsButton'
+      );
 
       if (timeAlerts) {
         timeAlerts.onclick = () =>
-          openModule(
-            'openStaffManagementMenu'
-          );
+          openModule('openStaffManagementMenu');
       }
     }
 
-    /*
-     * CARGAR DATOS
-     */
-
-    if (isWorker()) {
-      loadTodayHours();
-    }
+    if (isWorker()) loadTodayHours();
 
     loadTodayAgenda();
     loadUnifiedAlerts();
@@ -604,35 +612,31 @@
   }
 
   /*
-   * HORARIO DE HOY
+   * HORARIO DEL TRABAJADOR
    */
 
   async function loadTodayHours() {
     if (!isWorker()) return;
 
-    const box =
-      document.getElementById(
-        'staffHomeTodayHours'
-      );
+    const box = document.getElementById(
+      'staffHomeTodayHours'
+    );
 
     if (!box) return;
 
-    const dateKey = getTodayRange();
+    const dateKey = madridDateKey(new Date());
 
     try {
       const { data, error } = await db.rpc(
         'staff_get_my_week_control',
-        {
-          p_week_date: dateKey
-        }
+        { p_week_date: dateKey }
       );
 
       if (error) throw error;
 
       const row = (data || []).find(
         item =>
-          String(item.work_date).slice(0, 10) ===
-          dateKey
+          String(item.work_date).slice(0, 10) === dateKey
       );
 
       if (!box.isConnected) return;
@@ -651,36 +655,25 @@
         };
 
         box.textContent =
-          labels[row.day_type] ||
-          'Día no laborable';
+          labels[row.day_type] || 'Día no laborable';
 
         return;
       }
 
       const shortTime = value =>
-        value
-          ? String(value).slice(0, 5)
-          : '';
+        value ? String(value).slice(0, 5) : '';
 
-      const start1 =
-        shortTime(row.expected_start_1);
-
-      const end1 =
-        shortTime(row.expected_end_1);
+      const start1 = shortTime(row.expected_start_1);
+      const end1 = shortTime(row.expected_end_1);
 
       if (!start1 || !end1) {
-        box.textContent =
-          'Sin horario previsto.';
+        box.textContent = 'Sin horario previsto.';
         return;
       }
 
-      let hours =
-        `${start1} – ${end1}`;
+      let hours = `${start1} – ${end1}`;
 
-      if (
-        row.expected_start_2 &&
-        row.expected_end_2
-      ) {
+      if (row.expected_start_2 && row.expected_end_2) {
         hours +=
           ' · ' +
           shortTime(row.expected_start_2) +
@@ -688,14 +681,10 @@
           shortTime(row.expected_end_2);
       }
 
-      box.textContent =
-        'Horario previsto: ' + hours;
+      box.textContent = 'Horario previsto: ' + hours;
 
     } catch (error) {
-      console.error(
-        'Error cargando horario:',
-        error
-      );
+      console.error('Error cargando horario:', error);
 
       if (box.isConnected) {
         box.textContent =
@@ -705,29 +694,302 @@
   }
 
   /*
-   * AGENDA DE HOY
+   * CONSENTIMIENTOS DE UNA RESERVA
    *
-   * Recuperamos Ver detalle.
+   * Nunca interpretamos un error como
+   * consentimiento completo.
+   */
+
+  async function loadBookingConsentStatus(bookingId) {
+    if (!bookingId) {
+      return {
+        verified: false,
+        error: true
+      };
+    }
+
+    try {
+      const { data, error } = await db.rpc(
+        'get_booking_liability_status',
+        {
+          p_booking_id: bookingId
+        }
+      );
+
+      if (error) throw error;
+
+      const rows = data || [];
+
+      return {
+        verified: true,
+        error: false,
+        rows
+      };
+
+    } catch (error) {
+      console.error(
+        'Error consultando consentimientos:',
+        bookingId,
+        error
+      );
+
+      return {
+        verified: false,
+        error: true
+      };
+    }
+  }
+
+  /*
+   * PARTICIPANTES DE LAS RESERVAS DE HOY
+   */
+
+  async function loadTodayParticipants(bookingIds) {
+    if (!bookingIds.length) return [];
+
+    const { data, error } = await db
+      .from('booking_participants')
+      .select(
+        'booking_id,full_name,is_minor,age'
+      )
+      .in('booking_id', bookingIds);
+
+    if (error) throw error;
+
+    return data || [];
+  }
+
+  /*
+   * RESUMEN DE UN GRUPO
+   */
+
+  function summarizeBookingGroup(
+    booking,
+    participants,
+    consentResult
+  ) {
+    const listedParticipants =
+      participants.filter(
+        person =>
+          person.booking_id === booking.booking_id
+      );
+
+    const expectedCount = Math.max(
+      listedParticipants.length,
+      safeNumber(booking.participant_count, 1)
+    );
+
+    if (
+      !consentResult.verified ||
+      !Array.isArray(consentResult.rows)
+    ) {
+      return {
+        booking,
+        participants: expectedCount,
+        minors: null,
+        covered: null,
+        status: 'unknown',
+        label: 'Consentimientos sin comprobar'
+      };
+    }
+
+    const consents = consentResult.rows;
+
+    /*
+     * Sin filas no significa que
+     * todos los consentimientos estén completos.
+     */
+
+    if (!consents.length) {
+      return {
+        booking,
+        participants: expectedCount,
+        minors: null,
+        covered: null,
+        status: 'unknown',
+        label: 'Sin datos de consentimientos'
+      };
+    }
+
+    const notParticipating = consents.filter(
+      item =>
+        item.consent_status === 'not_participating'
+    );
+
+    const effectiveConsents = consents.filter(
+      item =>
+        item.consent_status !== 'not_participating'
+    );
+
+    const effectiveCount = Math.max(
+      0,
+      expectedCount - notParticipating.length
+    );
+
+    const covered = effectiveConsents.filter(
+      item =>
+        RESOLVED_CONSENTS.includes(
+          item.consent_status
+        )
+    ).length;
+
+    const hasIdentityIssue = effectiveConsents.some(
+      item =>
+        [
+          'identity_required',
+          'document_not_active'
+        ].includes(item.consent_status)
+    );
+
+    const missingRows =
+      effectiveConsents.length < effectiveCount;
+
+    /*
+     * Menores efectivos.
+     *
+     * Si no podemos vincular de forma
+     * fiable una no participación al listado
+     * individual, evitamos inventar el total.
+     */
+
+    let minors = listedParticipants.filter(
+      person => person.is_minor
+    ).length;
+
+    if (notParticipating.length) {
+      const minorExcluded = notParticipating.filter(
+        item => item.is_minor === true
+      ).length;
+
+      minors = Math.max(0, minors - minorExcluded);
+    }
+
+    let status = 'complete';
+    let label = 'Consentimientos completos';
+
+    if (hasIdentityIssue) {
+      status = 'review';
+      label = 'Revisar documentación';
+    } else if (
+      missingRows ||
+      covered < effectiveCount
+    ) {
+      status = 'pending';
+      label = 'Consentimientos pendientes';
+    }
+
+    return {
+      booking,
+      participants: effectiveCount,
+      minors,
+      covered,
+      status,
+      label
+    };
+  }
+
+  /*
+   * ESTADO GLOBAL DE LA ACTIVIDAD
+   */
+
+  function summarizeSession(groups) {
+    const totalParticipants = groups.reduce(
+      (sum, group) =>
+        sum + group.participants,
+      0
+    );
+
+    const minorsKnown = groups.every(
+      group => group.minors !== null
+    );
+
+    const totalMinors = minorsKnown
+      ? groups.reduce(
+          (sum, group) =>
+            sum + group.minors,
+          0
+        )
+      : null;
+
+    const allVerified = groups.every(
+      group =>
+        group.covered !== null
+    );
+
+    const totalCovered = allVerified
+      ? groups.reduce(
+          (sum, group) =>
+            sum + group.covered,
+          0
+        )
+      : null;
+
+    let status = 'complete';
+    let label = 'Consentimientos completos';
+
+    if (
+      groups.some(group =>
+        group.status === 'review'
+      )
+    ) {
+      status = 'review';
+      label = 'Revisar documentación';
+    } else if (
+      groups.some(group =>
+        group.status === 'unknown'
+      )
+    ) {
+      status = 'unknown';
+      label = 'Consentimientos sin comprobar';
+    } else if (
+      groups.some(group =>
+        group.status === 'pending'
+      )
+    ) {
+      status = 'pending';
+      label = 'Consentimientos pendientes';
+    }
+
+    return {
+      totalParticipants,
+      totalMinors,
+      totalCovered,
+      status,
+      label
+    };
+  }
+
+  /*
+   * AGENDA DE HOY V3.6
    */
 
   async function loadTodayAgenda() {
     if (!allowed()) return;
 
-    const box =
-      document.getElementById(
-        'staffHomeAgenda'
-      );
+    const box = document.getElementById(
+      'staffHomeAgenda'
+    );
 
     if (!box) return;
 
-    const today = new Date();
+    const todayKey = madridDateKey(new Date());
 
-    today.setHours(0, 0, 0, 0);
+    /*
+     * Consultamos un intervalo amplio
+     * y filtramos por fecha de Madrid.
+     *
+     * Así evitamos errores al cambiar
+     * entre horario de verano e invierno.
+     */
 
-    const tomorrow = new Date(today);
+    const now = new Date();
 
-    tomorrow.setDate(
-      tomorrow.getDate() + 1
+    const from = new Date(
+      now.getTime() - 48 * 3600000
+    );
+
+    const to = new Date(
+      now.getTime() + 48 * 3600000
     );
 
     try {
@@ -738,23 +1000,21 @@
           'pending',
           'confirmed'
         ])
-        .gte(
-          'starts_at',
-          today.toISOString()
-        )
-        .lt(
-          'starts_at',
-          tomorrow.toISOString()
-        )
-        .order(
-          'starts_at',
-          { ascending: true }
-        );
+        .gte('starts_at', from.toISOString())
+        .lt('starts_at', to.toISOString())
+        .order('starts_at', {
+          ascending: true
+        });
 
       if (error) throw error;
+
       if (!box.isConnected) return;
 
-      const bookings = data || [];
+      const bookings = (data || []).filter(
+        booking =>
+          madridDateKey(booking.starts_at) ===
+          todayKey
+      );
 
       if (!bookings.length) {
         box.innerHTML = `
@@ -765,75 +1025,256 @@
         return;
       }
 
-      box.innerHTML = bookings.map(booking => `
-        <article class="home-booking">
-
-          <div class="home-booking-title">
-            ${safeHtml(
-              booking.service_name ||
-              'Actividad'
-            )}
-          </div>
-
-          <div class="home-booking-date">
-            🕒 ${formatHour(
-              booking.starts_at
-            )}
-
-            · ${safeHtml(
-              booking.client_name ||
-              'Cliente'
-            )}
-
-            · ${Number(
-              booking.participant_count || 1
-            )} participante(s)
-          </div>
-
-          <span class="status ${
-            booking.status === 'confirmed'
-              ? 'confirmed'
-              : 'pending'
-          }">
-            ${
-              booking.status === 'confirmed'
-                ? 'Confirmada'
-                : 'Solicitada'
-            }
-          </span>
-
-          <div class="admin-actions">
-
-            <button
-              class="secondary"
-              type="button"
-              data-home-booking-detail="${
-                safeHtml(
-                  booking.booking_id || ''
-                )
-              }"
-            >
-              👁️ Ver detalle
-            </button>
-
-          </div>
-
-        </article>
-      `).join('');
+      const bookingIds = bookings
+        .map(booking => booking.booking_id)
+        .filter(Boolean);
 
       /*
-       * ABRIR FICHA EXISTENTE
+       * Consultas de participantes y
+       * consentimientos.
+       */
+
+      const [
+        participantsResult,
+        ...consentResults
+      ] = await Promise.all([
+        loadTodayParticipants(bookingIds),
+
+        ...bookings.map(booking =>
+          loadBookingConsentStatus(
+            booking.booking_id
+          )
+        )
+      ].map(async promise => {
+        try {
+          return await promise;
+        } catch (error) {
+          console.error(error);
+          return null;
+        }
+      }));
+
+      if (!box.isConnected) return;
+
+      const participants =
+        participantsResult || [];
+
+      const groups = bookings.map(
+        (booking, index) => {
+          return summarizeBookingGroup(
+            booking,
+            participants,
+            consentResults[index] || {
+              verified: false,
+              error: true
+            }
+          );
+        }
+      );
+
+      /*
+       * AGRUPAR POR ACTIVIDAD Y FRANJA.
+       *
+       * No agrupamos únicamente por hora.
+       */
+
+      const sessions = new Map();
+
+      groups.forEach(group => {
+        const booking = group.booking;
+
+        const serviceKey =
+          booking.service_id ||
+          booking.service_name ||
+          'actividad';
+
+        const key = [
+          serviceKey,
+          booking.starts_at
+        ].join('|');
+
+        if (!sessions.has(key)) {
+          sessions.set(key, {
+            serviceName:
+              booking.service_name ||
+              'Actividad',
+
+            startsAt:
+              booking.starts_at,
+
+            duration:
+              booking.duration_minutes,
+
+            groups: []
+          });
+        }
+
+        sessions.get(key).groups.push(group);
+      });
+
+      /*
+       * RENDERIZAR SESIONES
+       */
+
+      box.innerHTML = [
+        ...sessions.values()
+      ].map(session => {
+        const summary =
+          summarizeSession(session.groups);
+
+        const hasIssues =
+          summary.status !== 'complete';
+
+        const consentText =
+          summary.totalCovered === null
+            ? 'Sin comprobar'
+            : `${summary.totalCovered}/${summary.totalParticipants}`;
+
+        return `
+          <article class="staff-agenda-session">
+
+            <h4>
+              ${formatHour(session.startsAt)}
+              · ${safeHtml(session.serviceName)}
+            </h4>
+
+            <div class="muted">
+              ${
+                safeNumber(session.duration)
+                  ? `${safeNumber(session.duration)} minutos`
+                  : ''
+              }
+            </div>
+
+            <div class="staff-agenda-metrics">
+
+              <div class="staff-agenda-metric">
+                <strong>
+                  ${summary.totalParticipants}
+                </strong>
+                Participantes efectivos
+              </div>
+
+              <div class="staff-agenda-metric">
+                <strong>
+                  ${session.groups.length}
+                </strong>
+                Grupos de reserva
+              </div>
+
+              <div class="staff-agenda-metric">
+                <strong>
+                  ${
+                    summary.totalMinors === null
+                      ? '—'
+                      : summary.totalMinors
+                  }
+                </strong>
+                Menores
+              </div>
+
+              <div class="staff-agenda-metric">
+                <strong>
+                  ${consentText}
+                </strong>
+                Consentimientos
+              </div>
+
+            </div>
+
+            <div class="
+              staff-agenda-consents
+              ${summary.status}
+            ">
+              ${
+                summary.status === 'complete'
+                  ? '🟢'
+                  : summary.status === 'pending'
+                    ? '🟠'
+                    : summary.status === 'review'
+                      ? '🔴'
+                      : '⚪'
+              }
+
+              ${safeHtml(summary.label)}
+            </div>
+
+            <details
+              class="staff-agenda-groups"
+              ${hasIssues ? 'open' : ''}
+            >
+
+              <summary>
+                Ver grupos
+                (${session.groups.length})
+              </summary>
+
+              ${session.groups.map(group => `
+                <div class="staff-agenda-group">
+
+                  <strong>
+                    ${safeHtml(
+                      group.booking.client_name ||
+                      'Cliente'
+                    )}
+                  </strong>
+
+                  <div class="muted">
+                    ${group.participants}
+                    participante(s)
+                    ·
+                    ${
+                      group.minors === null
+                        ? 'Menores sin comprobar'
+                        : `${group.minors} menor(es)`
+                    }
+                  </div>
+
+                  <div class="
+                    staff-agenda-consents
+                    ${group.status}
+                  ">
+                    ${safeHtml(group.label)}
+
+                    ${
+                      group.covered !== null
+                        ? ` · ${group.covered}/${group.participants}`
+                        : ''
+                    }
+                  </div>
+
+                  <button
+                    class="secondary"
+                    type="button"
+                    data-home-booking-detail="${
+                      safeHtml(
+                        group.booking.booking_id || ''
+                      )
+                    }"
+                  >
+                    Ver detalle
+                  </button>
+
+                </div>
+              `).join('')}
+
+            </details>
+
+          </article>
+        `;
+      }).join('');
+
+      /*
+       * ABRIR DETALLE
        */
 
       box.querySelectorAll(
         '[data-home-booking-detail]'
       ).forEach(button => {
-
         button.onclick = () =>
           openBookingFromHome(
             button.dataset.homeBookingDetail
           );
-
       });
 
     } catch (error) {
@@ -852,38 +1293,27 @@
   /*
    * AVISOS UNIFICADOS
    *
-   * Recuperamos Marcar como leído.
+   * Conservamos la funcionalidad V3.5.
    */
 
   async function loadUnifiedAlerts() {
     if (!allowed()) return;
 
-    const box =
-      document.getElementById(
-        'staffHomeAlerts'
-      );
+    const box = document.getElementById(
+      'staffHomeAlerts'
+    );
 
-    const summary =
-      document.getElementById(
-        'staffHomeAlertSummary'
-      );
+    const summary = document.getElementById(
+      'staffHomeAlertSummary'
+    );
 
-    const timeBox =
-      document.getElementById(
-        'adminHomeTimeAlerts'
-      );
+    const timeBox = document.getElementById(
+      'adminHomeTimeAlerts'
+    );
 
     if (!box || !summary) return;
 
     const adminMode = isAdmin();
-
-    /*
-     * Excluir avisos rutinarios.
-     *
-     * También admitimos alert_type NULL
-     * para no ocultar avisos antiguos
-     * sin clasificación.
-     */
 
     let operationalQuery = db
       .from('operational_alerts')
@@ -895,10 +1325,9 @@
       .or(
         `alert_type.is.null,alert_type.not.in.(${EXCLUDED_ALERT_TYPES.join(',')})`
       )
-      .order(
-        'created_at',
-        { ascending: false }
-      )
+      .order('created_at', {
+        ascending: false
+      })
       .limit(3);
 
     if (!adminMode) {
@@ -909,9 +1338,7 @@
         );
     }
 
-    const requests = [
-      operationalQuery
-    ];
+    const requests = [operationalQuery];
 
     if (adminMode) {
       requests.push(
@@ -930,12 +1357,7 @@
     let operationalOk = false;
     let timeOk = !adminMode;
 
-    /*
-     * AVISOS OPERATIVOS
-     */
-
-    const operationalResult =
-      results[0];
+    const operationalResult = results[0];
 
     if (
       operationalResult.status === 'fulfilled' &&
@@ -943,11 +1365,8 @@
     ) {
       operationalOk = true;
 
-      const response =
-        operationalResult.value;
-
-      const alerts =
-        response.data || [];
+      const response = operationalResult.value;
+      const alerts = response.data || [];
 
       operationalCount =
         response.count ?? alerts.length;
@@ -960,9 +1379,7 @@
             ✅ No hay avisos relevantes pendientes.
           </p>
         `;
-
       } else {
-
         box.innerHTML = alerts.map(alert => `
           <article class="home-booking">
 
@@ -973,24 +1390,18 @@
                   : '👤'
               }
 
-              ${safeHtml(
-                alert.title || 'Aviso'
-              )}
+              ${safeHtml(alert.title || 'Aviso')}
             </div>
 
             <div class="muted">
-              ${safeHtml(
-                alert.message || ''
-              )}
+              ${safeHtml(alert.message || '')}
             </div>
 
             <div
               class="home-booking-date"
               style="margin-top:7px"
             >
-              ${formatDateTime(
-                alert.created_at
-              )}
+              ${formatDateTime(alert.created_at)}
             </div>
 
             <span class="status pending">
@@ -998,7 +1409,6 @@
             </span>
 
             <div class="admin-actions">
-
               <button
                 class="ghost"
                 type="button"
@@ -1008,31 +1418,23 @@
               >
                 ✓ Marcar como leído
               </button>
-
             </div>
 
           </article>
         `).join('');
       }
 
-      /*
-       * MARCAR AVISO COMO GESTIONADO
-       */
-
       box.querySelectorAll(
         '[data-home-alert-read]'
       ).forEach(button => {
-
         button.onclick = async () => {
-
           const alertId =
             button.dataset.homeAlertRead;
 
           if (!alertId) return;
 
           button.disabled = true;
-          button.textContent =
-            'Marcando…';
+          button.textContent = 'Marcando…';
 
           const { error } = await db.rpc(
             'admin_set_alert_status',
@@ -1057,21 +1459,13 @@
             );
           }
 
-          notify(
-            'Aviso marcado como leído.'
-          );
-
-          /*
-           * Recargar avisos y contador
-           * sin reconstruir el Dashboard.
-           */
+          notify('Aviso marcado como leído.');
 
           await loadUnifiedAlerts();
         };
       });
 
     } else {
-
       console.error(
         'Error cargando avisos:',
         operationalResult.status === 'fulfilled'
@@ -1090,9 +1484,7 @@
      */
 
     if (adminMode && timeBox) {
-
-      const timeResult =
-        results[1];
+      const timeResult = results[1];
 
       if (
         timeResult?.status === 'fulfilled' &&
@@ -1114,11 +1506,8 @@
               de registrar en el periodo consultado.
             </p>
           `;
-
         } else {
-
-          const visible =
-            missing.slice(0, 3);
+          const visible = missing.slice(0, 3);
 
           timeBox.innerHTML = `
             <div
@@ -1136,27 +1525,20 @@
 
                 <div class="home-booking-title">
                   ⚠️ ${safeHtml(
-                    item.full_name ||
-                    'Trabajador'
+                    item.full_name || 'Trabajador'
                   )}
                 </div>
 
                 <div class="home-booking-date">
-                  📅 ${formatWorkDate(
-                    item.work_date
-                  )}
-
+                  📅 ${formatWorkDate(item.work_date)}
                   · ${Math.round(
-                    Number(
-                      item.expected_minutes || 0
-                    )
+                    safeNumber(item.expected_minutes)
                   )} minutos previstos
                 </div>
 
                 <span class="status pending">
                   ${
-                    item.issue_type ===
-                    'partial_absence'
+                    item.issue_type === 'partial_absence'
                       ? 'Permiso parcial sin registro'
                       : 'Jornada sin registrar'
                   }
@@ -1169,29 +1551,24 @@
               timeCount > visible.length
                 ? `
                   <p class="muted">
-                    Y ${
-                      timeCount - visible.length
-                    } jornada(s) más.
+                    Y ${timeCount - visible.length}
+                    jornada(s) más.
                   </p>
                 `
                 : ''
             }
           `;
 
-          const button =
-            document.getElementById(
-              'adminHomeTimeAlertsButton'
-            );
+          const button = document.getElementById(
+            'adminHomeTimeAlertsButton'
+          );
 
           if (button) {
-            button.classList.remove(
-              'hidden'
-            );
+            button.classList.remove('hidden');
           }
         }
 
       } else {
-
         console.error(
           'Error consultando control horario:',
           timeResult?.status === 'fulfilled'
@@ -1213,27 +1590,20 @@
     if (!summary.isConnected) return;
 
     if (operationalOk && timeOk) {
-
       const total =
         operationalCount + timeCount;
 
       if (total === 0) {
         summary.innerHTML = `
-          <strong>
-            ✅ Todo al día
-          </strong>
-
+          <strong>✅ Todo al día</strong>
           <div>
             No hay avisos relevantes pendientes.
           </div>
         `;
-
       } else {
-
         summary.innerHTML = `
           <strong>
-            🔔 ${total}
-            aviso(s) pendiente(s)
+            🔔 ${total} aviso(s) pendiente(s)
           </strong>
 
           <div style="margin-top:6px">
@@ -1253,17 +1623,11 @@
           }
         `;
       }
-
     } else {
-
       summary.innerHTML = `
-        <strong>
-          ⚠️ Consulta incompleta
-        </strong>
-
+        <strong>⚠️ Consulta incompleta</strong>
         <div>
-          No se han podido comprobar
-          todos los avisos.
+          No se han podido comprobar todos los avisos.
         </div>
       `;
     }
@@ -1271,17 +1635,14 @@
 
   /*
    * RESERVAS PENDIENTES
-   *
-   * Recuperamos Gestionar reserva.
    */
 
   async function loadStaffPendingBookings() {
     if (!allowed()) return;
 
-    const box =
-      document.getElementById(
-        'staffHomePending'
-      );
+    const box = document.getElementById(
+      'staffHomePending'
+    );
 
     if (!box) return;
 
@@ -1293,17 +1654,15 @@
           'pending',
           'pending_guarantee'
         ])
-        .order(
-          'starts_at',
-          { ascending: true }
-        )
+        .order('starts_at', {
+          ascending: true
+        })
         .limit(5);
 
       if (error) throw error;
       if (!box.isConnected) return;
 
-      const bookings =
-        data || [];
+      const bookings = data || [];
 
       if (!bookings.length) {
         box.textContent =
@@ -1316,33 +1675,26 @@
 
           <div class="home-booking-title">
             ${safeHtml(
-              booking.service_name ||
-              'Actividad'
+              booking.service_name || 'Actividad'
             )}
           </div>
 
           <div class="home-booking-date">
-            ${formatDateTime(
-              booking.starts_at
-            )}
-
+            ${formatDateTime(booking.starts_at)}
             · ${safeHtml(
-              booking.client_name ||
-              'Cliente'
+              booking.client_name || 'Cliente'
             )}
           </div>
 
           <span class="status pending">
             ${
-              booking.status ===
-              'pending_guarantee'
+              booking.status === 'pending_guarantee'
                 ? 'Pendiente de garantía'
                 : 'Pendiente de confirmación'
             }
           </span>
 
           <div class="admin-actions">
-
             <button
               class="secondary"
               type="button"
@@ -1352,28 +1704,17 @@
                 )
               }"
             >
-              ⚙️ Gestionar reserva
+              Gestionar reserva
             </button>
-
           </div>
 
         </article>
       `).join('');
 
-      /*
-       * ABRIR GESTIÓN ORIGINAL
-       *
-       * No duplicamos las acciones
-       * de confirmación y rechazo.
-       */
-
       box.querySelectorAll(
         '[data-home-manage-booking]'
       ).forEach(button => {
-
-        button.onclick = () =>
-          openPendingManagement();
-
+        button.onclick = openPendingManagement;
       });
 
     } catch (error) {
