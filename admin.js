@@ -1014,7 +1014,7 @@ const pendingChargesHtml =
     : '';
     content.innerHTML = `
       <section class="hero">
-        <h2>Panel de la Hípica</h2>
+        <h2>Gestión de reservas</h2>
 
         <div>
           ${
