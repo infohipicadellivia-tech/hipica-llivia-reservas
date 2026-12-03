@@ -427,11 +427,23 @@ document.getElementById('openStaffAbsences').onclick = () => {
     alert('El módulo de ausencias todavía no está disponible.');
   }
 };
-   document.getElementById('staffTimeBack').onclick = () => {
+document.getElementById('staffTimeBack').onclick = () => {
   screenOpen = false;
   activeDate = null;
 
-  if (typeof window.openStaffManagementMenu === 'function') {
+  window.staffManagementMenuActive = false;
+
+  if (
+    state.profile?.role === 'staff' &&
+    typeof window.renderStaffHomeV2 === 'function'
+  ) {
+    window.renderStaffHomeV2();
+    return;
+  }
+
+  if (
+    typeof window.openStaffManagementMenu === 'function'
+  ) {
     window.openStaffManagementMenu();
   } else {
     setView('admin');
