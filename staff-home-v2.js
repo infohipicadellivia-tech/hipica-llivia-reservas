@@ -3,12 +3,23 @@
 
   /*
    * HÍPICA DE LLÍVIA
-   * DASHBOARD COMPARTIDO V3.4
+   * DASHBOARD COMPARTIDO V3.5
    *
-   * Personal y Administración.
+   * PERSONAL Y ADMINISTRACIÓN
    *
-   * Avisos filtrados por alert_type.
-   * Sin modificar datos de negocio.
+   * Recupera:
+   * - Marcar avisos como leídos
+   * - Abrir detalle desde Agenda
+   * - Gestionar reservas pendientes
+   *
+   * Conserva:
+   * - Filtros por alert_type
+   * - Control horario
+   * - Avisos de jornadas pendientes
+   * - Barra inferior
+   * - Navegación V3
+   *
+   * No duplica la lógica de reservas.
    */
 
   const ROLES = ['staff', 'admin'];
@@ -19,6 +30,10 @@
     'booking_reminder_24h'
   ];
 
+  /*
+   * PERMISOS
+   */
+
   function allowed() {
     return (
       state?.profile?.active === true &&
@@ -27,14 +42,22 @@
   }
 
   function isAdmin() {
-    return allowed() &&
-      state.profile.role === 'admin';
+    return (
+      allowed() &&
+      state.profile.role === 'admin'
+    );
   }
 
   function isWorker() {
-    return allowed() &&
-      state.profile.role === 'staff';
+    return (
+      allowed() &&
+      state.profile.role === 'staff'
+    );
   }
+
+  /*
+   * UTILIDADES
+   */
 
   function safeHtml(value) {
     return String(value ?? '').replace(
@@ -50,35 +73,57 @@
   }
 
   function notify(message) {
-    if (typeof window.toast === 'function') {
-      window.toast(message);
+    if (typeof toast === 'function') {
+      toast(message);
     } else {
       alert(message);
     }
   }
 
   function openModule(name, ...args) {
-    if (!allowed()) return;
+    if (!allowed()) return false;
 
     const action = window[name];
 
     if (typeof action !== 'function') {
-      notify('Este módulo todavía no está disponible.');
-      return;
+      console.warn(
+        'Módulo no disponible:',
+        name
+      );
+
+      notify('Este módulo no está disponible.');
+      return false;
     }
 
     try {
       const result = action(...args);
 
-      if (result && typeof result.catch === 'function') {
+      if (
+        result &&
+        typeof result.catch === 'function'
+      ) {
         result.catch(error => {
-          console.error('Error abriendo módulo:', name, error);
+          console.error(
+            'Error abriendo módulo:',
+            name,
+            error
+          );
+
           notify('No se pudo abrir el módulo.');
         });
       }
+
+      return true;
+
     } catch (error) {
-      console.error('Error abriendo módulo:', name, error);
+      console.error(
+        'Error abriendo módulo:',
+        name,
+        error
+      );
+
       notify('No se pudo abrir el módulo.');
+      return false;
     }
   }
 
@@ -94,7 +139,10 @@
     if (!value) return '--:--';
 
     const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return '--:--';
+
+    if (Number.isNaN(date.getTime())) {
+      return '--:--';
+    }
 
     return new Intl.DateTimeFormat('es-ES', {
       hour: '2-digit',
@@ -107,7 +155,10 @@
     if (!value) return 'Sin fecha';
 
     const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return 'Sin fecha';
+
+    if (Number.isNaN(date.getTime())) {
+      return 'Sin fecha';
+    }
 
     return new Intl.DateTimeFormat('es-ES', {
       day: '2-digit',
@@ -125,7 +176,9 @@
       String(value).slice(0, 10) + 'T12:00:00'
     );
 
-    if (Number.isNaN(date.getTime())) return 'Sin fecha';
+    if (Number.isNaN(date.getTime())) {
+      return 'Sin fecha';
+    }
 
     return date.toLocaleDateString('es-ES', {
       day: '2-digit',
@@ -135,38 +188,126 @@
   }
 
   /*
-   * DASHBOARD
+   * FECHAS DEL DÍA EN EUROPE/MADRID
+   */
+
+  function getTodayRange() {
+    const now = new Date();
+
+    const parts = new Intl.DateTimeFormat(
+      'en-CA',
+      {
+        timeZone: 'Europe/Madrid',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }
+    ).formatToParts(now);
+
+    const values = Object.fromEntries(
+      parts.map(part => [
+        part.type,
+        part.value
+      ])
+    );
+
+    const dateKey = [
+      values.year,
+      values.month,
+      values.day
+    ].join('-');
+
+    return dateKey;
+  }
+
+  /*
+   * ABRIR DETALLE DESDE EL INICIO
+   */
+
+  function openBookingFromHome(bookingId) {
+    if (!bookingId) {
+      return notify(
+        'No se pudo identificar la reserva.'
+      );
+    }
+
+    if (
+      typeof window.openBookingDetailFromHome ===
+      'function'
+    ) {
+      openModule(
+        'openBookingDetailFromHome',
+        bookingId
+      );
+
+      return;
+    }
+
+    notify(
+      'No se ha cargado el detalle de reservas.'
+    );
+  }
+
+  /*
+   * GESTIÓN DE RESERVAS
+   *
+   * Reutilizamos admin.js.
+   */
+
+  function openPendingManagement() {
+    openModule(
+      'openAdminBookings',
+      'pending'
+    );
+  }
+
+  /*
+   * DASHBOARD PRINCIPAL
    */
 
   function renderStaffHomeV2() {
     if (!allowed()) return;
 
     window.staffManagementMenuActive = false;
+
     state.view = 'admin';
 
     const name = (
       state.profile?.full_name || 'Personal'
     ).split(' ')[0];
 
-    const title = document.getElementById('pageTitle');
-    if (title) title.textContent = 'Inicio';
+    const title =
+      document.getElementById('pageTitle');
 
-    const dateLabel = new Date().toLocaleDateString(
-      'es-ES',
-      {
-        weekday: 'long',
-        day: 'numeric',
-        month: 'long',
-        timeZone: 'Europe/Madrid'
-      }
-    );
+    if (title) {
+      title.textContent = 'Inicio';
+    }
+
+    const dateLabel =
+      new Date().toLocaleDateString(
+        'es-ES',
+        {
+          weekday: 'long',
+          day: 'numeric',
+          month: 'long',
+          timeZone: 'Europe/Madrid'
+        }
+      );
+
+    /*
+     * HORARIO EXCLUSIVO STAFF
+     */
 
     const workerHoursHtml = isWorker()
       ? `
         <section class="staff-home-section">
+
           <h3>🕒 Horario de hoy</h3>
 
-          <div id="staffHomeTodayHours" class="muted">
+          <div
+            id="staffHomeTodayHours"
+            class="muted"
+          >
             Cargando horario…
           </div>
 
@@ -177,16 +318,23 @@
           >
             Registrar jornada
           </button>
+
         </section>
       `
       : '';
 
+    /*
+     * ADMINISTRACIÓN
+     */
+
     const adminToolsHtml = isAdmin()
       ? `
         <section class="staff-home-section">
+
           <h3>⚙️ Administración</h3>
 
           <div class="staff-home-actions">
+
             <button
               id="adminHomePersonnel"
               class="secondary"
@@ -200,20 +348,28 @@
               class="secondary"
               type="button"
               disabled
-              title="Pendiente de desarrollo"
             >
               📊 Informes de actividad
             </button>
+
           </div>
+
         </section>
       `
       : '';
+
+    /*
+     * CONTENIDO
+     */
 
     content.innerHTML = `
       <div class="staff-home-v2">
 
         <section class="staff-home-hero">
-          <h2>¡Hola, ${safeHtml(name)}!</h2>
+
+          <h2>
+            ¡Hola, ${safeHtml(name)}!
+          </h2>
 
           <p>
             ${
@@ -224,11 +380,15 @@
           </p>
 
           <p>${safeHtml(dateLabel)}</p>
+
         </section>
 
         ${workerHoursHtml}
 
+        <!-- AGENDA -->
+
         <section class="staff-home-section">
+
           <h3>📅 Agenda de hoy</h3>
 
           <div id="staffHomeAgenda">
@@ -236,6 +396,7 @@
           </div>
 
           <div class="staff-home-actions">
+
             <button
               id="staffHomeCalendar"
               class="secondary"
@@ -251,10 +412,15 @@
             >
               + Nueva reserva
             </button>
+
           </div>
+
         </section>
 
+        <!-- AVISOS -->
+
         <section class="staff-home-section">
+
           <h3>🔔 Avisos</h3>
 
           <div
@@ -272,10 +438,7 @@
           ${
             isAdmin()
               ? `
-                <div
-                  id="adminHomeTimeAlerts"
-                  aria-live="polite"
-                >
+                <div id="adminHomeTimeAlerts">
                   Consultando control horario…
                 </div>
               `
@@ -283,6 +446,7 @@
           }
 
           <div class="staff-home-actions">
+
             <button
               id="staffHomeOpenAlerts"
               class="secondary"
@@ -304,10 +468,15 @@
                 `
                 : ''
             }
+
           </div>
+
         </section>
 
+        <!-- RESERVAS PENDIENTES -->
+
         <section class="staff-home-section">
+
           <h3>🟠 Reservas pendientes</h3>
 
           <div id="staffHomePending">
@@ -315,6 +484,7 @@
           </div>
 
           <div class="staff-home-actions">
+
             <button
               id="staffHomeAllBookings"
               class="secondary"
@@ -330,7 +500,9 @@
             >
               Ver confirmadas
             </button>
+
           </div>
+
         </section>
 
         ${adminToolsHtml}
@@ -338,52 +510,93 @@
       </div>
     `;
 
+    /*
+     * ACCIONES COMUNES
+     */
+
     const timeButton =
-      document.getElementById('staffHomeTime');
+      document.getElementById(
+        'staffHomeTime'
+      );
 
     if (timeButton) {
       timeButton.onclick = () =>
         openModule('openStaffTimeControl');
     }
 
-    document.getElementById('staffHomeCalendar').onclick =
-      () => openModule(
+    document.getElementById(
+      'staffHomeCalendar'
+    ).onclick = () =>
+      openModule(
         'openAdminCalendarAtDate',
         null,
         'today'
       );
 
-    document.getElementById('staffHomeNewBooking').onclick =
-      () => openModule('openAdminPhoneBooking');
+    document.getElementById(
+      'staffHomeNewBooking'
+    ).onclick = () =>
+      openModule('openAdminPhoneBooking');
 
-    document.getElementById('staffHomeOpenAlerts').onclick =
-      () => openModule('openAdminAlerts');
+    document.getElementById(
+      'staffHomeOpenAlerts'
+    ).onclick = () =>
+      openModule('openAdminAlerts');
 
-    document.getElementById('staffHomeAllBookings').onclick =
-      () => openModule('openAdminBookings', 'all');
+    document.getElementById(
+      'staffHomeAllBookings'
+    ).onclick = () =>
+      openModule(
+        'openAdminBookings',
+        'all'
+      );
 
-    document.getElementById('staffHomeConfirmed').onclick =
-      () => openModule('openAdminBookings', 'confirmed');
+    document.getElementById(
+      'staffHomeConfirmed'
+    ).onclick = () =>
+      openModule(
+        'openAdminBookings',
+        'confirmed'
+      );
+
+    /*
+     * ACCIONES ADMINISTRATIVAS
+     */
 
     if (isAdmin()) {
-      const personnelButton =
-        document.getElementById('adminHomePersonnel');
 
-      if (personnelButton) {
-        personnelButton.onclick = () =>
-          openModule('openStaffManagementMenu');
+      const personnel =
+        document.getElementById(
+          'adminHomePersonnel'
+        );
+
+      if (personnel) {
+        personnel.onclick = () =>
+          openModule(
+            'openStaffManagementMenu'
+          );
       }
 
-      const timeAlertsButton =
-        document.getElementById('adminHomeTimeAlertsButton');
+      const timeAlerts =
+        document.getElementById(
+          'adminHomeTimeAlertsButton'
+        );
 
-      if (timeAlertsButton) {
-        timeAlertsButton.onclick = () =>
-          openModule('openStaffManagementMenu');
+      if (timeAlerts) {
+        timeAlerts.onclick = () =>
+          openModule(
+            'openStaffManagementMenu'
+          );
       }
     }
 
-    if (isWorker()) loadTodayHours();
+    /*
+     * CARGAR DATOS
+     */
+
+    if (isWorker()) {
+      loadTodayHours();
+    }
 
     loadTodayAgenda();
     loadUnifiedAlerts();
@@ -391,31 +604,35 @@
   }
 
   /*
-   * HORARIO
+   * HORARIO DE HOY
    */
 
   async function loadTodayHours() {
     if (!isWorker()) return;
 
-    const box = document.getElementById(
-      'staffHomeTodayHours'
-    );
+    const box =
+      document.getElementById(
+        'staffHomeTodayHours'
+      );
 
     if (!box) return;
 
-    const dateKey = localDateKey(new Date());
+    const dateKey = getTodayRange();
 
     try {
       const { data, error } = await db.rpc(
         'staff_get_my_week_control',
-        { p_week_date: dateKey }
+        {
+          p_week_date: dateKey
+        }
       );
 
       if (error) throw error;
 
       const row = (data || []).find(
         item =>
-          String(item.work_date).slice(0, 10) === dateKey
+          String(item.work_date).slice(0, 10) ===
+          dateKey
       );
 
       if (!box.isConnected) return;
@@ -434,24 +651,36 @@
         };
 
         box.textContent =
-          labels[row.day_type] || 'Día no laborable';
+          labels[row.day_type] ||
+          'Día no laborable';
+
         return;
       }
 
       const shortTime = value =>
-        value ? String(value).slice(0, 5) : '';
+        value
+          ? String(value).slice(0, 5)
+          : '';
 
-      const start1 = shortTime(row.expected_start_1);
-      const end1 = shortTime(row.expected_end_1);
+      const start1 =
+        shortTime(row.expected_start_1);
+
+      const end1 =
+        shortTime(row.expected_end_1);
 
       if (!start1 || !end1) {
-        box.textContent = 'Sin horario previsto.';
+        box.textContent =
+          'Sin horario previsto.';
         return;
       }
 
-      let hours = `${start1} – ${end1}`;
+      let hours =
+        `${start1} – ${end1}`;
 
-      if (row.expected_start_2 && row.expected_end_2) {
+      if (
+        row.expected_start_2 &&
+        row.expected_end_2
+      ) {
         hours +=
           ' · ' +
           shortTime(row.expected_start_2) +
@@ -459,10 +688,14 @@
           shortTime(row.expected_end_2);
       }
 
-      box.textContent = 'Horario previsto: ' + hours;
+      box.textContent =
+        'Horario previsto: ' + hours;
 
     } catch (error) {
-      console.error('Error cargando horario:', error);
+      console.error(
+        'Error cargando horario:',
+        error
+      );
 
       if (box.isConnected) {
         box.textContent =
@@ -472,32 +705,51 @@
   }
 
   /*
-   * AGENDA
+   * AGENDA DE HOY
+   *
+   * Recuperamos Ver detalle.
    */
 
   async function loadTodayAgenda() {
     if (!allowed()) return;
 
-    const box = document.getElementById(
-      'staffHomeAgenda'
-    );
+    const box =
+      document.getElementById(
+        'staffHomeAgenda'
+      );
 
     if (!box) return;
 
     const today = new Date();
+
     today.setHours(0, 0, 0, 0);
 
     const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
+
+    tomorrow.setDate(
+      tomorrow.getDate() + 1
+    );
 
     try {
       const { data, error } = await db
         .from('booking_schedule')
         .select('*')
-        .in('status', ['pending', 'confirmed'])
-        .gte('starts_at', today.toISOString())
-        .lt('starts_at', tomorrow.toISOString())
-        .order('starts_at', { ascending: true });
+        .in('status', [
+          'pending',
+          'confirmed'
+        ])
+        .gte(
+          'starts_at',
+          today.toISOString()
+        )
+        .lt(
+          'starts_at',
+          tomorrow.toISOString()
+        )
+        .order(
+          'starts_at',
+          { ascending: true }
+        );
 
       if (error) throw error;
       if (!box.isConnected) return;
@@ -515,19 +767,27 @@
 
       box.innerHTML = bookings.map(booking => `
         <article class="home-booking">
+
           <div class="home-booking-title">
             ${safeHtml(
-              booking.service_name || 'Actividad'
+              booking.service_name ||
+              'Actividad'
             )}
           </div>
 
           <div class="home-booking-date">
-            🕒 ${formatHour(booking.starts_at)}
-            · ${safeHtml(
-              booking.client_name || 'Cliente'
+            🕒 ${formatHour(
+              booking.starts_at
             )}
-            · ${Number(booking.participant_count || 1)}
-            participante(s)
+
+            · ${safeHtml(
+              booking.client_name ||
+              'Cliente'
+            )}
+
+            · ${Number(
+              booking.participant_count || 1
+            )} participante(s)
           </div>
 
           <span class="status ${
@@ -541,11 +801,46 @@
                 : 'Solicitada'
             }
           </span>
+
+          <div class="admin-actions">
+
+            <button
+              class="secondary"
+              type="button"
+              data-home-booking-detail="${
+                safeHtml(
+                  booking.booking_id || ''
+                )
+              }"
+            >
+              👁️ Ver detalle
+            </button>
+
+          </div>
+
         </article>
       `).join('');
 
+      /*
+       * ABRIR FICHA EXISTENTE
+       */
+
+      box.querySelectorAll(
+        '[data-home-booking-detail]'
+      ).forEach(button => {
+
+        button.onclick = () =>
+          openBookingFromHome(
+            button.dataset.homeBookingDetail
+          );
+
+      });
+
     } catch (error) {
-      console.error('Error cargando agenda:', error);
+      console.error(
+        'Error cargando agenda:',
+        error
+      );
 
       if (box.isConnected) {
         box.textContent =
@@ -555,33 +850,39 @@
   }
 
   /*
-   * AVISOS UNIFICADOS V3.4
+   * AVISOS UNIFICADOS
+   *
+   * Recuperamos Marcar como leído.
    */
 
   async function loadUnifiedAlerts() {
     if (!allowed()) return;
 
-    const box = document.getElementById(
-      'staffHomeAlerts'
-    );
+    const box =
+      document.getElementById(
+        'staffHomeAlerts'
+      );
 
-    const summary = document.getElementById(
-      'staffHomeAlertSummary'
-    );
+    const summary =
+      document.getElementById(
+        'staffHomeAlertSummary'
+      );
 
-    const timeBox = document.getElementById(
-      'adminHomeTimeAlerts'
-    );
+    const timeBox =
+      document.getElementById(
+        'adminHomeTimeAlerts'
+      );
 
     if (!box || !summary) return;
 
     const adminMode = isAdmin();
 
     /*
-     * Filtrar por alert_type.
+     * Excluir avisos rutinarios.
      *
-     * Los avisos excluidos siguen
-     * disponibles en la Bandeja original.
+     * También admitimos alert_type NULL
+     * para no ocultar avisos antiguos
+     * sin clasificación.
      */
 
     let operationalQuery = db
@@ -591,32 +892,37 @@
         { count: 'exact' }
       )
       .eq('status', 'pending')
-      .not(
-        'alert_type',
-        'in',
-        `(${EXCLUDED_ALERT_TYPES.join(',')})`
+      .or(
+        `alert_type.is.null,alert_type.not.in.(${EXCLUDED_ALERT_TYPES.join(',')})`
       )
-      .order('created_at', {
-        ascending: false
-      })
+      .order(
+        'created_at',
+        { ascending: false }
+      )
       .limit(3);
 
     if (!adminMode) {
-      operationalQuery = operationalQuery.eq(
-        'audience',
-        'internal'
-      );
+      operationalQuery =
+        operationalQuery.eq(
+          'audience',
+          'internal'
+        );
     }
 
-    const requests = [operationalQuery];
+    const requests = [
+      operationalQuery
+    ];
 
     if (adminMode) {
       requests.push(
-        db.rpc('admin_get_missing_staff_time_records')
+        db.rpc(
+          'admin_get_missing_staff_time_records'
+        )
       );
     }
 
-    const results = await Promise.allSettled(requests);
+    const results =
+      await Promise.allSettled(requests);
 
     let operationalCount = 0;
     let timeCount = 0;
@@ -628,7 +934,8 @@
      * AVISOS OPERATIVOS
      */
 
-    const operationalResult = results[0];
+    const operationalResult =
+      results[0];
 
     if (
       operationalResult.status === 'fulfilled' &&
@@ -636,8 +943,11 @@
     ) {
       operationalOk = true;
 
-      const response = operationalResult.value;
-      const alerts = response.data || [];
+      const response =
+        operationalResult.value;
+
+      const alerts =
+        response.data || [];
 
       operationalCount =
         response.count ?? alerts.length;
@@ -650,7 +960,9 @@
             ✅ No hay avisos relevantes pendientes.
           </p>
         `;
+
       } else {
+
         box.innerHTML = alerts.map(alert => `
           <article class="home-booking">
 
@@ -660,29 +972,106 @@
                   ? '🔒'
                   : '👤'
               }
-              ${safeHtml(alert.title || 'Aviso')}
+
+              ${safeHtml(
+                alert.title || 'Aviso'
+              )}
             </div>
 
             <div class="muted">
-              ${safeHtml(alert.message || '')}
+              ${safeHtml(
+                alert.message || ''
+              )}
             </div>
 
             <div
               class="home-booking-date"
               style="margin-top:7px"
             >
-              ${formatDateTime(alert.created_at)}
+              ${formatDateTime(
+                alert.created_at
+              )}
             </div>
 
             <span class="status pending">
               Pendiente
             </span>
 
+            <div class="admin-actions">
+
+              <button
+                class="ghost"
+                type="button"
+                data-home-alert-read="${
+                  safeHtml(alert.id)
+                }"
+              >
+                ✓ Marcar como leído
+              </button>
+
+            </div>
+
           </article>
         `).join('');
       }
 
+      /*
+       * MARCAR AVISO COMO GESTIONADO
+       */
+
+      box.querySelectorAll(
+        '[data-home-alert-read]'
+      ).forEach(button => {
+
+        button.onclick = async () => {
+
+          const alertId =
+            button.dataset.homeAlertRead;
+
+          if (!alertId) return;
+
+          button.disabled = true;
+          button.textContent =
+            'Marcando…';
+
+          const { error } = await db.rpc(
+            'admin_set_alert_status',
+            {
+              p_alert_id: alertId,
+              p_status: 'handled'
+            }
+          );
+
+          if (error) {
+            console.error(
+              'Error marcando aviso:',
+              error
+            );
+
+            button.disabled = false;
+            button.textContent =
+              '✓ Marcar como leído';
+
+            return notify(
+              'No se pudo marcar el aviso.'
+            );
+          }
+
+          notify(
+            'Aviso marcado como leído.'
+          );
+
+          /*
+           * Recargar avisos y contador
+           * sin reconstruir el Dashboard.
+           */
+
+          await loadUnifiedAlerts();
+        };
+      });
+
     } else {
+
       console.error(
         'Error cargando avisos:',
         operationalResult.status === 'fulfilled'
@@ -701,7 +1090,9 @@
      */
 
     if (adminMode && timeBox) {
-      const timeResult = results[1];
+
+      const timeResult =
+        results[1];
 
       if (
         timeResult?.status === 'fulfilled' &&
@@ -709,7 +1100,9 @@
       ) {
         timeOk = true;
 
-        const missing = timeResult.value.data || [];
+        const missing =
+          timeResult.value.data || [];
+
         timeCount = missing.length;
 
         if (!timeBox.isConnected) return;
@@ -721,13 +1114,20 @@
               de registrar en el periodo consultado.
             </p>
           `;
+
         } else {
-          const visible = missing.slice(0, 3);
+
+          const visible =
+            missing.slice(0, 3);
 
           timeBox.innerHTML = `
-            <div class="notice" style="margin-top:14px">
+            <div
+              class="notice"
+              style="margin-top:14px"
+            >
               <strong>
-                🕒 ${timeCount} jornada(s) sin registrar
+                🕒 ${timeCount}
+                jornada(s) sin registrar
               </strong>
             </div>
 
@@ -736,20 +1136,27 @@
 
                 <div class="home-booking-title">
                   ⚠️ ${safeHtml(
-                    item.full_name || 'Trabajador'
+                    item.full_name ||
+                    'Trabajador'
                   )}
                 </div>
 
                 <div class="home-booking-date">
-                  📅 ${formatWorkDate(item.work_date)}
+                  📅 ${formatWorkDate(
+                    item.work_date
+                  )}
+
                   · ${Math.round(
-                    Number(item.expected_minutes || 0)
+                    Number(
+                      item.expected_minutes || 0
+                    )
                   )} minutos previstos
                 </div>
 
                 <span class="status pending">
                   ${
-                    item.issue_type === 'partial_absence'
+                    item.issue_type ===
+                    'partial_absence'
                       ? 'Permiso parcial sin registro'
                       : 'Jornada sin registrar'
                   }
@@ -762,24 +1169,29 @@
               timeCount > visible.length
                 ? `
                   <p class="muted">
-                    Y ${timeCount - visible.length}
-                    jornada(s) más.
+                    Y ${
+                      timeCount - visible.length
+                    } jornada(s) más.
                   </p>
                 `
                 : ''
             }
           `;
 
-          const button = document.getElementById(
-            'adminHomeTimeAlertsButton'
-          );
+          const button =
+            document.getElementById(
+              'adminHomeTimeAlertsButton'
+            );
 
           if (button) {
-            button.classList.remove('hidden');
+            button.classList.remove(
+              'hidden'
+            );
           }
         }
 
       } else {
+
         console.error(
           'Error consultando control horario:',
           timeResult?.status === 'fulfilled'
@@ -795,27 +1207,38 @@
     }
 
     /*
-     * RESUMEN GENERAL
+     * RESUMEN
      */
 
     if (!summary.isConnected) return;
 
     if (operationalOk && timeOk) {
-      const total = operationalCount + timeCount;
+
+      const total =
+        operationalCount + timeCount;
 
       if (total === 0) {
         summary.innerHTML = `
-          <strong>✅ Todo al día</strong>
-          <div>No hay avisos relevantes pendientes.</div>
+          <strong>
+            ✅ Todo al día
+          </strong>
+
+          <div>
+            No hay avisos relevantes pendientes.
+          </div>
         `;
+
       } else {
+
         summary.innerHTML = `
           <strong>
-            🔔 ${total} aviso(s) pendiente(s)
+            🔔 ${total}
+            aviso(s) pendiente(s)
           </strong>
 
           <div style="margin-top:6px">
-            📩 ${operationalCount} aviso(s) operativos
+            📩 ${operationalCount}
+            aviso(s) operativos
           </div>
 
           ${
@@ -830,49 +1253,35 @@
           }
         `;
       }
+
     } else {
+
       summary.innerHTML = `
-        <strong>⚠️ Consulta incompleta</strong>
+        <strong>
+          ⚠️ Consulta incompleta
+        </strong>
 
         <div>
-          No se han podido comprobar todos los avisos.
+          No se han podido comprobar
+          todos los avisos.
         </div>
-
-        ${
-          operationalOk
-            ? `
-              <div>
-                📩 ${operationalCount}
-                avisos operativos consultados.
-              </div>
-            `
-            : ''
-        }
-
-        ${
-          adminMode && timeOk
-            ? `
-              <div>
-                🕒 ${timeCount}
-                jornadas pendientes detectadas.
-              </div>
-            `
-            : ''
-        }
       `;
     }
   }
 
   /*
    * RESERVAS PENDIENTES
+   *
+   * Recuperamos Gestionar reserva.
    */
 
   async function loadStaffPendingBookings() {
     if (!allowed()) return;
 
-    const box = document.getElementById(
-      'staffHomePending'
-    );
+    const box =
+      document.getElementById(
+        'staffHomePending'
+      );
 
     if (!box) return;
 
@@ -884,13 +1293,17 @@
           'pending',
           'pending_guarantee'
         ])
-        .order('starts_at', { ascending: true })
+        .order(
+          'starts_at',
+          { ascending: true }
+        )
         .limit(5);
 
       if (error) throw error;
       if (!box.isConnected) return;
 
-      const bookings = data || [];
+      const bookings =
+        data || [];
 
       if (!bookings.length) {
         box.textContent =
@@ -903,30 +1316,71 @@
 
           <div class="home-booking-title">
             ${safeHtml(
-              booking.service_name || 'Actividad'
+              booking.service_name ||
+              'Actividad'
             )}
           </div>
 
           <div class="home-booking-date">
-            ${formatDateTime(booking.starts_at)}
+            ${formatDateTime(
+              booking.starts_at
+            )}
+
             · ${safeHtml(
-              booking.client_name || 'Cliente'
+              booking.client_name ||
+              'Cliente'
             )}
           </div>
 
           <span class="status pending">
             ${
-              booking.status === 'pending_guarantee'
+              booking.status ===
+              'pending_guarantee'
                 ? 'Pendiente de garantía'
                 : 'Pendiente de confirmación'
             }
           </span>
 
+          <div class="admin-actions">
+
+            <button
+              class="secondary"
+              type="button"
+              data-home-manage-booking="${
+                safeHtml(
+                  booking.booking_id || ''
+                )
+              }"
+            >
+              ⚙️ Gestionar reserva
+            </button>
+
+          </div>
+
         </article>
       `).join('');
 
+      /*
+       * ABRIR GESTIÓN ORIGINAL
+       *
+       * No duplicamos las acciones
+       * de confirmación y rechazo.
+       */
+
+      box.querySelectorAll(
+        '[data-home-manage-booking]'
+      ).forEach(button => {
+
+        button.onclick = () =>
+          openPendingManagement();
+
+      });
+
     } catch (error) {
-      console.error('Error cargando reservas:', error);
+      console.error(
+        'Error cargando reservas:',
+        error
+      );
 
       if (box.isConnected) {
         box.textContent =
@@ -939,6 +1393,7 @@
    * FUNCIÓN PÚBLICA
    */
 
-  window.renderStaffHomeV2 = renderStaffHomeV2;
+  window.renderStaffHomeV2 =
+    renderStaffHomeV2;
 
 })();
