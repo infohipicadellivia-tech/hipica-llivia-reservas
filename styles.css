@@ -1688,3 +1688,164 @@ button:focus-visible {
   outline: 3px solid #8bbba1;
   outline-offset: 3px;
 }
+/* =========================================
+   HIPICA LLIVIA V2
+   BARRA INFERIOR PERMANENTE DEL PERSONAL
+   ========================================= */
+
+/* Espacio para que la barra no tape contenido */
+
+body.staff-v2-active .app-shell {
+  padding-bottom:
+    calc(110px + env(safe-area-inset-bottom));
+}
+
+/* Barra principal */
+
+.staff-bottom-nav-v2 {
+  position: fixed;
+
+  bottom: 0;
+  left: 50%;
+
+  transform: translateX(-50%);
+
+  width: min(760px, 100%);
+
+  display: grid;
+  grid-template-columns:
+    repeat(5, minmax(0, 1fr));
+
+  background: #ffffff;
+
+  border-top: 1px solid #e5ede7;
+
+  padding:
+    8px 5px
+    calc(8px + env(safe-area-inset-bottom));
+
+  box-shadow:
+    0 -5px 22px rgba(25,55,39,.08);
+
+  z-index: 30;
+}
+
+/* Botones */
+
+.staff-bottom-nav-v2 button {
+  border: none;
+  background: transparent;
+
+  color: #738078;
+
+  min-width: 0;
+  min-height: 54px;
+
+  display: flex;
+  flex-direction: column;
+
+  align-items: center;
+  justify-content: center;
+
+  gap: 4px;
+  padding: 5px 2px;
+
+  font-size: 11px;
+  font-weight: 650;
+}
+
+/* Iconos */
+
+.staff-bottom-nav-v2 .staff-nav-icon {
+  font-size: 22px;
+  line-height: 1;
+}
+
+/* Sección activa */
+
+.staff-bottom-nav-v2 button.active {
+  color: #214d3d;
+  font-weight: 850;
+}
+
+.staff-bottom-nav-v2 button.active::after {
+  content: '';
+
+  width: 22px;
+  height: 3px;
+
+  background: #214d3d;
+  border-radius: 3px;
+}
+
+/* =========================================
+   MENU MAS
+   ========================================= */
+
+.staff-more-menu-v2 {
+  position: fixed;
+
+  bottom:
+    calc(80px + env(safe-area-inset-bottom));
+
+  left: 50%;
+
+  transform: translateX(-50%);
+
+  width: min(350px, calc(100% - 28px));
+
+  background: #ffffff;
+
+  border: 1px solid #e5ede7;
+  border-radius: 18px;
+
+  padding: 10px;
+
+  box-shadow:
+    0 8px 30px rgba(25,55,39,.15);
+
+  z-index: 31;
+}
+
+.staff-more-menu-v2 button {
+  width: 100%;
+  min-height: 50px;
+
+  border: none;
+  border-radius: 12px;
+
+  background: #f7f5ef;
+  color: #214d3d;
+
+  font-weight: 750;
+  text-align: left;
+
+  padding: 12px 15px;
+  margin: 4px 0;
+}
+
+.staff-more-menu-v2 button:hover {
+  background: #eaf2eb;
+}
+
+/* Accesibilidad */
+
+.staff-bottom-nav-v2 button:focus-visible,
+.staff-more-menu-v2 button:focus-visible {
+  outline: 3px solid #8bbba1;
+  outline-offset: 2px;
+}
+
+/* Pantallas pequeñas */
+
+@media (max-width: 360px) {
+
+  .staff-bottom-nav-v2 button {
+    font-size: 10px;
+  }
+
+  .staff-bottom-nav-v2 .staff-nav-icon {
+    font-size: 20px;
+  }
+
+}
