@@ -249,26 +249,37 @@
         font-size: 17px;
       }
 
-      .staff-agenda-metrics {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
-        margin: 12px 0;
-      }
+    .staff-agenda-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  margin: 10px 0;
+}
 
-      .staff-agenda-metric {
-        background: white;
-        border: 1px solid #e5ede7;
-        border-radius: 11px;
-        padding: 10px;
-        font-size: 13px;
-      }
+.staff-agenda-metric {
+  background: white;
+  border: 1px solid #e5ede7;
+  border-radius: 9px;
 
-      .staff-agenda-metric strong {
-        display: block;
-        color: #214d3d;
-        font-size: 19px;
-      }
+  padding: 8px 3px;
+
+  font-size: 10px;
+  line-height: 1.25;
+  text-align: center;
+
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+    .staff-agenda-metric strong {
+  display: block;
+  color: #214d3d;
+
+  font-size: 18px;
+  font-weight: 800;
+
+  margin-bottom: 3px;
+}
 
       .staff-agenda-consents {
         margin: 10px 0;
