@@ -1,221 +1,715 @@
+/* =====================================================
+   HIPICA DE LLIVIA
+   SISTEMA VISUAL V2
+   Cliente · Personal · Administración
+   ===================================================== */
 
-:root{--green:#214d3d;--green2:#2f6d57;--sand:#f5f0e7;--ink:#1f2937;--muted:#667085;--line:#e4e7ec;--danger:#a61b1b;--ok:#176b3a;--warn:#7a5a00}*{box-sizing:border-box}body{margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;background:#f8faf9;color:var(--ink)}button,input,textarea,select{font:inherit}.hidden{display:none!important}.auth-shell{min-height:100vh;display:grid;place-items:center;padding:20px;background:linear-gradient(145deg,#173b30,#39725d)}.auth-card{width:min(430px,100%);background:#fff;padding:30px;border-radius:22px;box-shadow:0 24px 70px #0003}.eyebrow{font-size:11px;letter-spacing:.16em;font-weight:800;color:#b78427;margin:0 0 6px}.auth-card h1,.topbar h1{margin:0 0 10px}.muted{color:var(--muted)}label{display:block;font-weight:700;font-size:14px;margin:16px 0 7px}input,textarea,select{width:100%;margin-top:7px;padding:12px;border:1px solid #cfd7d3;border-radius:11px;background:#fff}.primary,.secondary,.ghost,.slot,.service-card{border:0;border-radius:11px;cursor:pointer}.primary{width:100%;padding:13px;background:var(--green);color:#fff;font-weight:800;margin-top:18px}.primary:disabled{opacity:.55;cursor:not-allowed}.secondary{padding:10px 14px;background:#e6f0eb;color:var(--green);font-weight:750}.ghost{padding:9px 12px;background:#fff;color:var(--green);border:1px solid #d5dfda}.error{color:var(--danger);min-height:20px}.app-shell{max-width:760px;margin:auto;min-height:100vh;background:#fff;position:relative;padding-bottom:86px}.topbar{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;align-items:center;padding:16px 18px;background:#fff;border-bottom:1px solid var(--line)}.topbar h1{font-size:23px}.content{padding:18px}.hero{background:linear-gradient(135deg,var(--green),#39775f);color:#fff;padding:20px;border-radius:18px}.hero h2{margin:0 0 5px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}.card{background:#fff;border:1px solid var(--line);border-radius:15px;padding:15px;margin-top:12px}.card h3{margin:0 0 6px}.metric{font-size:27px;font-weight:850;color:var(--green)}.row{display:flex;justify-content:space-between;gap:14px;align-items:center}.status{font-size:12px;font-weight:800;border-radius:99px;padding:5px 9px}.pending{background:#fff1c7;color:var(--warn)}.confirmed{background:#daf6e5;color:var(--ok)}.completed{background:#e8edf0;color:#46525b}.rejected,.cancelled,.cancelled_late,.no_show{background:#fde1e1;color:#8f1d1d}.bottom-nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(760px,100%);display:grid;grid-template-columns:repeat(4,1fr);background:#fff;border-top:1px solid var(--line);padding:7px 5px calc(7px + env(safe-area-inset-bottom))}.bottom-nav button{border:0;background:transparent;color:#738078;padding:5px;cursor:pointer}.bottom-nav span{display:block;font-size:11px;margin-top:2px}.bottom-nav .active{color:var(--green);font-weight:850}.service-card{background:#fff;border:1px solid var(--line);padding:15px;text-align:left;width:100%;margin:7px 0}.service-card.selected,.slot.selected{border:2px solid var(--green);background:#edf5f1}.slot{padding:10px 13px;background:#fff;border:1px solid #ccd5d0;margin:5px}.day{margin-top:18px}.notice{padding:12px;background:#edf5f1;border-left:4px solid var(--green2);border-radius:8px;margin:14px 0}.progress{font-size:12px;color:var(--muted);font-weight:750;margin-bottom:12px}.toast{position:fixed;z-index:20;top:16px;left:50%;transform:translateX(-50%) translateY(-100px);background:#17291f;color:#fff;padding:11px 15px;border-radius:10px;transition:.2s;max-width:90%}.toast.show{transform:translateX(-50%) translateY(0)}@media(max-width:520px){.auth-card{padding:24px}.grid{grid-template-columns:1fr}.content{padding:14px}}
-/* Navegación inferior responsive */
-.bottom-nav{
-  grid-template-columns:repeat(var(--nav-items, 4), minmax(0,1fr));
+/* VARIABLES */
+
+:root {
+  --green: #214d3d;
+  --green2: #2f6d57;
+  --green-dark: #173b30;
+
+  --sand: #f7f5ef;
+  --sage: #eaf2eb;
+
+  --ink: #263b30;
+  --muted: #66756d;
+
+  --line: #e5ede7;
+
+  --danger: #a61b1b;
+  --ok: #176b3a;
+  --warn: #7a5a00;
+
+  --radius: 18px;
+  --radius-small: 12px;
+
+  --shadow:
+    0 5px 22px rgba(25,55,39,.06);
 }
 
-.bottom-nav button{
-  border:0;
-  background:transparent;
-  color:#738078;
-  min-width:0;
-  min-height:54px;
-  padding:5px 2px;
-  cursor:pointer;
+/* =====================================================
+   BASE
+   ===================================================== */
 
-  display:flex;
-  flex-direction:column;
-  align-items:center;
-  justify-content:center;
-  gap:3px;
+* {
+  box-sizing: border-box;
 }
 
-.bottom-nav .nav-icon{
-  display:block;
-  font-size:22px;
-  line-height:1;
-  height:24px;
-  margin:0;
+html {
+  scroll-behavior: smooth;
 }
 
-.bottom-nav button > span:last-child{
-  display:block;
-  font-size:10px;
-  line-height:1.1;
-  margin:0;
-  white-space:nowrap;
+body {
+  margin: 0;
+
+  font-family:
+    Inter,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+
+  background: var(--sand);
+  color: var(--ink);
+
+  line-height: 1.5;
 }
 
-.bottom-nav .active{
-  color:var(--green);
-  font-weight:850;
+button,
+input,
+textarea,
+select {
+  font: inherit;
 }
 
-/* Móviles algo más anchos */
-@media (min-width:390px){
-  .bottom-nav .nav-icon{
-    font-size:23px;
-  }
-
-  .bottom-nav button > span:last-child{
-    font-size:11px;
-  }
-}
-/* Navegación móvil estrecha */
-@media(max-width:360px){
-  .bottom-nav .nav-icon{
-    font-size:20px;
-  }
-
-  .bottom-nav button > span:last-child{
-    font-size:9px;
-  }
-
-  .bottom-nav button{
-    padding-left:1px;
-    padding-right:1px;
-  }
+button {
+  cursor: pointer;
+  touch-action: manipulation;
 }
 
-/* Cabecera con logo */
-.topbar{
-  position:sticky;
-  top:0;
-  z-index:5;
-
-  display:grid;
-  grid-template-columns:minmax(70px,1fr) auto minmax(70px,1fr);
-  align-items:center;
-  gap:8px;
-
-  padding:14px 18px;
-  background:#fff;
-  border-bottom:1px solid var(--line);
+button:disabled {
+  opacity: .55;
+  cursor: not-allowed;
 }
 
-.topbar h1{
-  margin:0;
-  justify-self:start;
-  font-size:23px;
+.hidden {
+  display: none !important;
 }
 
-.topbar-logo{
-  display:block;
-  width:105px;
-  max-width:30vw;
-  height:auto;
-  object-fit:contain;
-  justify-self:center;
+h1,
+h2,
+h3 {
+  line-height: 1.25;
 }
 
-.topbar #logoutBtn{
-  justify-self:end;
+h2 {
+  color: var(--green);
 }
 
-/* Cabecera en móviles estrechos */
-@media(max-width:360px){
-  .topbar{
-    gap:5px;
-    padding-left:12px;
-    padding-right:12px;
-  }
-
-  .topbar-logo{
-    width:82px;
-    max-width:26vw;
-  }
-
-  .topbar h1{
-    font-size:18px;
-  }
-
-  .topbar #logoutBtn{
-    padding:7px 8px;
-    font-size:12px;
-  }
-}
-/* Ajustes generales móvil */
-@media(max-width:520px){
-
-  input,
-  textarea,
-  select{
-    font-size:16px;
-    padding:13px 12px;
-  }
-
-  button,
-  .slot{
-    min-height:44px;
-  }
-
-  .primary,
-  .secondary,
-  .ghost{
-    touch-action:manipulation;
-  }
-
-  .notice{
-    font-size:13px;
-    line-height:1.45;
-  }
-
-  .service-card{
-    padding:14px;
-  }
-
-  #myHorsePhoto img{
-    max-height:260px !important;
-  }
+.muted {
+  color: var(--muted);
 }
 
-/* Cards en móviles estrechos */
-@media(max-width:420px){
+/* ACCESIBILIDAD */
 
-  .card.row{
-    align-items:flex-start;
-    flex-direction:column;
-  }
-
-  .card.row .status{
-    align-self:flex-start;
-  }
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 3px solid #8bbba1;
+  outline-offset: 2px;
 }
 
-/* Protección de la cabecera */
-.topbar h1{
-  min-width:0;
-  white-space:nowrap;
-  overflow:hidden;
-  text-overflow:ellipsis;
-}
-.register-access{
-  margin-top:18px;
-  padding-top:16px;
-  border-top:1px solid var(--line);
-  text-align:center;
+/* =====================================================
+   ESTRUCTURA GENERAL
+   ===================================================== */
+
+.app-shell {
+  max-width: 760px;
+  margin: auto;
+
+  min-height: 100vh;
+
+  background: var(--sand);
+
+  position: relative;
+
+  padding-bottom:
+    calc(90px + env(safe-area-inset-bottom));
 }
 
-.register-access p{
-  margin:0 0 10px;
-  color:var(--muted);
-  font-size:14px;
+.content {
+  padding: 18px;
 }
 
-.register-access .secondary{
-  width:100%;
-  min-height:44px;
+/* =====================================================
+   CABECERA GENERAL
+   ===================================================== */
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+
+  display: grid;
+
+  grid-template-columns:
+    minmax(70px,1fr)
+    auto
+    minmax(70px,1fr);
+
+  align-items: center;
+  gap: 8px;
+
+  padding: 14px 18px;
+
+  background: rgba(255,255,255,.97);
+
+  border-bottom:
+    1px solid var(--line);
 }
-/* =========================================
-   HIPICA LLIVIA
-   NUEVO DISEÑO CLIENTE V2
-   ========================================= */
+
+.topbar h1 {
+  margin: 0;
+
+  justify-self: start;
+
+  min-width: 0;
+
+  font-size: 22px;
+  font-weight: 750;
+
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.topbar-logo {
+  display: block;
+
+  width: 105px;
+  max-width: 30vw;
+
+  height: auto;
+
+  object-fit: contain;
+  justify-self: center;
+}
+
+.topbar #logoutBtn {
+  justify-self: end;
+}
+
+/* =====================================================
+   BOTONES
+   ===================================================== */
+
+.primary,
+.secondary,
+.ghost,
+.danger,
+.slot,
+.service-card {
+  border-radius: var(--radius-small);
+  cursor: pointer;
+}
+
+.primary {
+  width: 100%;
+  min-height: 46px;
+
+  padding: 13px 16px;
+
+  border: none;
+
+  background: var(--green);
+  color: white;
+
+  font-weight: 750;
+
+  margin-top: 16px;
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--green-dark);
+}
+
+.secondary {
+  min-height: 44px;
+
+  padding: 10px 14px;
+
+  border: 1px solid #d7e5dc;
+
+  background: var(--sage);
+  color: var(--green);
+
+  font-weight: 700;
+}
+
+.secondary:hover:not(:disabled) {
+  background: #dcece2;
+}
+
+.ghost {
+  min-height: 44px;
+
+  padding: 9px 12px;
+
+  background: white;
+
+  color: var(--green);
+
+  border: 1px solid #d5dfda;
+}
+
+.ghost:hover:not(:disabled) {
+  background: #f1f7f3;
+}
+
+.danger {
+  min-height: 44px;
+
+  padding: 10px 14px;
+
+  border: none;
+
+  background: #fde1e1;
+  color: #8f1d1d;
+
+  font-weight: 750;
+}
+
+/* =====================================================
+   TARJETAS GENERALES
+   ===================================================== */
+
+.card {
+  background: white;
+
+  border: 1px solid var(--line);
+
+  border-radius: var(--radius);
+
+  padding: 18px;
+
+  margin-top: 14px;
+
+  box-shadow: var(--shadow);
+}
+
+.card h3 {
+  margin: 0 0 8px;
+
+  color: var(--green);
+}
+
+.row {
+  display: flex;
+
+  justify-content: space-between;
+  align-items: center;
+
+  gap: 14px;
+}
+
+.grid {
+  display: grid;
+
+  grid-template-columns:
+    repeat(2,minmax(0,1fr));
+
+  gap: 12px;
+
+  margin: 16px 0;
+}
+
+.metric {
+  font-size: 27px;
+  font-weight: 800;
+
+  color: var(--green);
+}
+
+/* =====================================================
+   HERO GENERAL
+   ===================================================== */
+
+.hero {
+  background:
+    linear-gradient(
+      135deg,
+      var(--green),
+      #39775f
+    );
+
+  color: white;
+
+  padding: 22px;
+
+  border-radius: 20px;
+}
+
+.hero h2 {
+  margin: 0 0 6px;
+  color: white;
+}
+
+/* =====================================================
+   FORMULARIOS
+   ===================================================== */
+
+label {
+  display: block;
+
+  font-size: 14px;
+  font-weight: 700;
+
+  margin: 16px 0 7px;
+}
+
+input,
+textarea,
+select {
+  width: 100%;
+
+  margin-top: 7px;
+
+  padding: 12px;
+
+  border: 1px solid #cfd7d3;
+  border-radius: 12px;
+
+  background: white;
+
+  color: var(--ink);
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+  border-color: var(--green2);
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  width: auto;
+  accent-color: var(--green);
+}
+
+.error {
+  color: var(--danger);
+  min-height: 20px;
+}
+
+/* =====================================================
+   LOGIN Y REGISTRO
+   ===================================================== */
+
+.auth-shell {
+  min-height: 100vh;
+
+  display: grid;
+  place-items: center;
+
+  padding: 20px;
+
+  background:
+    linear-gradient(
+      145deg,
+      #173b30,
+      #39725d
+    );
+}
+
+.auth-card {
+  width: min(430px,100%);
+
+  background: white;
+
+  padding: 30px;
+
+  border-radius: 24px;
+
+  box-shadow:
+    0 24px 70px rgba(0,0,0,.2);
+}
+
+.auth-card h1 {
+  margin: 0 0 10px;
+
+  color: var(--green);
+}
+
+.eyebrow {
+  font-size: 11px;
+
+  letter-spacing: .16em;
+
+  font-weight: 800;
+
+  color: #b78427;
+
+  margin: 0 0 6px;
+}
+
+.register-access {
+  margin-top: 18px;
+
+  padding-top: 16px;
+
+  border-top: 1px solid var(--line);
+
+  text-align: center;
+}
+
+.register-access p {
+  margin: 0 0 10px;
+
+  color: var(--muted);
+
+  font-size: 14px;
+}
+
+.register-access .secondary {
+  width: 100%;
+}
+
+/* =====================================================
+   NAVEGACION INFERIOR
+   ===================================================== */
+
+.bottom-nav {
+  position: fixed;
+
+  bottom: 0;
+  left: 50%;
+
+  transform: translateX(-50%);
+
+  width: min(760px,100%);
+
+  display: grid;
+
+  grid-template-columns:
+    repeat(var(--nav-items,4),minmax(0,1fr));
+
+  background: white;
+
+  border-top: 1px solid var(--line);
+
+  padding:
+    7px 5px
+    calc(7px + env(safe-area-inset-bottom));
+
+  z-index: 10;
+}
+
+.bottom-nav button {
+  border: 0;
+
+  background: transparent;
+
+  color: #738078;
+
+  min-width: 0;
+  min-height: 54px;
+
+  padding: 5px 2px;
+
+  display: flex;
+
+  flex-direction: column;
+
+  align-items: center;
+  justify-content: center;
+
+  gap: 3px;
+}
+
+.bottom-nav .nav-icon {
+  display: block;
+
+  font-size: 22px;
+  line-height: 1;
+
+  height: 24px;
+  margin: 0;
+}
+
+.bottom-nav button > span:last-child {
+  display: block;
+
+  font-size: 10px;
+  line-height: 1.1;
+
+  margin: 0;
+
+  white-space: nowrap;
+}
+
+.bottom-nav .active {
+  color: var(--green);
+  font-weight: 850;
+}
+
+/* Mantener compatibilidad con navegación administrativa */
+
+.bottom-nav.admin-enabled {
+  grid-template-columns:
+    repeat(var(--nav-items,5),minmax(0,1fr));
+}
+
+/* =====================================================
+   RESERVAS Y ACTIVIDADES
+   ===================================================== */
+
+.service-card {
+  display: block;
+
+  width: 100%;
+
+  margin: 7px 0;
+
+  padding: 16px;
+
+  text-align: left;
+
+  background: white;
+
+  border: 1px solid var(--line);
+
+  border-radius: 16px;
+
+  box-shadow:
+    0 3px 12px rgba(25,55,39,.035);
+}
+
+.service-card:hover {
+  border-color: #a7c8b4;
+  background: #f8fbf9;
+}
+
+.service-card.selected,
+.slot.selected {
+  border: 2px solid var(--green);
+
+  background: #edf5f1;
+}
+
+.slot {
+  padding: 10px 13px;
+
+  background: white;
+
+  border: 1px solid #ccd5d0;
+
+  margin: 5px;
+}
+
+.day {
+  margin-top: 18px;
+}
+
+/* =====================================================
+   ESTADOS
+   ===================================================== */
+
+.status {
+  display: inline-block;
+
+  font-size: 12px;
+  font-weight: 800;
+
+  border-radius: 99px;
+
+  padding: 5px 9px;
+}
+
+.pending,
+.pending_guarantee {
+  background: #fff1c7;
+  color: var(--warn);
+}
+
+.confirmed {
+  background: #daf6e5;
+  color: var(--ok);
+}
+
+.completed {
+  background: #e8edf0;
+  color: #46525b;
+}
+
+.rejected,
+.cancelled,
+.cancelled_late,
+.no_show {
+  background: #fde1e1;
+  color: #8f1d1d;
+}
+
+/* =====================================================
+   AVISOS
+   ===================================================== */
+
+.notice {
+  padding: 13px;
+
+  background: #edf5f1;
+
+  border-left: 4px solid var(--green2);
+
+  border-radius: 10px;
+
+  margin: 14px 0;
+}
+
+.progress {
+  font-size: 12px;
+
+  color: var(--muted);
+
+  font-weight: 750;
+
+  margin-bottom: 12px;
+}
+
+/* =====================================================
+   TOAST
+   ===================================================== */
+
+.toast {
+  position: fixed;
+
+  z-index: 20;
+
+  top: 16px;
+  left: 50%;
+
+  transform:
+    translateX(-50%)
+    translateY(-100px);
+
+  background: #17291f;
+
+  color: white;
+
+  padding: 11px 15px;
+
+  border-radius: 12px;
+
+  transition: .2s;
+
+  max-width: 90%;
+}
+
+.toast.show {
+  transform:
+    translateX(-50%)
+    translateY(0);
+}
+
+/* =====================================================
+   INICIO CLIENTE V2
+   ===================================================== */
 
 .client-home-v2 {
-  --home-green: #214d3d;
-  --home-sage: #eaf2eb;
-  --home-cream: #f7f5ef;
+  background: var(--sand);
 
-  background: var(--home-cream);
   border-radius: 20px;
-  padding: 0 0 20px;
-}
 
-/* CABECERA FOTOGRAFICA */
+  padding-bottom: 20px;
+}
 
 .client-home-v2 .home-hero {
   position: relative;
+
   min-height: 235px;
 
   display: flex;
@@ -224,13 +718,14 @@
   padding: 24px;
 
   border-radius: 22px;
+
   overflow: hidden;
 
   background-image:
     linear-gradient(
       to top,
-      rgba(18, 49, 36, 0.85),
-      rgba(18, 49, 36, 0.05) 75%
+      rgba(18,49,36,.85),
+      rgba(18,49,36,.05) 75%
     ),
     url("hero-hipica.JPG");
 
@@ -242,53 +737,58 @@
 
 .client-home-v2 .home-hero h2 {
   margin: 0;
+
   font-size: 27px;
   font-weight: 750;
-  line-height: 1.2;
+
+  color: white;
 }
 
 .client-home-v2 .home-hero p {
   margin: 8px 0 0;
-  font-size: 14px;
-  opacity: 0.95;
-}
 
-/* TARJETAS */
+  font-size: 14px;
+
+  opacity: .95;
+}
 
 .client-home-v2 .home-section {
   margin-top: 18px;
+
   padding: 20px;
 
   background: white;
 
   border-radius: 20px;
+
   border: 1px solid #edf0eb;
 
-  box-shadow:
-    0 5px 22px rgba(25, 55, 39, 0.055);
+  box-shadow: var(--shadow);
 }
 
 .client-home-v2 .home-section h3 {
   margin: 0;
-  color: var(--home-green);
+
+  color: var(--green);
+
   font-size: 19px;
 }
 
-/* CABECERA DE SECCIONES */
-
 .client-home-v2 .home-section-header {
   display: flex;
+
   justify-content: space-between;
   align-items: center;
+
   gap: 12px;
+
   margin-bottom: 16px;
 }
 
-/* ACTIVIDADES */
-
 .client-home-v2 .home-booking {
   padding: 14px 0;
-  border-bottom: 1px solid #edf0eb;
+
+  border-bottom: 1px solid var(--line);
 }
 
 .client-home-v2 .home-booking:last-child {
@@ -297,110 +797,105 @@
 
 .client-home-v2 .home-booking-title {
   font-weight: 750;
-  color: #263b30;
+
+  color: var(--ink);
+
   margin-bottom: 6px;
 }
 
 .client-home-v2 .home-booking-date {
-  color: #66756d;
+  color: var(--muted);
+
   font-size: 13px;
+
   margin-bottom: 8px;
 }
 
-/* BONOS */
-
 .client-home-v2 .home-pass {
-  background: var(--home-sage);
+  background: var(--sage);
+
   padding: 16px;
+
   border-radius: 15px;
+
   margin-top: 12px;
 }
 
 .client-home-v2 .home-pass-name {
   font-weight: 750;
-  color: var(--home-green);
+
+  color: var(--green);
 }
 
 .client-home-v2 .home-pass-credits {
   font-size: 25px;
+
   font-weight: 800;
-  color: var(--home-green);
+
+  color: var(--green);
+
   margin-top: 8px;
 }
 
-/* BOTONES */
-
 .client-home-v2 .home-action {
   display: block;
+
   width: 100%;
   min-height: 48px;
 
   margin-top: 16px;
+
   padding: 13px 18px;
 
-  background: var(--home-green);
+  background: var(--green);
+
   color: white;
 
   border: none;
+
   border-radius: 13px;
 
   font-weight: 750;
+
   text-align: center;
-  cursor: pointer;
 }
 
 .client-home-v2 .home-link {
   background: none;
+
   border: none;
-  color: var(--home-green);
+
+  color: var(--green);
+
   font-size: 13px;
+
   font-weight: 750;
-  cursor: pointer;
 }
 
-/* ADAPTACION MOVIL */
-
-@media (max-width: 520px) {
-
-  .client-home-v2 .home-hero {
-    min-height: 205px;
-    padding: 20px;
-  }
-
-  .client-home-v2 .home-hero h2 {
-    font-size: 24px;
-  }
-
-  .client-home-v2 .home-section {
-    padding: 17px;
-  }
-
-}
-/* =========================================
-   HIPICA LLIVIA - INICIO PERSONAL V2
-   ========================================= */
+/* =====================================================
+   INICIO PERSONAL V2
+   ===================================================== */
 
 .staff-home-v2 {
-  --staff-green: #214d3d;
-  --staff-sage: #eaf2eb;
-  --staff-cream: #f7f5ef;
+  background: var(--sand);
 
-  background: var(--staff-cream);
   border-radius: 20px;
+
   padding-bottom: 22px;
 }
 
-/* CABECERA */
-
 .staff-home-v2 .staff-home-hero {
   min-height: 175px;
+
   padding: 22px;
 
   display: flex;
   flex-direction: column;
+
   justify-content: flex-end;
 
   border-radius: 22px;
+
   overflow: hidden;
 
   background-image:
@@ -419,81 +914,580 @@
 
 .staff-home-v2 .staff-home-hero h2 {
   margin: 0;
+
   font-size: 25px;
+
+  color: white;
 }
 
 .staff-home-v2 .staff-home-hero p {
   margin: 7px 0 0;
+
   font-size: 14px;
 }
 
-/* TARJETAS */
-
 .staff-home-v2 .staff-home-section {
-  background: #fff;
+  background: white;
+
   border: 1px solid #edf0eb;
+
   border-radius: 20px;
 
   padding: 18px;
+
   margin-top: 15px;
 
-  box-shadow:
-    0 5px 22px rgba(25,55,39,.055);
+  box-shadow: var(--shadow);
 }
 
 .staff-home-v2 .staff-home-section h3 {
   margin: 0 0 14px;
-  color: var(--staff-green);
+
+  color: var(--green);
+
   font-size: 18px;
 }
 
-/* BOTONES */
-
 .staff-home-v2 .staff-home-actions {
   display: flex;
+
   gap: 9px;
+
   flex-wrap: wrap;
+
   margin-top: 14px;
 }
 
 .staff-home-v2 .staff-home-actions button {
   flex: 1;
+
   min-width: 125px;
 }
 
-/* ACCESOS RAPIDOS */
-
 .staff-home-v2 .staff-home-shortcuts {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+
+  grid-template-columns:
+    repeat(2,minmax(0,1fr));
+
   gap: 10px;
 }
 
 .staff-home-v2 .staff-home-shortcuts button {
   min-height: 70px;
+
   padding: 12px;
 
   border: 1px solid #d7e5dc;
+
   border-radius: 15px;
 
-  background: var(--staff-sage);
-  color: var(--staff-green);
+  background: var(--sage);
+
+  color: var(--green);
 
   font-size: 14px;
+
   font-weight: 750;
-  cursor: pointer;
 }
 
 .staff-home-v2 .staff-home-shortcuts button:last-child {
   grid-column: 1 / -1;
 }
 
-/* MOVIL */
+/* Actividades y reservas del inicio del personal */
+
+.staff-home-v2 .home-booking {
+  padding: 13px 0;
+
+  border-bottom: 1px solid var(--line);
+}
+
+.staff-home-v2 .home-booking:last-child {
+  border-bottom: none;
+}
+
+.staff-home-v2 .home-booking-title {
+  font-weight: 750;
+
+  color: var(--ink);
+
+  margin-bottom: 5px;
+}
+
+.staff-home-v2 .home-booking-date {
+  color: var(--muted);
+
+  font-size: 13px;
+
+  margin-bottom: 7px;
+}
+
+/* =====================================================
+   CONTROL HORARIO V2
+   ===================================================== */
+
+/*
+   Usamos #content para dar prioridad a estos estilos
+   frente a las reglas que añade staff-time-control.js.
+*/
+
+#content .staff-time-day {
+  background: white;
+
+  border: 1px solid var(--line);
+
+  border-radius: 20px;
+
+  padding: 20px;
+
+  margin: 14px 0;
+
+  box-shadow: var(--shadow);
+}
+
+#content .staff-time-day h3 {
+  color: var(--green);
+
+  font-size: 17px;
+
+  font-weight: 750;
+
+  margin: 0 0 12px;
+}
+
+#content .staff-time-status {
+  display: inline-block;
+
+  background: var(--sage);
+
+  color: var(--green);
+
+  padding: 8px 12px;
+
+  border-radius: 12px;
+
+  font-size: 13px;
+
+  font-weight: 750;
+
+  margin: 8px 0;
+}
+
+#content .staff-time-hours {
+  background: var(--sand);
+
+  padding: 12px 14px;
+
+  border-radius: 12px;
+
+  margin: 10px 0;
+
+  color: #34483b;
+
+  font-size: 14px;
+
+  line-height: 1.5;
+}
+
+#content .staff-time-hours strong {
+  color: var(--green);
+}
+
+#content .staff-time-toolbar {
+  background: white;
+
+  border: 1px solid var(--line);
+
+  border-radius: 16px;
+
+  padding: 12px;
+
+  margin: 18px 0;
+
+  box-shadow:
+    0 3px 12px rgba(25,55,39,.04);
+}
+
+#content .staff-time-toolbar strong {
+  color: var(--green);
+
+  font-size: 14px;
+}
+
+#content .staff-time-form {
+  background: var(--sand);
+
+  border-radius: 16px;
+
+  padding: 16px;
+
+  margin-top: 14px;
+}
+
+#content .staff-time-fields input {
+  border-radius: 12px;
+
+  border: 1px solid #d7e5dc;
+
+  background: white;
+}
+
+#content .staff-time-actions button {
+  border-radius: 12px;
+
+  min-height: 44px;
+}
+
+/* =====================================================
+   DASHBOARD ADMINISTRATIVO
+   ===================================================== */
+
+#adminDashboardGrid {
+  gap: 16px;
+
+  margin: 16px 0 20px;
+}
+
+#adminDashboardGrid .admin-dashboard-column {
+  background: white;
+
+  border: 1px solid var(--line);
+
+  border-radius: 20px;
+
+  padding: 18px;
+
+  box-shadow: var(--shadow);
+}
+
+#adminDashboardGrid .admin-dashboard-column h3 {
+  color: var(--green);
+
+  font-size: 17px;
+
+  margin-bottom: 14px;
+}
+
+#adminDashboardGrid .admin-dashboard-column button {
+  border-radius: 12px;
+}
+
+/* Pestañas de gestión */
+
+.admin-tabs {
+  display: flex;
+
+  gap: 8px;
+
+  overflow-x: auto;
+
+  padding: 4px 0 10px;
+
+  margin-bottom: 12px;
+}
+
+.admin-tabs button {
+  white-space: nowrap;
+
+  border-radius: 12px;
+}
+
+/* Acciones administrativas */
+
+.admin-actions {
+  display: flex;
+
+  gap: 8px;
+
+  flex-wrap: wrap;
+
+  margin-top: 12px;
+}
+
+.admin-actions .primary,
+.admin-actions .secondary,
+.admin-actions .danger {
+  width: auto;
+
+  margin: 0;
+
+  padding: 10px 12px;
+}
+
+/* Datos de reservas */
+
+.admin-meta {
+  display: grid;
+
+  grid-template-columns:
+    repeat(2,minmax(0,1fr));
+
+  gap: 8px;
+
+  margin-top: 10px;
+}
+
+.admin-meta div {
+  background: var(--sand);
+
+  border-radius: 12px;
+
+  padding: 11px;
+}
+
+.admin-empty {
+  padding: 24px;
+
+  text-align: center;
+
+  color: var(--muted);
+}
+
+/* =====================================================
+   CALENDARIO
+   ===================================================== */
+
+.calendar-day {
+  border: 1px solid var(--line);
+
+  border-radius: 20px;
+
+  margin: 14px 0;
+
+  overflow: hidden;
+
+  background: white;
+
+  box-shadow: var(--shadow);
+}
+
+.calendar-day-head {
+  padding: 14px 16px;
+
+  background: var(--sage);
+}
+
+.calendar-day-head h3 {
+  color: var(--green);
+}
+
+.calendar-slot {
+  padding: 13px 15px;
+
+  border-top: 1px solid var(--line);
+}
+
+.calendar-slot-time {
+  color: var(--green);
+
+  font-weight: 850;
+}
+
+.calendar-booked {
+  background: #fffaf0;
+}
+
+.calendar-free {
+  color: var(--muted);
+}
+
+.calendar-today {
+  border: 2px solid var(--green);
+}
+
+.calendar-day.calendar-today .calendar-day-head {
+  background: #dceee5;
+}
+
+/* Calendario mensual */
+
+.month-card {
+  background: white;
+
+  border: 1px solid var(--line);
+
+  border-radius: 20px;
+
+  padding: 14px;
+
+  box-shadow: var(--shadow);
+}
+
+.month-cell {
+  border-radius: 10px;
+}
+
+.month-cell.has-booking {
+  background: #f3f8f5;
+}
+
+.month-cell.closed {
+  background: #fde8e8;
+}
+
+/* =====================================================
+   GESTION DE PERSONAL
+   ===================================================== */
+
+.staff-menu-heading {
+  padding: 16px 4px;
+
+  margin-bottom: 12px;
+}
+
+.staff-menu-heading h2 {
+  margin: 0 0 8px;
+
+  color: var(--green);
+}
+
+.staff-menu-heading p {
+  margin: 0;
+
+  color: var(--muted);
+
+  font-size: 14px;
+}
+
+.staff-management-options {
+  display: grid;
+
+  gap: 10px;
+
+  margin-top: 18px;
+}
+
+.staff-management-options button {
+  width: 100%;
+
+  padding: 15px 16px;
+
+  border-radius: 15px;
+
+  border: 1px solid #d7e5dc;
+
+  background: white;
+
+  color: var(--green);
+
+  font-size: 15px;
+
+  font-weight: 700;
+
+  text-align: left;
+
+  box-shadow: var(--shadow);
+
+  display: flex;
+
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* =====================================================
+   CLIENTES · CABALLOS · BONOS · CONSENTIMIENTOS
+   ===================================================== */
+
+/*
+   Estos módulos comparten los componentes
+   generales .card, .service-card, .notice,
+   .primary, .secondary y .ghost.
+*/
+
+#myHorsePhoto img {
+  width: 100%;
+
+  max-height: 360px;
+
+  object-fit: cover;
+
+  border-radius: 16px;
+}
+
+/* =====================================================
+   RESPONSIVE
+   ===================================================== */
+
+@media (min-width: 390px) {
+
+  .bottom-nav .nav-icon {
+    font-size: 23px;
+  }
+
+  .bottom-nav button > span:last-child {
+    font-size: 11px;
+  }
+
+}
+
+@media (max-width: 650px) {
+
+  #adminDashboardGrid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  #adminDashboardGrid .admin-dashboard-column {
+    padding: 14px;
+  }
+
+}
 
 @media (max-width: 520px) {
 
+  .auth-card {
+    padding: 24px;
+  }
+
+  .content {
+    padding: 14px;
+  }
+
+  .grid {
+    grid-template-columns: 1fr;
+  }
+
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+
+    padding: 13px 12px;
+  }
+
+  button,
+  .slot {
+    min-height: 44px;
+  }
+
+  .notice {
+    font-size: 13px;
+
+    line-height: 1.45;
+  }
+
+  .service-card {
+    padding: 14px;
+  }
+
+  .client-home-v2 .home-hero {
+    min-height: 205px;
+
+    padding: 20px;
+  }
+
+  .client-home-v2 .home-hero h2 {
+    font-size: 24px;
+  }
+
+  .client-home-v2 .home-section {
+    padding: 17px;
+  }
+
   .staff-home-v2 .staff-home-hero {
     min-height: 155px;
+
     padding: 18px;
   }
 
@@ -507,6 +1501,88 @@
 
   .staff-home-v2 .staff-home-shortcuts button {
     font-size: 13px;
+
     min-height: 64px;
   }
+
+  .admin-meta {
+    grid-template-columns: 1fr;
+  }
+
+}
+
+@media (max-width: 480px) {
+
+  #content .staff-time-day {
+    padding: 15px;
+  }
+
+  #content .staff-time-toolbar {
+    padding: 10px;
+  }
+
+  #content .staff-time-toolbar strong {
+    width: 100%;
+
+    text-align: center;
+  }
+
+  #content .staff-time-form {
+    padding: 12px;
+  }
+
+}
+
+@media (max-width: 420px) {
+
+  .card.row {
+    align-items: flex-start;
+
+    flex-direction: column;
+  }
+
+  .card.row .status {
+    align-self: flex-start;
+  }
+
+}
+
+@media (max-width: 360px) {
+
+  .topbar {
+    gap: 5px;
+
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .topbar-logo {
+    width: 82px;
+
+    max-width: 26vw;
+  }
+
+  .topbar h1 {
+    font-size: 18px;
+  }
+
+  .topbar #logoutBtn {
+    padding: 7px 8px;
+
+    font-size: 12px;
+  }
+
+  .bottom-nav .nav-icon {
+    font-size: 20px;
+  }
+
+  .bottom-nav button > span:last-child {
+    font-size: 9px;
+  }
+
+  .bottom-nav button {
+    padding-left: 1px;
+    padding-right: 1px;
+  }
+
 }
