@@ -1801,6 +1801,34 @@ body.staff-v2-active .app-shell {
   padding-bottom:
     calc(72px + env(safe-area-inset-bottom));
 }
+/* =========================================
+   HIPICA LLIVIA V2.11
+   AJUSTE BARRA INFERIOR SAFARI
+   ========================================= */
+
+@media (max-width: 600px) {
+
+  body.staff-v2-active .staff-bottom-nav-v2 {
+    padding-bottom: 4px !important;
+    padding-top: 4px !important;
+
+    height: 60px !important;
+    min-height: 60px !important;
+    max-height: 60px !important;
+
+    align-items: center !important;
+    align-content: center !important;
+  }
+
+  body.staff-v2-active .staff-bottom-nav-v2 button {
+    height: 48px !important;
+    min-height: 48px !important;
+    max-height: 48px !important;
+
+    margin: 0 !important;
+  }
+
+}
 /* =====================================================
    FIN SISTEMA VISUAL V2.9
    ===================================================== */
