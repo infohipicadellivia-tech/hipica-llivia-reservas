@@ -1,6 +1,6 @@
 /* =====================================================
    HIPICA DE LLIVIA
-   SISTEMA VISUAL V2.9
+   SISTEMA VISUAL V2.12
    CLIENTE - PERSONAL - ADMINISTRACION
    ===================================================== */
 
@@ -96,6 +96,8 @@ h2 {
   color: var(--muted);
 }
 
+/* Accesibilidad */
+
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
@@ -127,11 +129,11 @@ select:focus-visible {
   padding: 18px;
 }
 
-/* Espacio para navegación fija del trabajador */
+/* Espacio reservado para barra del trabajador */
 
 body.staff-v2-active .app-shell {
   padding-bottom:
-    calc(82px + env(safe-area-inset-bottom));
+    calc(72px + env(safe-area-inset-bottom));
 }
 
 /* Evitar desbordamientos */
@@ -563,14 +565,12 @@ input[type="radio"] {
 }
 
 /* =====================================================
-   11. BARRA INFERIOR PERSONAL V2
+   11. BARRA INFERIOR PERSONAL V2.12
    ===================================================== */
 
 /*
    Barra exclusiva del trabajador.
-
-   Se crea mediante staff-navigation-v2.js.
-   No utiliza la navegación del cliente.
+   Compacta, sin relleno inferior adicional.
 */
 
 .staff-bottom-nav-v2 {
@@ -589,12 +589,14 @@ input[type="radio"] {
     repeat(5,minmax(0,1fr));
 
   align-items: center;
+  align-content: center;
+
+  height: 58px;
+  min-height: 58px;
+  max-height: 58px;
 
   margin: 0;
-
-  padding:
-    4px 5px
-    calc(4px + env(safe-area-inset-bottom));
+  padding: 3px 5px;
 
   background: #ffffff;
 
@@ -619,9 +621,11 @@ input[type="radio"] {
   gap: 2px;
 
   min-width: 0;
-  min-height: 48px;
-
   width: 100%;
+
+  height: 48px;
+  min-height: 48px;
+  max-height: 48px;
 
   margin: 0;
   padding: 3px 2px;
@@ -650,6 +654,7 @@ input[type="radio"] {
   line-height: 1;
 
   margin: 0;
+  padding: 0;
 }
 
 /* Texto */
@@ -695,9 +700,7 @@ input[type="radio"] {
 .staff-more-menu-v2 {
   position: fixed;
 
-  bottom:
-    calc(65px + env(safe-area-inset-bottom));
-
+  bottom: 65px;
   left: 50%;
 
   transform: translateX(-50%);
@@ -1149,7 +1152,7 @@ input[type="radio"] {
   min-width: 125px;
 }
 
-/* Compatibilidad si aún existe un bloque antiguo */
+/* Compatibilidad con bloques anteriores */
 
 .staff-home-v2 .staff-home-shortcuts {
   display: grid;
@@ -1760,75 +1763,7 @@ button[data-staff-edit]:hover {
   }
 
 }
-/* =========================================
-   HIPICA LLIVIA V2.10
-   CORRECCION ALTURA BARRA INFERIOR
-   ========================================= */
 
-body.staff-v2-active .staff-bottom-nav-v2 {
-  height: auto !important;
-  min-height: 0 !important;
-  max-height: none !important;
-
-  padding: 4px 5px
-    calc(4px + env(safe-area-inset-bottom)) !important;
-
-  align-items: center;
-  align-content: center;
-  grid-auto-rows: auto;
-
-  margin: 0 !important;
-}
-
-body.staff-v2-active .staff-bottom-nav-v2 button {
-  height: 48px;
-  min-height: 48px;
-  max-height: 48px;
-
-  margin: 0 !important;
-  padding: 3px 2px !important;
-}
-
-body.staff-v2-active .staff-bottom-nav-v2 .staff-nav-icon {
-  margin: 0;
-  padding: 0;
-  line-height: 1;
-}
-
-/* Espacio para que la barra no tape el contenido */
-
-body.staff-v2-active .app-shell {
-  padding-bottom:
-    calc(72px + env(safe-area-inset-bottom));
-}
-/* =========================================
-   HIPICA LLIVIA V2.11
-   AJUSTE BARRA INFERIOR SAFARI
-   ========================================= */
-
-@media (max-width: 600px) {
-
-  body.staff-v2-active .staff-bottom-nav-v2 {
-    padding-bottom: 4px !important;
-    padding-top: 4px !important;
-
-    height: 60px !important;
-    min-height: 60px !important;
-    max-height: 60px !important;
-
-    align-items: center !important;
-    align-content: center !important;
-  }
-
-  body.staff-v2-active .staff-bottom-nav-v2 button {
-    height: 48px !important;
-    min-height: 48px !important;
-    max-height: 48px !important;
-
-    margin: 0 !important;
-  }
-
-}
 /* =====================================================
-   FIN SISTEMA VISUAL V2.9
+   FIN SISTEMA VISUAL V2.12
    ===================================================== */
