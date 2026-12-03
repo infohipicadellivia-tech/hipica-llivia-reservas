@@ -3,14 +3,13 @@
 
   /*
    * HÍPICA DE LLÍVIA
-   * Navegación centralizada del personal V2.4
+   * Navegación centralizada del personal V2.5
    *
-   * Objetivos:
-   * - Regresar al nuevo inicio V2.
-   * - Conservar navegación interna.
-   * - Respetar reservas abiertas desde calendario.
-   * - Ocultar accesos heredados.
-   * - No alterar navegación de administración.
+   * - Inicio V2 para trabajadores.
+   * - Dashboard original para administradores.
+   * - Regresos principales centralizados.
+   * - Navegación interna conservada.
+   * - Sin modificaciones de datos.
    */
 
   const LEGACY_BUTTON_IDS = [
@@ -29,15 +28,9 @@
   ];
 
   /*
-   * Botones identificados que regresan
-   * al panel principal.
-   *
-   * No incluir aquí botones internos como:
-   * - clientBack
-   * - newHorseCustomerBack
-   * - historyBack
-   * - moveBack
-   * - backFlexible
+   * Botones que regresan al panel principal.
+   * Todos estos IDs se han identificado
+   * en los módulos existentes.
    */
 
   const HOME_BACK_IDS = [
@@ -48,12 +41,13 @@
     'passBack',
     'adminConsentsBack',
     'chargeHistoryBack',
-    'staffMenuBack'
+    'staffMenuBack',
+    'alertBack'
   ];
 
   /*
-   * Identificadores internos de regreso
-   * que nunca deben redirigirse al inicio.
+   * Botones de navegación interna.
+   * No deben regresar al inicio V2.
    */
 
   const INTERNAL_BACK_IDS = [
@@ -69,14 +63,6 @@
 
   let scheduled = false;
   let navigatingHome = false;
-
-  /*
-   * Origen de Nueva reserva.
-   *
-   * Se activa cuando el trabajador pulsa
-   * Nueva reserva desde el inicio V2.
-   */
-
   let phoneBookingFromHome = false;
 
   /*
@@ -101,37 +87,32 @@
   }
 
   /*
-   * REGRESAR AL NUEVO INICIO
+   * VOLVER AL NUEVO INICIO
    */
 
   function openStaffHome() {
-    if (!isStaff()) return;
+    if (!isStaff() || navigatingHome) return;
 
-    if (navigatingHome) return;
+    if (
+      typeof window.renderStaffHomeV2 !== 'function'
+    ) {
+      toast('No se ha cargado el inicio del personal.');
+      return;
+    }
 
     navigatingHome = true;
 
     try {
       window.staffManagementMenuActive = false;
-
       phoneBookingFromHome = false;
 
       /*
-       * Conservamos la vista admin porque
-       * los módulos actuales dependen de ella.
+       * Conservamos esta vista porque
+       * los módulos existentes dependen
+       * de state.view === 'admin'.
        */
 
       state.view = 'admin';
-
-      if (
-        typeof window.renderStaffHomeV2 !==
-        'function'
-      ) {
-        toast(
-          'No se ha cargado el inicio del personal.'
-        );
-        return;
-      }
 
       window.renderStaffHomeV2();
 
@@ -142,10 +123,7 @@
         title.textContent = 'Inicio';
       }
 
-      window.scrollTo({
-        top: 0,
-        behavior: 'instant'
-      });
+      window.scrollTo(0, 0);
 
     } finally {
       navigatingHome = false;
@@ -155,7 +133,7 @@
   window.openStaffHome = openStaffHome;
 
   /*
-   * CONSERVAR ACCESOS ANTIGUOS
+   * CONTENEDOR DE BOTONES ANTIGUOS
    */
 
   function getLegacyContainer() {
@@ -181,6 +159,11 @@
     return container;
   }
 
+  /*
+   * CONSERVAR BOTONES ANTIGUOS
+   * SIN MOSTRARLOS EN PANTALLAS INTERIORES
+   */
+
   function moveLegacyButtons() {
     if (!isStaff()) return;
 
@@ -190,13 +173,7 @@
       const button =
         document.getElementById(id);
 
-      if (!button) return;
-
-      if (button.parentElement === container) {
-        return;
-      }
-
-      if (!content.contains(button)) {
+      if (!button || !content.contains(button)) {
         return;
       }
 
@@ -205,7 +182,7 @@
   }
 
   /*
-   * RETIRAR COLUMNAS DEL DASHBOARD ANTIGUO
+   * ELIMINAR COLUMNAS ANTIGUAS
    */
 
   function removeLegacyDashboard() {
@@ -232,45 +209,27 @@
    */
 
   function isHomeBackButton(button) {
-    if (!button || !isStaff()) {
-      return false;
-    }
-
-    if (!content.contains(button)) {
-      return false;
-    }
-
-    if (button.closest('form')) {
-      return false;
-    }
-
-    return HOME_BACK_IDS.includes(button.id);
+    return Boolean(
+      isStaff() &&
+      button &&
+      content.contains(button) &&
+      !button.closest('form') &&
+      HOME_BACK_IDS.includes(button.id)
+    );
   }
 
   /*
    * DETECTAR REGRESOS A GESTIÓN
    *
-   * Algunos módulos, como Bandeja de avisos,
-   * pueden utilizar un identificador diferente.
-   *
-   * Solo interceptamos textos explícitos
-   * que regresan al panel principal.
+   * Solo para textos explícitos.
    */
 
   function isLegacyManagementBack(button) {
-    if (!button || !isStaff()) {
-      return false;
-    }
-
-    if (!content.contains(button)) {
-      return false;
-    }
-
-    if (button.closest('form')) {
-      return false;
-    }
-
     if (
+      !isStaff() ||
+      !button ||
+      !content.contains(button) ||
+      button.closest('form') ||
       INTERNAL_BACK_IDS.includes(button.id)
     ) {
       return false;
@@ -283,27 +242,109 @@
       .replace(/\s+/g, ' ')
       .toLowerCase();
 
-    const labels = [
+    return [
       '← volver a gestión',
       'volver a gestión',
       '← volver a solicitudes',
       'volver a solicitudes',
       '← volver al panel',
       'volver al panel'
-    ];
-
-    return labels.includes(text);
+    ].includes(text);
   }
 
   /*
-   * NUEVA RESERVA
+   * IDENTIFICAR LISTADO PRINCIPAL DE RESERVAS
    *
-   * Detectamos si el formulario se abre
-   * desde el nuevo inicio del trabajador.
+   * renderAdmin() genera:
+   * - .admin-tabs con data-filter
+   * - tarjetas de reservas
    *
-   * Si se abre desde calendario, dejamos
-   * que admin-phone-booking.js gestione
-   * el regreso original.
+   * No genera un botón de regreso.
+   *
+   * Usamos estos elementos específicos
+   * para no añadir el botón en otros módulos.
+   */
+
+  function isAdminBookingList() {
+    if (!isStaff()) return false;
+
+    if (state.view !== 'admin') return false;
+
+    if (isStaffHome()) return false;
+
+    /*
+     * El listado de reservas contiene
+     * las pestañas de filtro de admin.js.
+     */
+
+    const tabs =
+      content.querySelector(
+        '.admin-tabs [data-filter="pending"]'
+      );
+
+    const confirmed =
+      content.querySelector(
+        '.admin-tabs [data-filter="confirmed"]'
+      );
+
+    const all =
+      content.querySelector(
+        '.admin-tabs [data-filter="all"]'
+      );
+
+    return Boolean(
+      tabs && confirmed && all
+    );
+  }
+
+  /*
+   * AÑADIR BOTÓN VOLVER A INICIO
+   * EN LISTADOS DE RESERVAS.
+   */
+
+  function installBookingBackButton() {
+    if (!isAdminBookingList()) return;
+
+    if (
+      content.querySelector(
+        '#staffBookingsBackV2'
+      )
+    ) {
+      return;
+    }
+
+    const tabs =
+      content.querySelector(
+        '.admin-tabs'
+      );
+
+    if (!tabs) return;
+
+    const button =
+      document.createElement('button');
+
+    button.id = 'staffBookingsBackV2';
+    button.type = 'button';
+    button.className = 'ghost';
+
+    button.textContent =
+      '← Volver a Inicio';
+
+    button.style.marginBottom = '14px';
+
+    button.addEventListener(
+      'click',
+      openStaffHome
+    );
+
+    tabs.insertAdjacentElement(
+      'beforebegin',
+      button
+    );
+  }
+
+  /*
+   * REGISTRAR ORIGEN DE NUEVA RESERVA
    */
 
   function registerPhoneBookingOrigin(event) {
@@ -312,10 +353,8 @@
     const button =
       event.target.closest('button');
 
-    if (!button) return;
-
     if (
-      button.id === 'staffHomeNewBooking' &&
+      button?.id === 'staffHomeNewBooking' &&
       isStaffHome()
     ) {
       phoneBookingFromHome = true;
@@ -323,7 +362,7 @@
   }
 
   /*
-   * INTERCEPTAR BOTONES DE REGRESO
+   * INTERCEPTAR REGRESOS
    */
 
   function handleBackClick(event) {
@@ -340,11 +379,10 @@
     }
 
     /*
-     * REGRESO DESDE NUEVA RESERVA
+     * NUEVA RESERVA DESDE INICIO
      */
 
     if (button.id === 'pbBack') {
-
       if (!phoneBookingFromHome) {
         return;
       }
@@ -357,7 +395,7 @@
     }
 
     /*
-     * CONSERVAR NAVEGACIÓN INTERNA
+     * NAVEGACIÓN INTERNA
      */
 
     if (
@@ -370,27 +408,21 @@
      * REGRESOS PRINCIPALES
      */
 
-    const homeBack =
+    const shouldGoHome =
       isHomeBackButton(button) ||
       isLegacyManagementBack(button);
 
-    if (!homeBack) {
-      return;
-    }
+    if (!shouldGoHome) return;
 
     /*
-     * Control horario:
+     * CONTROL HORARIO
      *
-     * Permitimos ejecutar su controlador
-     * original para restablecer screenOpen
-     * y activeDate.
-     *
-     * Después sustituimos el destino
-     * por el nuevo inicio V2.
+     * Permitimos ejecutar el controlador
+     * original para que restablezca
+     * sus variables internas.
      */
 
     if (button.id === 'staffTimeBack') {
-
       queueMicrotask(() => {
         if (isStaff()) {
           openStaffHome();
@@ -400,11 +432,6 @@
       return;
     }
 
-    /*
-     * Resto de pantallas:
-     * evitamos que se ejecute setView('admin').
-     */
-
     event.preventDefault();
     event.stopImmediatePropagation();
 
@@ -412,33 +439,23 @@
   }
 
   /*
-   * ACTUALIZAR TEXTOS DE REGRESO
+   * ACTUALIZAR TEXTOS
    */
 
   function updateBackButtons() {
     if (!isStaff()) return;
 
-    const buttons =
-      content.querySelectorAll('button');
-
-    buttons.forEach(button => {
+    content.querySelectorAll(
+      'button'
+    ).forEach(button => {
 
       if (
         isHomeBackButton(button) ||
         isLegacyManagementBack(button)
       ) {
-        if (
-          button.textContent.trim() !==
-          '← Volver a Inicio'
-        ) {
-          button.textContent =
-            '← Volver a Inicio';
-        }
+        button.textContent =
+          '← Volver a Inicio';
       }
-
-      /*
-       * Nueva reserva abierta desde Inicio.
-       */
 
       if (
         button.id === 'pbBack' &&
@@ -452,7 +469,7 @@
   }
 
   /*
-   * LIMPIEZA GENERAL
+   * LIMPIEZA Y NAVEGACIÓN
    */
 
   function cleanStaffScreen() {
@@ -460,11 +477,12 @@
 
     moveLegacyButtons();
     removeLegacyDashboard();
+    installBookingBackButton();
     updateBackButtons();
   }
 
   /*
-   * CAPTURA GLOBAL DE CLICS
+   * EVENTOS
    */
 
   document.addEventListener(
@@ -480,13 +498,11 @@
   );
 
   /*
-   * OBSERVAR CAMBIOS DE PANTALLA
+   * OBSERVADOR
    */
 
   const observer = new MutationObserver(() => {
-    if (!isStaff()) return;
-
-    if (scheduled) return;
+    if (!isStaff() || scheduled) return;
 
     scheduled = true;
 
@@ -516,7 +532,7 @@
   }, 250);
 
   /*
-   * FUNCIONES PÚBLICAS
+   * FUNCIÓN PÚBLICA
    */
 
   window.cleanStaffNavigationV2 =
