@@ -3,23 +3,31 @@
 
   /*
    * HÍPICA DE LLÍVIA
-   * DASHBOARD COMPARTIDO V3.2
+   * DASHBOARD COMPARTIDO V3.3
    *
    * Personal y Administración.
    *
-   * Incluye:
-   * - Horario del trabajador
-   * - Agenda de hoy
-   * - Avisos operativos
-   * - Comunicaciones pendientes
+   * Avisos relevantes:
+   * - Cancelaciones
+   * - Modificaciones
+   * - No asistencia
+   * - Incidencias operativas
+   * - Vacunas y caballos
    * - Jornadas sin registrar
-   * - Reservas pendientes
-   * - Accesos administrativos
+   *
+   * Excluye del inicio las comunicaciones
+   * rutinarias de confirmación y recordatorio.
    *
    * No modifica datos.
    */
 
   const ROLES = ['staff', 'admin'];
+
+  const ROUTINE_ALERT_TITLES = [
+    'Recordatorio de reserva',
+    'Reserva confirmada',
+    'Reserva creada y confirmada'
+  ];
 
   /*
    * PERMISOS
@@ -221,7 +229,8 @@
         {
           weekday: 'long',
           day: 'numeric',
-          month: 'long'
+          month: 'long',
+          timeZone: 'Europe/Madrid'
         }
       );
 
@@ -297,8 +306,6 @@
     content.innerHTML = `
       <div class="staff-home-v2">
 
-        <!-- CABECERA -->
-
         <section class="staff-home-hero">
 
           <h2>
@@ -318,8 +325,6 @@
           </p>
 
         </section>
-
-        <!-- HORARIO STAFF -->
 
         ${workerHoursHtml}
 
@@ -355,7 +360,7 @@
 
         </section>
 
-        <!-- AVISOS UNIFICADOS -->
+        <!-- AVISOS -->
 
         <section class="staff-home-section">
 
@@ -370,7 +375,7 @@
           </div>
 
           <div id="staffHomeAlerts">
-            Cargando avisos operativos…
+            Cargando avisos…
           </div>
 
           ${
@@ -446,15 +451,13 @@
 
         </section>
 
-        <!-- ADMINISTRACIÓN -->
-
         ${adminToolsHtml}
 
       </div>
     `;
 
     /*
-     * ACCIONES COMUNES
+     * ACCIONES
      */
 
     const timeButton =
@@ -669,7 +672,6 @@
     if (!box) return;
 
     const today = new Date();
-
     today.setHours(0, 0, 0, 0);
 
     const tomorrow =
@@ -701,11 +703,9 @@
         );
 
       if (error) throw error;
-
       if (!box.isConnected) return;
 
-      const bookings =
-        data || [];
+      const bookings = data || [];
 
       if (!bookings.length) {
         box.innerHTML = `
@@ -716,49 +716,39 @@
         return;
       }
 
-      box.innerHTML = bookings.map(
-        booking => `
+      box.innerHTML = bookings.map(booking => `
+        <article class="home-booking">
 
-          <article class="home-booking">
+          <div class="home-booking-title">
+            ${safeHtml(
+              booking.service_name || 'Actividad'
+            )}
+          </div>
 
-            <div class="home-booking-title">
-              ${safeHtml(
-                booking.service_name ||
-                'Actividad'
-              )}
-            </div>
+          <div class="home-booking-date">
+            🕒 ${formatHour(booking.starts_at)}
+            · ${safeHtml(
+              booking.client_name || 'Cliente'
+            )}
+            · ${Number(
+              booking.participant_count || 1
+            )} participante(s)
+          </div>
 
-            <div class="home-booking-date">
-              🕒 ${formatHour(
-                booking.starts_at
-              )}
-
-              · ${safeHtml(
-                booking.client_name ||
-                'Cliente'
-              )}
-
-              · ${Number(
-                booking.participant_count || 1
-              )} participante(s)
-            </div>
-
-            <span class="status ${
+          <span class="status ${
+            booking.status === 'confirmed'
+              ? 'confirmed'
+              : 'pending'
+          }">
+            ${
               booking.status === 'confirmed'
-                ? 'confirmed'
-                : 'pending'
-            }">
-              ${
-                booking.status === 'confirmed'
-                  ? 'Confirmada'
-                  : 'Solicitada'
-              }
-            </span>
+                ? 'Confirmada'
+                : 'Solicitada'
+            }
+          </span>
 
-          </article>
-
-        `
-      ).join('');
+        </article>
+      `).join('');
 
     } catch (error) {
       console.error(
@@ -774,17 +764,17 @@
   }
 
   /*
-   * AVISOS UNIFICADOS
+   * AVISOS UNIFICADOS V3.3
    *
    * ADMIN:
-   * - Avisos internos
-   * - Comunicaciones de clientes
+   * - Avisos relevantes
    * - Jornadas sin registrar
    *
    * STAFF:
-   * - Avisos internos
+   * - Avisos internos relevantes
    *
-   * No se insertan registros.
+   * Los avisos rutinarios se conservan
+   * en la Bandeja de avisos.
    */
 
   async function loadUnifiedAlerts() {
@@ -810,38 +800,54 @@
     const adminMode = isAdmin();
 
     /*
-     * Ejecutar consultas.
+     * Consulta de avisos pendientes.
      *
-     * Para el administrador consultamos
-     * todas las audiencias pendientes.
+     * Excluimos únicamente los títulos
+     * rutinarios confirmados.
      *
-     * Para el trabajador consultamos
-     * únicamente avisos internos.
+     * El filtro se aplica en Supabase
+     * antes de calcular el contador.
      */
 
-    const operationalQuery = db
+    let operationalQuery = db
       .from('operational_alerts')
       .select(
         'id,title,message,created_at,audience,status',
         { count: 'exact' }
       )
       .eq('status', 'pending')
+      .not(
+        'title',
+        'in',
+        '("Recordatorio de reserva","Reserva confirmada","Reserva creada y confirmada")'
+      )
       .order(
         'created_at',
         { ascending: false }
       )
-      .limit(5);
+      .limit(3);
+
+    /*
+     * El trabajador solo consulta
+     * avisos internos.
+     */
 
     if (!adminMode) {
-      operationalQuery.eq(
-        'audience',
-        'internal'
-      );
+      operationalQuery =
+        operationalQuery.eq(
+          'audience',
+          'internal'
+        );
     }
 
     const requests = [
       operationalQuery
     ];
+
+    /*
+     * Consulta adicional exclusiva
+     * para administración.
+     */
 
     if (adminMode) {
       requests.push(
@@ -854,15 +860,15 @@
     const results =
       await Promise.allSettled(requests);
 
-    /*
-     * AVISOS OPERATIVOS
-     */
-
     let operationalCount = 0;
     let timeCount = 0;
 
     let operationalOk = false;
     let timeOk = !adminMode;
+
+    /*
+     * AVISOS OPERATIVOS
+     */
 
     const operationalResult =
       results[0];
@@ -887,53 +893,51 @@
       if (!alerts.length) {
         box.innerHTML = `
           <p class="muted">
-            ✅ No hay avisos operativos pendientes.
+            ✅ No hay avisos relevantes pendientes.
           </p>
         `;
+
       } else {
-        box.innerHTML = alerts.map(
-          alert => `
 
-            <article class="home-booking">
+        box.innerHTML = alerts.map(alert => `
+          <article class="home-booking">
 
-              <div class="home-booking-title">
-                ${
-                  alert.audience === 'internal'
-                    ? '🔒'
-                    : '👤'
-                }
+            <div class="home-booking-title">
+              ${
+                alert.audience === 'internal'
+                  ? '🔒'
+                  : '👤'
+              }
+              ${safeHtml(
+                alert.title || 'Aviso'
+              )}
+            </div>
 
-                ${safeHtml(
-                  alert.title || 'Aviso'
-                )}
-              </div>
+            <div class="muted">
+              ${safeHtml(
+                alert.message || ''
+              )}
+            </div>
 
-              <div class="muted">
-                ${safeHtml(
-                  alert.message || ''
-                )}
-              </div>
+            <div
+              class="home-booking-date"
+              style="margin-top:7px"
+            >
+              ${formatDateTime(
+                alert.created_at
+              )}
+            </div>
 
-              <div
-                class="home-booking-date"
-                style="margin-top:7px"
-              >
-                ${formatDateTime(
-                  alert.created_at
-                )}
-              </div>
+            <span class="status pending">
+              Pendiente
+            </span>
 
-              <span class="status pending">
-                Pendiente
-              </span>
-
-            </article>
-
-          `
-        ).join('');
+          </article>
+        `).join('');
       }
 
     } else {
+
       console.error(
         'Error cargando avisos operativos:',
         operationalResult.status === 'fulfilled'
@@ -943,14 +947,12 @@
 
       if (box.isConnected) {
         box.textContent =
-          'No se pudieron consultar los avisos operativos.';
+          'No se pudieron consultar los avisos.';
       }
     }
 
     /*
      * JORNADAS SIN REGISTRAR
-     *
-     * Exclusivo de administración.
      */
 
     if (adminMode && timeBox) {
@@ -981,14 +983,8 @@
 
         } else {
 
-          /*
-           * Mostrar hasta cinco incidencias.
-           *
-           * El total se conserva en el resumen.
-           */
-
           const visible =
-            missing.slice(0, 5);
+            missing.slice(0, 3);
 
           timeBox.innerHTML = `
             <div
@@ -999,14 +995,9 @@
                 🕒 ${timeCount}
                 jornada(s) sin registrar
               </strong>
-
-              <div class="muted">
-                Control horario del personal
-              </div>
             </div>
 
             ${visible.map(item => `
-
               <article class="home-booking">
 
                 <div class="home-booking-title">
@@ -1038,7 +1029,6 @@
                 </span>
 
               </article>
-
             `).join('')}
 
             ${
@@ -1083,10 +1073,7 @@
     }
 
     /*
-     * RESUMEN GENERAL
-     *
-     * No mostramos cero incidencias
-     * cuando una consulta ha fallado.
+     * RESUMEN
      */
 
     if (!summary.isConnected) return;
@@ -1103,7 +1090,7 @@
           </strong>
 
           <div>
-            No hay avisos pendientes.
+            No hay avisos relevantes pendientes.
           </div>
         `;
 
@@ -1199,11 +1186,9 @@
         .limit(5);
 
       if (error) throw error;
-
       if (!box.isConnected) return;
 
-      const bookings =
-        data || [];
+      const bookings = data || [];
 
       if (!bookings.length) {
         box.textContent =
@@ -1211,42 +1196,34 @@
         return;
       }
 
-      box.innerHTML = bookings.map(
-        booking => `
+      box.innerHTML = bookings.map(booking => `
+        <article class="home-booking">
 
-          <article class="home-booking">
+          <div class="home-booking-title">
+            ${safeHtml(
+              booking.service_name || 'Actividad'
+            )}
+          </div>
 
-            <div class="home-booking-title">
-              ${safeHtml(
-                booking.service_name ||
-                'Actividad'
-              )}
-            </div>
+          <div class="home-booking-date">
+            ${formatDateTime(
+              booking.starts_at
+            )}
+            · ${safeHtml(
+              booking.client_name || 'Cliente'
+            )}
+          </div>
 
-            <div class="home-booking-date">
-              ${formatDateTime(
-                booking.starts_at
-              )}
+          <span class="status pending">
+            ${
+              booking.status === 'pending_guarantee'
+                ? 'Pendiente de garantía'
+                : 'Pendiente de confirmación'
+            }
+          </span>
 
-              · ${safeHtml(
-                booking.client_name ||
-                'Cliente'
-              )}
-            </div>
-
-            <span class="status pending">
-              ${
-                booking.status ===
-                'pending_guarantee'
-                  ? 'Pendiente de garantía'
-                  : 'Pendiente de confirmación'
-              }
-            </span>
-
-          </article>
-
-        `
-      ).join('');
+        </article>
+      `).join('');
 
     } catch (error) {
       console.error(
