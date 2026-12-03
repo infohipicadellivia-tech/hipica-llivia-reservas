@@ -406,36 +406,41 @@
 
         </section>
 
-        <!-- 2. PUPILAJE -->
+       <!-- 2. PUPILAJE -->
 
-        <section class="activity-section">
+<section class="activity-section">
 
-          <h3>
-            🐴 Pupilaje y rentabilidad
-          </h3>
+  <h3>🐴 Pupilaje</h3>
 
-          <div class="activity-grid">
+  <div id="activityBoardingSummary">
+    Cargando datos de pupilaje…
+  </div>
 
-            ${metric('Caballos alojados')}
-            ${metric('Ingresos pupilaje')}
-            ${metric('Costes pupilaje')}
-            ${metric('Margen pupilaje')}
+  <h4 style="margin-top:20px">
+    📅 Evolución mensual
+  </h4>
 
-          </div>
+  <div
+    id="activityBoardingTable"
+    class="activity-table-wrapper"
+  >
+    Cargando evolución…
+  </div>
 
-          <h4>
-            Rentabilidad por caballo
-          </h4>
+  <p class="activity-note">
+    Las cuotas previstas se calculan según
+    los contratos, las tarifas vigentes
+    y los días de estancia.
 
-          ${unavailable()}
+    Los importes cobrados y pendientes
+    corresponden a cargos emitidos.
 
-          <p class="activity-note">
-            Incluirá alimentación, herrador,
-            veterinario, vacunas,
-            desparasitación y otros costes.
-          </p>
+    Los cargos sin mes de facturación
+    no se incluyen en este desglose.
+  </p>
 
-        </section>
+</section>
+
 
         <!-- 3. ACTIVIDAD -->
 
@@ -568,14 +573,19 @@
       `
     ).join('');
 
-    yearSelect.onchange = () => {
-      selectedYear = Number(yearSelect.value);
-      loadStaffReport();
-    };
+   yearSelect.onchange = () => {
+  selectedYear = Number(yearSelect.value);
+
+  loadStaffReport();
+  loadBoardingReport();
+};
 
     document.getElementById(
-      'activityRefresh'
-    ).onclick = loadStaffReport;
+  'activityRefresh'
+).onclick = () => {
+  loadStaffReport();
+  loadBoardingReport();
+};
 
     document.getElementById(
       'activityExport'
@@ -594,9 +604,205 @@
 
     };
 
-    loadStaffReport();
+   loadStaffReport();
+loadBoardingReport();
   }
+/*
+ * ==========================================
+ * INFORME DE PUPILAJE
+ * ==========================================
+ */
 
+async function loadBoardingReport() {
+
+  if (!isAdmin()) return;
+
+  const summary = document.getElementById(
+    'activityBoardingSummary'
+  );
+
+  const table = document.getElementById(
+    'activityBoardingTable'
+  );
+
+  if (!summary || !table) return;
+
+  const year = selectedYear;
+
+  summary.textContent = 'Consultando pupilaje…';
+  table.textContent = 'Cargando evolución…';
+
+  try {
+
+    const { data, error } = await db.rpc(
+      'admin_get_boarding_activity_report',
+      { p_year: year }
+    );
+
+    if (error) throw error;
+
+    if (
+      !summary.isConnected ||
+      !table.isConnected ||
+      year !== selectedYear
+    ) return;
+
+    const rows = data || [];
+
+    const total = field =>
+      rows.reduce(
+        (sum, row) =>
+          sum + Number(row[field] || 0),
+        0
+      );
+
+    const expected = total('expected_amount');
+    const issued = total('issued_amount');
+    const paid = total('paid_amount');
+    const pending = total('pending_amount');
+
+    const today = new Intl.DateTimeFormat(
+      'sv-SE',
+      { timeZone: 'Europe/Madrid' }
+    ).format(new Date());
+
+    const currentMonth = today.slice(0, 7) + '-01';
+
+    const referenceRow =
+      rows.find(row =>
+        row.billing_month === currentMonth
+      );
+
+    const horses = referenceRow
+      ? referenceRow.horses_boarded
+      : null;
+
+    const euro = value =>
+      Number(value).toLocaleString('es-ES', {
+        style: 'currency',
+        currency: 'EUR'
+      });
+
+    summary.innerHTML = `
+
+      <div class="activity-grid">
+
+        ${metric(
+          'Caballos alojados este mes',
+          horses === null ? '—' : number(horses)
+        )}
+
+        ${metric(
+          'Cuotas previstas del año',
+          euro(expected)
+        )}
+
+        ${metric(
+          'Cuotas cobradas',
+          euro(paid)
+        )}
+
+        ${metric(
+          'Cuotas pendientes',
+          euro(pending)
+        )}
+
+      </div>
+
+      <p class="activity-note">
+        Cuotas emitidas:
+        <strong>${euro(issued)}</strong>.
+        Las previsiones futuras no representan
+        cargos pendientes de pago.
+      </p>
+    `;
+
+    const months = [
+      'Enero', 'Febrero', 'Marzo',
+      'Abril', 'Mayo', 'Junio',
+      'Julio', 'Agosto', 'Septiembre',
+      'Octubre', 'Noviembre', 'Diciembre'
+    ];
+
+    table.innerHTML = `
+
+      <table class="activity-table">
+
+        <thead>
+          <tr>
+            <th>Mes</th>
+            <th>Caballos</th>
+            <th>Previsto</th>
+            <th>Emitido</th>
+            <th>Cobrado</th>
+            <th>Pendiente</th>
+          </tr>
+        </thead>
+
+        <tbody>
+
+          ${rows.map(row => {
+
+            const monthIndex =
+              Number(row.billing_month.slice(5, 7)) - 1;
+
+            return `
+              <tr>
+
+                <td>
+                  <strong>
+                    ${months[monthIndex]}
+                  </strong>
+                </td>
+
+                <td>
+                  ${number(row.horses_boarded)}
+                </td>
+
+                <td>
+                  ${euro(row.expected_amount)}
+                </td>
+
+                <td>
+                  ${euro(row.issued_amount)}
+                </td>
+
+                <td>
+                  ${euro(row.paid_amount)}
+                </td>
+
+                <td>
+                  ${euro(row.pending_amount)}
+                </td>
+
+              </tr>
+            `;
+
+          }).join('')}
+
+        </tbody>
+
+      </table>
+    `;
+
+  } catch (error) {
+
+    console.error(
+      'Error cargando informe de pupilaje:',
+      error
+    );
+
+    if (summary.isConnected) {
+      summary.textContent =
+        'No se pudo cargar el informe de pupilaje.';
+    }
+
+    if (table.isConnected) {
+      table.innerHTML = '';
+    }
+
+  }
+}
   /*
    * ==========================================
    * INFORME REAL DE VACACIONES
