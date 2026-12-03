@@ -197,96 +197,132 @@ function bookingCard(booking) {
 }
 
 function renderHome() {
+  const now = new Date();
+
   const activePasses = state.passes.filter(
     pass => pass.status === 'active'
   );
 
-  const credits = activePasses.reduce(
-    (total, pass) =>
-      total + Number(pass.remaining_credits || 0),
-    0
-  );
-
-  const nextBooking = [...state.bookings]
-    .filter(
-      booking =>
-        ['pending', 'confirmed'].includes(booking.status) &&
-        booking.time_slots?.starts_at &&
-        new Date(booking.time_slots.starts_at) > new Date()
+  const nextBookings = [...state.bookings]
+    .filter(booking =>
+      ['pending', 'confirmed'].includes(booking.status) &&
+      booking.time_slots?.starts_at &&
+      new Date(booking.time_slots.starts_at) > now
     )
-    .sort(
-      (first, second) =>
-        new Date(first.time_slots.starts_at) -
-        new Date(second.time_slots.starts_at)
-    )[0];
+    .sort((a, b) =>
+      new Date(a.time_slots.starts_at) -
+      new Date(b.time_slots.starts_at)
+    )
+    .slice(0, 3);
+
+  const firstName = (
+    state.profile?.full_name ||
+    state.user?.email ||
+    'cliente'
+  ).split(' ')[0];
 
   content.innerHTML = `
-    <section class="hero">
-      <h2>
-        Hola, ${
-          esc(
-            state.profile?.full_name ||
-            state.user.email
-          )
-        }
-      </h2>
+    <div class="client-home-v2">
 
-      <div>
-        Tienes ${formatNumber(credits)} créditos disponibles
-      </div>
-    </section>
-
-    <div class="grid">
-      <button
-        class="service-card"
-        data-go="reserve"
-        type="button"
-      >
-        <div class="metric">＋</div>
-        <h3>Nueva reserva</h3>
-        <div class="muted">Solicita día y hora</div>
-      </button>
-
-      <button
-        class="service-card"
-        data-go="passes"
-        type="button"
-      >
-        <div class="metric">${formatNumber(credits)}</div>
-        <h3>Mis bonos</h3>
-
-        <div class="muted">
-          ${activePasses.length}
-          ${
-            activePasses.length === 1
-              ? 'bono activo'
-              : 'bonos activos'
-          }
+      <section class="home-hero">
+        <div>
+          <h2>¡Hola, ${esc(firstName)}!</h2>
+          <p>Bienvenido a la Hípica de Llívia</p>
         </div>
-      </button>
+      </section>
+
+      <section class="home-section">
+        <div class="home-section-header">
+          <h3>📅 Tus próximas actividades</h3>
+          <button class="home-link"
+                  data-go="bookings"
+                  type="button">
+            Ver todas →
+          </button>
+        </div>
+
+        ${
+          nextBookings.length
+            ? nextBookings.map(booking => {
+                const slot = booking.time_slots;
+                const service = slot.services || {};
+
+                return `
+                  <article class="home-booking">
+                    <div class="home-booking-title">
+                      ${esc(service.name || 'Actividad')}
+                    </div>
+
+                    <div class="home-booking-date">
+                      ${esc(formatDate(slot.starts_at))}
+                      · ${esc(formatHour(slot.starts_at))}
+                    </div>
+
+                    <span class="status ${esc(booking.status)}">
+                      ${esc(
+                        statusLabel[booking.status] ||
+                        booking.status
+                      )}
+                    </span>
+                  </article>
+                `;
+              }).join('')
+            : `
+              <p class="muted">
+                No tienes próximas actividades.
+              </p>
+            `
+        }
+
+        <button class="home-action"
+                data-go="reserve"
+                type="button">
+          + Nueva reserva
+        </button>
+      </section>
+
+      <section class="home-section">
+        <div class="home-section-header">
+          <h3>🎟️ Mis bonos</h3>
+          <button class="home-link"
+                  data-go="passes"
+                  type="button">
+            Ver mis bonos →
+          </button>
+        </div>
+
+        ${
+          activePasses.length
+            ? activePasses.map(pass => `
+                <div class="home-pass">
+                  <div class="home-pass-name">
+                    ${esc(pass.name || 'Bono')}
+                  </div>
+
+                  <div class="home-pass-credits">
+                    ${formatNumber(pass.remaining_credits)}
+                  </div>
+
+                  <div class="muted">
+                    créditos disponibles
+                  </div>
+                </div>
+              `).join('')
+            : `
+              <p class="muted">
+                No tienes bonos activos.
+              </p>
+            `
+        }
+      </section>
+
     </div>
-
-    <h2>Próxima actividad</h2>
-
-    ${
-      nextBooking
-        ? bookingCard(nextBooking)
-        : `
-          <div class="card muted">
-            No tienes próximas reservas.
-          </div>
-        `
-    }
   `;
 
-  content
-    .querySelectorAll('[data-go]')
-    .forEach(button => {
-      button.onclick = () =>
-        setView(button.dataset.go);
-    });
+  content.querySelectorAll('[data-go]').forEach(button => {
+    button.onclick = () => setView(button.dataset.go);
+  });
 }
-
 function renderPasses() {
   if (!state.passes.length) {
     content.innerHTML = `
