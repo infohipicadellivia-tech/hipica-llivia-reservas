@@ -445,14 +445,12 @@
               👥 Gestión de personal
             </button>
 
-            <button
-              type="button"
-              data-staff-more="reports"
-              disabled
-              title="Pendiente de desarrollo"
-            >
-              📊 Informes de actividad
-            </button>
+           <button
+  type="button"
+  data-staff-more="reports"
+>
+  📊 Informes de actividad
+</button>
           `
           : ''
       }
