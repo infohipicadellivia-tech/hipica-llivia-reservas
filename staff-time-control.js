@@ -64,7 +64,7 @@
     return approvedAbsences.some(a => a.starts_on <= row.work_date && a.ends_on >= row.work_date && a.start_time == null && a.end_time == null);
   }
   const canRegister = row => isTodayOrPast(row.work_date) && !isNonWorking(row) && !row.has_time_record;
-  const canCorrect = row => isTodayOrPast(row.work_date) && !!row.has_time_record;
+  const canCorrect = row =>   isTodayOrPast(row.work_date) &&   !!row.has_time_record &&   Number(row.difference_minutes) !== 0;
   const statusLabel = row => STATUS_LABELS[row.control_status] || escapeHtml(row.control_status || 'Pendiente');
   function hoursLabel(row,prefix) {
     const s1=timeValue(row[`${prefix}_start_1`]),e1=timeValue(row[`${prefix}_end_1`]);
