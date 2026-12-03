@@ -6,7 +6,8 @@
     {id:'openAdminStaffAbsences',label:'🏖️ Solicitudes del personal',adminOnly:true,action:'openAdminStaffAbsences'},
     {id:'openStaffManagement',label:'👥 Trabajadores',adminOnly:true,action:'openStaffEmployees'},
     {id:'openAdminStaffTimeCorrections',label:'✏️ Corrección administrativa de jornadas',adminOnly:true,action:'openAdminStaffTimeCorrections'},
-    {id:'openAdminStaffInspectionReport',label:'📄 Informe para Inspección de Trabajo',adminOnly:true,action:'openAdminStaffInspectionReport'}
+    {id:'openAdminStaffInspectionReport',label:'📄 Informe para Inspección de Trabajo',adminOnly:true,action:'openAdminStaffInspectionReport'},
+    {id:'openAdminCompanyLegalDetails',label:'🏢 Datos fiscales de la empresa',adminOnly:true,action:'openAdminCompanyLegalDetails'}
   ];
   let menuOpen=false,scheduled=false;
   const allowed=()=>state?.profile?.active===true&&['staff','admin'].includes(state.profile.role);
