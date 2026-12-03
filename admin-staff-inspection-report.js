@@ -35,9 +35,92 @@
     if(!rows.length)return '<p>No hay registros para esta sección.</p>';
     return `<div class="inspection-tablewrap"><table><thead><tr>${keys.map(k=>`<th>${esc(k)}</th>`).join('')}</tr></thead><tbody>${rows.map(row=>`<tr>${keys.map(k=>`<td>${esc(row[k] ?? '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
   }
-  function dailyRows(rows) {
-    return rows.map(r=>({Trabajador:r.staff_name,Fecha:date(r.work_date),Estado:statusNames[r.inspection_status]||r.inspection_status,'Tipo día':r.day_type||'',Ausencia:r.absence_type||'',Previsto:minutes(r.expected_minutes),Trabajado:r.worked_minutes==null?'Sin registro':minutes(r.worked_minutes),'Entrada 1':time(r.actual_start_1),'Salida 1':time(r.actual_end_1),'Entrada 2':time(r.actual_start_2),'Salida 2':time(r.actual_end_2),'Registrado el':r.submitted_at?new Date(r.submitted_at).toLocaleString('es-ES'):''}));
-  }
+ function dailyRows(rows) {
+
+  const dayLabels = {
+    work: 'Jornada laborable',
+    rest: 'Descanso semanal',
+    holiday: 'Festivo',
+    rest_holiday: 'Descanso semanal coincidente con festivo',
+    vacation: 'Vacaciones',
+    sick_leave: 'Baja médica'
+  };
+
+  const statusLabels = {
+    registered: 'Jornada registrada',
+    approved_absence: 'Ausencia aprobada',
+    missing: 'Jornada sin registrar',
+    missing_partial_absence:
+      'Ausencia parcial · Sin registro',
+    current_day: 'Jornada actual sin registrar',
+    not_classified: 'Pendiente de clasificar'
+  };
+
+  return rows.map(r => {
+
+    let situation;
+
+    if (r.inspection_status === 'non_working') {
+
+      situation =
+        dayLabels[r.day_type] ||
+        'Día no laborable';
+
+    } else if (
+      r.inspection_status === 'approved_absence'
+    ) {
+
+      situation = r.absence_type === 'vacation'
+        ? 'Vacaciones'
+        : 'Ausencia aprobada';
+
+    } else {
+
+      situation =
+        statusLabels[r.inspection_status] ||
+        'Pendiente de clasificar';
+
+    }
+
+    return {
+
+      Trabajador: r.staff_name,
+
+      Fecha: date(r.work_date),
+
+      'Situación del día': situation,
+
+      Ausencia: r.absence_type || '',
+
+      Previsto: minutes(r.expected_minutes),
+
+      Trabajado:
+        r.inspection_status === 'non_working' ||
+        r.inspection_status === 'approved_absence'
+          ? 'No corresponde'
+          : r.worked_minutes == null
+            ? 'Sin registro'
+            : minutes(r.worked_minutes),
+
+      'Entrada 1': time(r.actual_start_1),
+
+      'Salida 1': time(r.actual_end_1),
+
+      'Entrada 2': time(r.actual_start_2),
+
+      'Salida 2': time(r.actual_end_2),
+
+      'Registrado el':
+        r.submitted_at
+          ? new Date(r.submitted_at)
+              .toLocaleString('es-ES')
+          : ''
+
+    };
+
+  });
+
+}
   function correctionRows(rows) {
     return rows.map(r=>({Trabajador:r.staff_name,Fecha:date(r.work_date),'Corregido el':new Date(r.corrected_at).toLocaleString('es-ES'),Responsable:r.corrected_by_name||r.corrected_by,Motivo:r.reason,'Valores anteriores':JSON.stringify(r.previous_data),'Valores nuevos':JSON.stringify(r.new_data)}));
   }
