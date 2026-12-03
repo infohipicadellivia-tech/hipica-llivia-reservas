@@ -244,7 +244,20 @@
     minors.forEach(p => parts.push(p.age ? `${Number(p.age)} años` : 'menor'));
     return `${total} participantes (${parts.join(', ')})`;
   }
+/*
+ * Origen del detalle de reserva.
+ *
+ * calendar = calendario
+ * home = Dashboard V3
+ */
+let bookingDetailOrigin = 'calendar';
 
+window.openBookingDetailFromHome =
+  async function (bookingId) {
+    bookingDetailOrigin = 'home';
+
+    await openBookingDetail(bookingId);
+  };
  async function openBookingDetail(bookingId) {
   returnCalendarDate = lastCalendarDate;
 
@@ -847,22 +860,61 @@ ${liabilityHtml}
   }
 
   function returnToCalendar() {
-    if (typeof window.openAdminCalendarAtDate === 'function' && returnCalendarDate) {
-      Promise.resolve(
-        window.openAdminCalendarAtDate(returnCalendarDate, returnCalendarMode || 'today')
-      ).then(scrollBackToSlot);
+
+  /*
+   * Reserva abierta desde Dashboard V3.
+   */
+  if (bookingDetailOrigin === 'home') {
+    bookingDetailOrigin = 'calendar';
+
+    if (
+      typeof window.openSharedHomeV3 === 'function'
+    ) {
+      window.openSharedHomeV3();
       return;
     }
 
-    if (typeof window.reopenAdminCalendar === 'function') {
-      Promise.resolve(
-        window.reopenAdminCalendar(returnCalendarMode || 'today')
-      ).then(scrollBackToSlot);
+    if (
+      typeof window.openStaffHome === 'function'
+    ) {
+      window.openStaffHome();
       return;
     }
-
-    setView('admin');
   }
+
+  /*
+   * Reserva abierta desde calendario.
+   */
+  if (
+    typeof window.openAdminCalendarAtDate ===
+      'function' &&
+    returnCalendarDate
+  ) {
+    Promise.resolve(
+      window.openAdminCalendarAtDate(
+        returnCalendarDate,
+        returnCalendarMode || 'today'
+      )
+    ).then(scrollBackToSlot);
+
+    return;
+  }
+
+  if (
+    typeof window.reopenAdminCalendar ===
+    'function'
+  ) {
+    Promise.resolve(
+      window.reopenAdminCalendar(
+        returnCalendarMode || 'today'
+      )
+    ).then(scrollBackToSlot);
+
+    return;
+  }
+
+  setView('admin');
+}
 /*
  * Acceso público al detalle de reserva.
  *
