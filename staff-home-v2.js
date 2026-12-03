@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  /*
+  
    * HÍPICA DE LLÍVIA
    * Inicio del personal V2
    *
@@ -183,6 +183,7 @@
         openModule(button.dataset.staffAction);
     });
         loadTodayHours();
+    loadTodayAgenda();
   }
 async function loadTodayHours() {
   if (!allowed()) return;
@@ -267,6 +268,84 @@ async function loadTodayHours() {
 
     box.textContent =
       'No se pudo consultar el horario.';
+  }
+}
+ async function loadTodayAgenda() {
+  if (!allowed()) return;
+
+  const box = document.getElementById(
+    'staffHomeAgenda'
+  );
+
+  if (!box) return;
+
+  box.textContent = 'Cargando agenda…';
+
+  const today = new Date();
+  const tomorrow = new Date(today);
+
+  today.setHours(0, 0, 0, 0);
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  tomorrow.setHours(0, 0, 0, 0);
+
+  try {
+    const { data, error } = await db
+      .from('booking_schedule')
+      .select('*')
+      .in('status', ['pending', 'confirmed'])
+      .gte('starts_at', today.toISOString())
+      .lt('starts_at', tomorrow.toISOString())
+      .order('starts_at', { ascending: true });
+
+    if (error) throw error;
+
+    const bookings = data || [];
+
+    if (!bookings.length) {
+      box.textContent =
+        'No hay reservas confirmadas ni solicitadas para hoy.';
+      return;
+    }
+
+    const hour = value =>
+      new Intl.DateTimeFormat('es-ES', {
+        hour: '2-digit',
+        minute: '2-digit'
+      }).format(new Date(value));
+
+    box.innerHTML = bookings.map(booking => `
+      <article class="home-booking">
+
+        <div class="home-booking-title">
+          ${esc(booking.service_name || 'Actividad')}
+        </div>
+
+        <div class="home-booking-date">
+          🕒 ${hour(booking.starts_at)}
+          · ${esc(booking.client_name || 'Cliente')}
+          · ${Number(booking.participant_count || 1)}
+          participante(s)
+        </div>
+
+        <span class="status ${esc(booking.status)}">
+          ${
+            booking.status === 'confirmed'
+              ? 'Confirmada'
+              : 'Solicitada'
+          }
+        </span>
+
+      </article>
+    `).join('');
+
+  } catch (error) {
+    console.error(
+      'Error cargando agenda de hoy:',
+      error
+    );
+
+    box.textContent =
+      'No se pudo cargar la agenda.';
   }
 }
   window.renderStaffHomeV2 = renderStaffHomeV2;
