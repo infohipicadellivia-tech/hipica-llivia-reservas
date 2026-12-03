@@ -586,13 +586,12 @@
             </button>
 
             <button
-              id="adminHomeReports"
-              class="secondary"
-              type="button"
-              disabled
-            >
-              Informes de actividad
-            </button>
+  id="adminHomeReports"
+  class="secondary"
+  type="button"
+>
+  📊 Informes de actividad
+</button>
 
           </div>
 
@@ -807,6 +806,17 @@
         document.getElementById(
           'adminHomePersonnel'
         );
+const reports =
+  document.getElementById(
+    'adminHomeReports'
+  );
+
+if (reports) {
+  reports.onclick = () =>
+    openModule(
+      'openAdminActivityReport'
+    );
+}
 
       if (personnel) {
         personnel.onclick = () =>
