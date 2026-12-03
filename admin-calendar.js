@@ -36,7 +36,7 @@
     .calendar-slot{padding:10px 12px;border-top:1px solid var(--line)}
     .calendar-slot-time{font-weight:850;color:var(--green);min-width:52px}
     .calendar-entry{display:grid;grid-template-columns:54px minmax(0,1fr);gap:9px;align-items:start}
-    .calendar-entry .row{gap:6px;flex-wrap:wrap}.calendar-booked{background:#fffaf0}
+    .calendar-entry .row{gap:6px;flex-wrap:wrap}.calendar-booked{background:#fff}
     .calendar-conflict{background:#fde8e8;color:#8f1d1d;border-radius:8px;padding:6px;margin-top:6px;font-size:12px;font-weight:700}
     .calendar-badge{font-size:10px;border-radius:99px;padding:3px 7px;background:#e6f0eb;color:var(--green)}
     .calendar-badge.flex{background:#fff1c7;color:#755817}
@@ -138,7 +138,7 @@
       const total=exact.reduce((n,b)=>n+Number(b.participant_count||0),0);
       const activityGroups=new Set(overlapping.map(b=>[b.service_id,new Date(b.starts_at).getTime(),new Date(b.ends_at).getTime()].join('|')));
       const blockers=overlapping.filter(b=>!exact.includes(b));
-      const mainActions=`<div class="calendar-slot-actions">${closed?`<button class="secondary" data-slot-open="1" data-date="${key}" data-time="${time}" type="button">Abrir franja</button>`:`<button class="ghost" data-slot-close="1" data-date="${key}" data-time="${time}" type="button" ${overlapping.length?'disabled title="Hay una reserva que ocupa esta franja"':''}>Cerrar franja</button>`}</div>`;
+      const mainActions=`<div class="calendar-slot-actions">${closed?`<button class="secondary" data-slot-open="1" data-date="${key}" data-time="${time}" type="button">Abrir franja</button>`:!overlapping.length?`<button class="ghost" data-slot-close="1" data-date="${key}" data-time="${time}" type="button">Cerrar franja</button>`:''}</div>`;
       pieces.push(`<div class="calendar-slot ${closed?'calendar-closed':overlapping.length?'calendar-booked':'calendar-free'}"><div class="calendar-entry"><div class="calendar-slot-time">${time}</div><div><div class="row"><strong>${escHtml(service?.name||'Actividad')}</strong></div>
         ${closed?'<div class="calendar-details"><strong>Franja cerrada</strong></div>':exact.map(b=>`<div class="calendar-details calendar-booking-item"><strong>${escHtml(b.client_name||'Cliente')}</strong> · ${hhmm(b.starts_at)}–${hhmm(b.ends_at)} · ${Number(b.participant_count||1)} participante(s) · ${escHtml(b.status)}${consentBadgeHtml(b)}</div>`).join('')}
         ${blockers.map(b=>`<div class="calendar-details">Bloqueado por ${escHtml(b.service_name)} ${hhmm(b.starts_at)}–${hhmm(b.ends_at)}</div>`).join('')}
