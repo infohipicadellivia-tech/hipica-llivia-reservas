@@ -605,19 +605,27 @@
       return;
     }
 
-    /*
-     * Informes todavía no desarrollados.
-     */
+   /*
+ * INFORME DE ACTIVIDAD
+ * Solo administradores
+ */
+if (section === 'reports') {
+  if (!isAdmin()) return;
 
-    if (section === 'reports') {
-      if (!isAdmin()) return;
+  if (
+    openModule(
+      'openAdminActivityReport'
+    )
+  ) {
+    activeSection = section;
+    updateActiveNav();
+    closeMore();
+    scrollTop();
+  }
 
-      notify(
-        'Los informes de actividad estarán disponibles próximamente.'
-      );
+  return;
+}
 
-      return;
-    }
 
     const action = actions[section];
 
