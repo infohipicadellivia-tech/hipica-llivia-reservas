@@ -3533,6 +3533,123 @@ window.runAdminBookingActionFromCalendar =
     );
   };
   /*
+ **HÍPICA DE LLÍVIA
+ * Gestión de res*rvas desde Inicio.
+ *
+ * Reutiliza*las validaciones originales
+ * de *dmin.js.
+ */
+
+window.runAdminBooki*gActionFromHome =
+  async function*action, bookingId) {
+
+    if (!isA*min()) {
+      return toast(
+     *  'No tienes permisos para gestion*r reservas.'
+      );
+    }
+
+    c*nst allowedActions = [
+      'conf*rm',
+      'reject',
+      'guaran*ee-link'
+    ];
+
+    if (!allowedA*tions.includes(action)) {
+      re*urn toast(
+        'Acción no perm*tida desde Inicio.'
+      );
+    }*
+    try {
+
+      /*
+       * Recu*eramos los datos actuales
+       **antes de ejecutar la acción.
+     * */
+
+      await loadAdminBookings*);
+
+      const booking = adminBoo*ings.find(
+        item => item.id*=== bookingId
+      );
+
+      if (*booking) {
+        return toast(
+ *        'La reserva ya no está dis*onible.'
+        );
+      }
+
+     */*
+       * Mantener las reglas or*ginales.
+       */
+
+      if (
+   *    action === 'confirm' &&
+      * booking.status !== 'pending'
+    * ) {
+        return toast(
+       *  'Esta reserva no está pendiente de confirmación.'
+        );
+      }
+
+      if (
+        action === 'reject' &&
+        booking.status !== 'pending'
+      ) {
+        return toast(
+          'Esta reserva ya no se puede rechazar desde Inicio.'
+        );
+      }
+
+      if (
+        action === 'guarantee-link' &&
+        booking.status !== 'pending_guarantee'
+      ) {
+        return toast(
+          'Esta reserva no tiene una garantía pendiente.'
+        );
+      }
+
+      /*
+       * Ejecutamos la función original.
+       *
+       * Conserva aforo, niveles,
+       * confirmaciones y garantías.
+       */
+
+      await runAdminAction(
+        action,
+        bookingId
+      );
+
+    } catch (error) {
+
+      console.error(
+        'Error gestionando reserva desde Inicio:',
+        error
+      );
+
+      toast(
+        'No se pudo completar la gestión.'
+      );
+
+    } finally {
+
+      /*
+       * Regresamos al Dashboard.
+       * También si se cancela una acción.
+       */
+
+      if (
+        typeof window.renderStaffHomeV2 ===
+        'function'
+      ) {
+        window.renderStaffHomeV2();
+      }
+
+    }
+  };
+  /*
  * Acceso a los filtros de reservas
  * desde el nuevo inicio del personal.
  */
