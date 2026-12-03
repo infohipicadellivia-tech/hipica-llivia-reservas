@@ -75,6 +75,29 @@
     const failure = [h,health,docs,charges,boarding].find(r => r.error);
     if(failure) {console.error(failure.error);return toast('No se pudo cargar la ficha del caballo.');}
     const horse=h.data, boardingContract=boarding.data, horseCharges=charges.data || [], allDocs=docs.data || [];
+    // Consultar histórico de tarifas de pupilaje
+let boardingPriceHistory = [];
+
+if (
+  boardingContract &&
+  state.profile?.role === 'admin'
+) {
+  const { data, error } = await db.rpc(
+    'admin_get_boarding_price_history',
+    {
+      p_contract_id: boardingContract.id
+    }
+  );
+
+  if (error) {
+    console.error(
+      'Error consultando tarifas:',
+      error
+    );
+  } else {
+    boardingPriceHistory = data || [];
+  }
+}
     const photos=allDocs.filter(x=>x.document_type==='photo');
     const documents=allDocs.filter(x=>x.document_type!=='photo');
     const photo=photos.find(x=>x.id===horse.primary_photo_document_id) || photos[0];
