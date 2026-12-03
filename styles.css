@@ -1,10 +1,12 @@
 /* =====================================================
    HIPICA DE LLIVIA
-   SISTEMA VISUAL V2
-   Cliente · Personal · Administración
+   SISTEMA VISUAL V2.9
+   CLIENTE - PERSONAL - ADMINISTRACION
    ===================================================== */
 
-/* VARIABLES */
+/* =====================================================
+   1. VARIABLES
+   ===================================================== */
 
 :root {
   --green: #214d3d;
@@ -21,17 +23,16 @@
 
   --danger: #a61b1b;
   --ok: #176b3a;
-  --warn: #7a5a00;
+  --warn: #805600;
 
   --radius: 18px;
   --radius-small: 12px;
 
-  --shadow:
-    0 5px 22px rgba(25,55,39,.06);
+  --shadow: 0 5px 22px rgba(25,55,39,.06);
 }
 
 /* =====================================================
-   BASE
+   2. BASE
    ===================================================== */
 
 * {
@@ -76,7 +77,8 @@ button:disabled {
   cursor: not-allowed;
 }
 
-.hidden {
+.hidden,
+[hidden] {
   display: none !important;
 }
 
@@ -94,8 +96,6 @@ h2 {
   color: var(--muted);
 }
 
-/* ACCESIBILIDAD */
-
 button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
@@ -105,7 +105,7 @@ select:focus-visible {
 }
 
 /* =====================================================
-   ESTRUCTURA GENERAL
+   3. ESTRUCTURA GENERAL
    ===================================================== */
 
 .app-shell {
@@ -122,12 +122,33 @@ select:focus-visible {
     calc(90px + env(safe-area-inset-bottom));
 }
 
-.content {
+.content,
+#content {
   padding: 18px;
 }
 
+/* Espacio para navegación fija del trabajador */
+
+body.staff-v2-active .app-shell {
+  padding-bottom:
+    calc(82px + env(safe-area-inset-bottom));
+}
+
+/* Evitar desbordamientos */
+
+#content,
+.card,
+.service-card,
+.staff-home-section {
+  min-width: 0;
+}
+
+img {
+  max-width: 100%;
+}
+
 /* =====================================================
-   CABECERA GENERAL
+   4. CABECERA GENERAL
    ===================================================== */
 
 .topbar {
@@ -149,8 +170,7 @@ select:focus-visible {
 
   background: rgba(255,255,255,.97);
 
-  border-bottom:
-    1px solid var(--line);
+  border-bottom: 1px solid var(--line);
 }
 
 .topbar h1 {
@@ -185,7 +205,7 @@ select:focus-visible {
 }
 
 /* =====================================================
-   BOTONES
+   5. BOTONES GLOBALES
    ===================================================== */
 
 .primary,
@@ -195,8 +215,9 @@ select:focus-visible {
 .slot,
 .service-card {
   border-radius: var(--radius-small);
-  cursor: pointer;
 }
+
+/* Acción principal */
 
 .primary {
   width: 100%;
@@ -204,7 +225,7 @@ select:focus-visible {
 
   padding: 13px 16px;
 
-  border: none;
+  border: 1px solid var(--green);
 
   background: var(--green);
   color: white;
@@ -216,24 +237,29 @@ select:focus-visible {
 
 .primary:hover:not(:disabled) {
   background: var(--green-dark);
+  color: white;
 }
+
+/* Acción secundaria */
 
 .secondary {
   min-height: 44px;
 
   padding: 10px 14px;
 
-  border: 1px solid #d7e5dc;
+  border: 1px solid #b9d1c2;
 
-  background: var(--sage);
+  background: white;
   color: var(--green);
 
   font-weight: 700;
 }
 
 .secondary:hover:not(:disabled) {
-  background: #dcece2;
+  background: var(--sage);
 }
+
+/* Acción discreta */
 
 .ghost {
   min-height: 44px;
@@ -241,7 +267,6 @@ select:focus-visible {
   padding: 9px 12px;
 
   background: white;
-
   color: var(--green);
 
   border: 1px solid #d5dfda;
@@ -250,6 +275,8 @@ select:focus-visible {
 .ghost:hover:not(:disabled) {
   background: #f1f7f3;
 }
+
+/* Acción peligrosa */
 
 .danger {
   min-height: 44px;
@@ -265,7 +292,7 @@ select:focus-visible {
 }
 
 /* =====================================================
-   TARJETAS GENERALES
+   6. TARJETAS
    ===================================================== */
 
 .card {
@@ -284,7 +311,6 @@ select:focus-visible {
 
 .card h3 {
   margin: 0 0 8px;
-
   color: var(--green);
 }
 
@@ -316,7 +342,7 @@ select:focus-visible {
 }
 
 /* =====================================================
-   HERO GENERAL
+   7. HERO GENERAL
    ===================================================== */
 
 .hero {
@@ -340,7 +366,7 @@ select:focus-visible {
 }
 
 /* =====================================================
-   FORMULARIOS
+   8. FORMULARIOS
    ===================================================== */
 
 label {
@@ -365,7 +391,6 @@ select {
   border-radius: 12px;
 
   background: white;
-
   color: var(--ink);
 }
 
@@ -387,7 +412,7 @@ input[type="radio"] {
 }
 
 /* =====================================================
-   LOGIN Y REGISTRO
+   9. LOGIN Y REGISTRO
    ===================================================== */
 
 .auth-shell {
@@ -421,7 +446,6 @@ input[type="radio"] {
 
 .auth-card h1 {
   margin: 0 0 10px;
-
   color: var(--green);
 }
 
@@ -429,7 +453,6 @@ input[type="radio"] {
   font-size: 11px;
 
   letter-spacing: .16em;
-
   font-weight: 800;
 
   color: #b78427;
@@ -451,7 +474,6 @@ input[type="radio"] {
   margin: 0 0 10px;
 
   color: var(--muted);
-
   font-size: 14px;
 }
 
@@ -460,7 +482,7 @@ input[type="radio"] {
 }
 
 /* =====================================================
-   NAVEGACION INFERIOR
+   10. NAVEGACION INFERIOR CLIENTE
    ===================================================== */
 
 .bottom-nav {
@@ -493,7 +515,6 @@ input[type="radio"] {
   border: 0;
 
   background: transparent;
-
   color: #738078;
 
   min-width: 0;
@@ -502,7 +523,6 @@ input[type="radio"] {
   padding: 5px 2px;
 
   display: flex;
-
   flex-direction: column;
 
   align-items: center;
@@ -537,15 +557,192 @@ input[type="radio"] {
   font-weight: 850;
 }
 
-/* Mantener compatibilidad con navegación administrativa */
-
 .bottom-nav.admin-enabled {
   grid-template-columns:
     repeat(var(--nav-items,5),minmax(0,1fr));
 }
 
 /* =====================================================
-   RESERVAS Y ACTIVIDADES
+   11. BARRA INFERIOR PERSONAL V2
+   ===================================================== */
+
+/*
+   Barra exclusiva del trabajador.
+
+   Se crea mediante staff-navigation-v2.js.
+   No utiliza la navegación del cliente.
+*/
+
+.staff-bottom-nav-v2 {
+  position: fixed;
+
+  bottom: 0;
+  left: 50%;
+
+  transform: translateX(-50%);
+
+  width: min(760px,100%);
+
+  display: grid;
+
+  grid-template-columns:
+    repeat(5,minmax(0,1fr));
+
+  align-items: center;
+
+  margin: 0;
+
+  padding:
+    4px 5px
+    calc(4px + env(safe-area-inset-bottom));
+
+  background: #ffffff;
+
+  border-top: 1px solid var(--line);
+
+  box-shadow:
+    0 -3px 14px rgba(25,55,39,.06);
+
+  z-index: 30;
+}
+
+/* Botones de la barra */
+
+.staff-bottom-nav-v2 button {
+  display: flex;
+
+  flex-direction: column;
+
+  align-items: center;
+  justify-content: center;
+
+  gap: 2px;
+
+  min-width: 0;
+  min-height: 48px;
+
+  width: 100%;
+
+  margin: 0;
+  padding: 3px 2px;
+
+  border: 0;
+  border-radius: 0;
+
+  background: transparent;
+
+  color: #738078;
+
+  font-size: 11px;
+  font-weight: 650;
+
+  line-height: 1.1;
+
+  box-shadow: none;
+}
+
+/* Iconos */
+
+.staff-bottom-nav-v2 .staff-nav-icon {
+  display: block;
+
+  font-size: 21px;
+  line-height: 1;
+
+  margin: 0;
+}
+
+/* Texto */
+
+.staff-bottom-nav-v2 button span:last-child {
+  display: block;
+
+  margin: 0;
+
+  white-space: nowrap;
+}
+
+/* Sección activa */
+
+.staff-bottom-nav-v2 button.active {
+  color: var(--green);
+  font-weight: 850;
+}
+
+.staff-bottom-nav-v2 button.active::after {
+  content: '';
+
+  display: block;
+
+  width: 18px;
+  height: 2px;
+
+  background: var(--green);
+
+  border-radius: 2px;
+}
+
+/* Hover */
+
+.staff-bottom-nav-v2 button:hover {
+  background: #f3f8f5;
+}
+
+/* =====================================================
+   12. MENU MAS
+   ===================================================== */
+
+.staff-more-menu-v2 {
+  position: fixed;
+
+  bottom:
+    calc(65px + env(safe-area-inset-bottom));
+
+  left: 50%;
+
+  transform: translateX(-50%);
+
+  width: min(350px,calc(100% - 28px));
+
+  background: white;
+
+  border: 1px solid var(--line);
+  border-radius: 18px;
+
+  padding: 10px;
+
+  box-shadow:
+    0 8px 30px rgba(25,55,39,.15);
+
+  z-index: 31;
+}
+
+.staff-more-menu-v2 button {
+  display: block;
+
+  width: 100%;
+  min-height: 50px;
+
+  margin: 4px 0;
+
+  padding: 12px 15px;
+
+  border: none;
+  border-radius: 12px;
+
+  background: var(--sand);
+  color: var(--green);
+
+  font-weight: 750;
+  text-align: left;
+}
+
+.staff-more-menu-v2 button:hover {
+  background: var(--sage);
+}
+
+/* =====================================================
+   13. RESERVAS Y ACTIVIDADES
    ===================================================== */
 
 .service-card {
@@ -554,7 +751,6 @@ input[type="radio"] {
   width: 100%;
 
   margin: 7px 0;
-
   padding: 16px;
 
   text-align: left;
@@ -562,7 +758,6 @@ input[type="radio"] {
   background: white;
 
   border: 1px solid var(--line);
-
   border-radius: 16px;
 
   box-shadow:
@@ -577,7 +772,6 @@ input[type="radio"] {
 .service-card.selected,
 .slot.selected {
   border: 2px solid var(--green);
-
   background: #edf5f1;
 }
 
@@ -596,7 +790,7 @@ input[type="radio"] {
 }
 
 /* =====================================================
-   ESTADOS
+   14. ESTADOS GLOBALES
    ===================================================== */
 
 .status {
@@ -610,32 +804,40 @@ input[type="radio"] {
   padding: 5px 9px;
 }
 
-.pending,
-.pending_guarantee {
+/* Pendiente */
+
+.status.pending,
+.status.pending_guarantee {
   background: #fff1c7;
-  color: var(--warn);
+  color: #805600;
+
+  border: 1px solid #e9cd78;
 }
 
-.confirmed {
+/* Confirmado */
+
+.status.confirmed,
+.status.completed {
   background: #daf6e5;
-  color: var(--ok);
+  color: #176b3a;
+
+  border: 1px solid #a9d9bb;
 }
 
-.completed {
-  background: #e8edf0;
-  color: #46525b;
-}
+/* Incidencia */
 
-.rejected,
-.cancelled,
-.cancelled_late,
-.no_show {
+.status.rejected,
+.status.cancelled,
+.status.cancelled_late,
+.status.no_show {
   background: #fde1e1;
   color: #8f1d1d;
+
+  border: 1px solid #efb6b6;
 }
 
 /* =====================================================
-   AVISOS
+   15. AVISOS
    ===================================================== */
 
 .notice {
@@ -654,20 +856,19 @@ input[type="radio"] {
   font-size: 12px;
 
   color: var(--muted);
-
   font-weight: 750;
 
   margin-bottom: 12px;
 }
 
 /* =====================================================
-   TOAST
+   16. TOAST
    ===================================================== */
 
 .toast {
   position: fixed;
 
-  z-index: 20;
+  z-index: 40;
 
   top: 16px;
   left: 50%;
@@ -677,7 +878,6 @@ input[type="radio"] {
     translateY(-100px);
 
   background: #17291f;
-
   color: white;
 
   padding: 11px 15px;
@@ -696,7 +896,7 @@ input[type="radio"] {
 }
 
 /* =====================================================
-   INICIO CLIENTE V2
+   17. INICIO CLIENTE V2
    ===================================================== */
 
 .client-home-v2 {
@@ -748,7 +948,6 @@ input[type="radio"] {
   margin: 8px 0 0;
 
   font-size: 14px;
-
   opacity: .95;
 }
 
@@ -770,7 +969,6 @@ input[type="radio"] {
   margin: 0;
 
   color: var(--green);
-
   font-size: 19px;
 }
 
@@ -797,7 +995,6 @@ input[type="radio"] {
 
 .client-home-v2 .home-booking-title {
   font-weight: 750;
-
   color: var(--ink);
 
   margin-bottom: 6px;
@@ -805,7 +1002,6 @@ input[type="radio"] {
 
 .client-home-v2 .home-booking-date {
   color: var(--muted);
-
   font-size: 13px;
 
   margin-bottom: 8px;
@@ -823,13 +1019,11 @@ input[type="radio"] {
 
 .client-home-v2 .home-pass-name {
   font-weight: 750;
-
   color: var(--green);
 }
 
 .client-home-v2 .home-pass-credits {
   font-size: 25px;
-
   font-weight: 800;
 
   color: var(--green);
@@ -848,15 +1042,12 @@ input[type="radio"] {
   padding: 13px 18px;
 
   background: var(--green);
-
   color: white;
 
   border: none;
-
   border-radius: 13px;
 
   font-weight: 750;
-
   text-align: center;
 }
 
@@ -868,12 +1059,11 @@ input[type="radio"] {
   color: var(--green);
 
   font-size: 13px;
-
   font-weight: 750;
 }
 
 /* =====================================================
-   INICIO PERSONAL V2
+   18. INICIO PERSONAL V2
    ===================================================== */
 
 .staff-home-v2 {
@@ -881,7 +1071,7 @@ input[type="radio"] {
 
   border-radius: 20px;
 
-  padding-bottom: 22px;
+  padding-bottom: 12px;
 }
 
 .staff-home-v2 .staff-home-hero {
@@ -916,13 +1106,11 @@ input[type="radio"] {
   margin: 0;
 
   font-size: 25px;
-
   color: white;
 }
 
 .staff-home-v2 .staff-home-hero p {
   margin: 7px 0 0;
-
   font-size: 14px;
 }
 
@@ -944,7 +1132,6 @@ input[type="radio"] {
   margin: 0 0 14px;
 
   color: var(--green);
-
   font-size: 18px;
 }
 
@@ -952,7 +1139,6 @@ input[type="radio"] {
   display: flex;
 
   gap: 9px;
-
   flex-wrap: wrap;
 
   margin-top: 14px;
@@ -960,9 +1146,10 @@ input[type="radio"] {
 
 .staff-home-v2 .staff-home-actions button {
   flex: 1;
-
   min-width: 125px;
 }
+
+/* Compatibilidad si aún existe un bloque antiguo */
 
 .staff-home-v2 .staff-home-shortcuts {
   display: grid;
@@ -979,23 +1166,16 @@ input[type="radio"] {
   padding: 12px;
 
   border: 1px solid #d7e5dc;
-
   border-radius: 15px;
 
   background: var(--sage);
-
   color: var(--green);
 
   font-size: 14px;
-
   font-weight: 750;
 }
 
-.staff-home-v2 .staff-home-shortcuts button:last-child {
-  grid-column: 1 / -1;
-}
-
-/* Actividades y reservas del inicio del personal */
+/* Tarjetas de actividad */
 
 .staff-home-v2 .home-booking {
   padding: 13px 0;
@@ -1024,13 +1204,8 @@ input[type="radio"] {
 }
 
 /* =====================================================
-   CONTROL HORARIO V2
+   19. CONTROL HORARIO
    ===================================================== */
-
-/*
-   Usamos #content para dar prioridad a estos estilos
-   frente a las reglas que añade staff-time-control.js.
-*/
 
 #content .staff-time-day {
   background: white;
@@ -1050,7 +1225,6 @@ input[type="radio"] {
   color: var(--green);
 
   font-size: 17px;
-
   font-weight: 750;
 
   margin: 0 0 12px;
@@ -1060,7 +1234,6 @@ input[type="radio"] {
   display: inline-block;
 
   background: var(--sage);
-
   color: var(--green);
 
   padding: 8px 12px;
@@ -1068,10 +1241,41 @@ input[type="radio"] {
   border-radius: 12px;
 
   font-size: 13px;
-
   font-weight: 750;
 
-  margin: 8px 0;
+  margin: 8px 0 12px;
+}
+
+/* Sin registrar */
+
+#content .staff-time-day:has([data-staff-edit])
+.staff-time-status {
+  background: #fff1c7;
+  color: #805600;
+
+  border: 1px solid #e9cd78;
+}
+
+/* Botón registrar jornada */
+
+#content .staff-time-day button[data-staff-edit] {
+  background: var(--green);
+  color: white;
+
+  border: 1px solid var(--green);
+
+  border-radius: 12px;
+
+  min-height: 46px;
+
+  padding: 12px 18px;
+
+  font-weight: 750;
+}
+
+#content .staff-time-day
+button[data-staff-edit]:hover {
+  background: var(--green-dark);
 }
 
 #content .staff-time-hours {
@@ -1086,7 +1290,6 @@ input[type="radio"] {
   color: #34483b;
 
   font-size: 14px;
-
   line-height: 1.5;
 }
 
@@ -1111,7 +1314,6 @@ input[type="radio"] {
 
 #content .staff-time-toolbar strong {
   color: var(--green);
-
   font-size: 14px;
 }
 
@@ -1135,17 +1337,15 @@ input[type="radio"] {
 
 #content .staff-time-actions button {
   border-radius: 12px;
-
   min-height: 44px;
 }
 
 /* =====================================================
-   DASHBOARD ADMINISTRATIVO
+   20. DASHBOARD ADMINISTRATIVO
    ===================================================== */
 
 #adminDashboardGrid {
   gap: 16px;
-
   margin: 16px 0 20px;
 }
 
@@ -1173,8 +1373,6 @@ input[type="radio"] {
   border-radius: 12px;
 }
 
-/* Pestañas de gestión */
-
 .admin-tabs {
   display: flex;
 
@@ -1189,17 +1387,13 @@ input[type="radio"] {
 
 .admin-tabs button {
   white-space: nowrap;
-
   border-radius: 12px;
 }
-
-/* Acciones administrativas */
 
 .admin-actions {
   display: flex;
 
   gap: 8px;
-
   flex-wrap: wrap;
 
   margin-top: 12px;
@@ -1214,8 +1408,6 @@ input[type="radio"] {
 
   padding: 10px 12px;
 }
-
-/* Datos de reservas */
 
 .admin-meta {
   display: grid;
@@ -1245,7 +1437,7 @@ input[type="radio"] {
 }
 
 /* =====================================================
-   CALENDARIO
+   21. CALENDARIO
    ===================================================== */
 
 .calendar-day {
@@ -1264,7 +1456,6 @@ input[type="radio"] {
 
 .calendar-day-head {
   padding: 14px 16px;
-
   background: var(--sage);
 }
 
@@ -1280,7 +1471,6 @@ input[type="radio"] {
 
 .calendar-slot-time {
   color: var(--green);
-
   font-weight: 850;
 }
 
@@ -1292,12 +1482,17 @@ input[type="radio"] {
   color: var(--muted);
 }
 
-.calendar-today {
+.calendar-day.calendar-today {
   border: 2px solid var(--green);
 }
 
 .calendar-day.calendar-today .calendar-day-head {
   background: #dceee5;
+}
+
+.calendar-badge {
+  background: #e4eef8;
+  color: #24547b;
 }
 
 /* Calendario mensual */
@@ -1327,18 +1522,16 @@ input[type="radio"] {
 }
 
 /* =====================================================
-   GESTION DE PERSONAL
+   22. GESTION DE PERSONAL
    ===================================================== */
 
 .staff-menu-heading {
   padding: 16px 4px;
-
   margin-bottom: 12px;
 }
 
 .staff-menu-heading h2 {
   margin: 0 0 8px;
-
   color: var(--green);
 }
 
@@ -1346,7 +1539,6 @@ input[type="radio"] {
   margin: 0;
 
   color: var(--muted);
-
   font-size: 14px;
 }
 
@@ -1354,7 +1546,6 @@ input[type="radio"] {
   display: grid;
 
   gap: 10px;
-
   margin-top: 18px;
 }
 
@@ -1368,11 +1559,9 @@ input[type="radio"] {
   border: 1px solid #d7e5dc;
 
   background: white;
-
   color: var(--green);
 
   font-size: 15px;
-
   font-weight: 700;
 
   text-align: left;
@@ -1386,14 +1575,8 @@ input[type="radio"] {
 }
 
 /* =====================================================
-   CLIENTES · CABALLOS · BONOS · CONSENTIMIENTOS
+   23. CABALLOS Y DOCUMENTOS
    ===================================================== */
-
-/*
-   Estos módulos comparten los componentes
-   generales .card, .service-card, .notice,
-   .primary, .secondary y .ghost.
-*/
 
 #myHorsePhoto img {
   width: 100%;
@@ -1406,7 +1589,7 @@ input[type="radio"] {
 }
 
 /* =====================================================
-   RESPONSIVE
+   24. RESPONSIVE
    ===================================================== */
 
 @media (min-width: 390px) {
@@ -1440,7 +1623,8 @@ input[type="radio"] {
     padding: 24px;
   }
 
-  .content {
+  .content,
+  #content {
     padding: 14px;
   }
 
@@ -1452,7 +1636,6 @@ input[type="radio"] {
   textarea,
   select {
     font-size: 16px;
-
     padding: 13px 12px;
   }
 
@@ -1463,7 +1646,6 @@ input[type="radio"] {
 
   .notice {
     font-size: 13px;
-
     line-height: 1.45;
   }
 
@@ -1473,7 +1655,6 @@ input[type="radio"] {
 
   .client-home-v2 .home-hero {
     min-height: 205px;
-
     padding: 20px;
   }
 
@@ -1487,22 +1668,11 @@ input[type="radio"] {
 
   .staff-home-v2 .staff-home-hero {
     min-height: 155px;
-
     padding: 18px;
   }
 
   .staff-home-v2 .staff-home-section {
     padding: 15px;
-  }
-
-  .staff-home-v2 .staff-home-shortcuts {
-    gap: 8px;
-  }
-
-  .staff-home-v2 .staff-home-shortcuts button {
-    font-size: 13px;
-
-    min-height: 64px;
   }
 
   .admin-meta {
@@ -1523,7 +1693,6 @@ input[type="radio"] {
 
   #content .staff-time-toolbar strong {
     width: 100%;
-
     text-align: center;
   }
 
@@ -1537,7 +1706,6 @@ input[type="radio"] {
 
   .card.row {
     align-items: flex-start;
-
     flex-direction: column;
   }
 
@@ -1558,7 +1726,6 @@ input[type="radio"] {
 
   .topbar-logo {
     width: 82px;
-
     max-width: 26vw;
   }
 
@@ -1568,7 +1735,6 @@ input[type="radio"] {
 
   .topbar #logoutBtn {
     padding: 7px 8px;
-
     font-size: 12px;
   }
 
@@ -1585,265 +1751,16 @@ input[type="radio"] {
     padding-right: 1px;
   }
 
-}
-/* =========================================
-   HIPICA LLIVIA V2
-   SISTEMA GLOBAL DE ESTADOS Y ACCIONES
-   ========================================= */
-
-/* ACCIONES PRINCIPALES */
-
-.primary,
-button[data-staff-edit] {
-  background: #214d3d;
-  color: #ffffff;
-  border: 1px solid #214d3d;
-  font-weight: 750;
-}
-
-.primary:hover:not(:disabled),
-button[data-staff-edit]:hover:not(:disabled) {
-  background: #173b30;
-  color: #ffffff;
-}
-
-/* ACCIONES SECUNDARIAS */
-
-.secondary {
-  background: #ffffff;
-  color: #214d3d;
-  border: 1px solid #b9d1c2;
-}
-
-.secondary:hover:not(:disabled) {
-  background: #eaf2eb;
-}
-
-/* ESTADOS PENDIENTES */
-
-.status.pending,
-.status.pending_guarantee {
-  background: #fff1c7;
-  color: #805600;
-  border: 1px solid #e9cd78;
-}
-
-/* ESTADOS CONFIRMADOS */
-
-.status.confirmed,
-.status.completed {
-  background: #daf6e5;
-  color: #176b3a;
-  border: 1px solid #a9d9bb;
-}
-
-/* ESTADOS DE ERROR O CANCELACIÓN */
-
-.status.rejected,
-.status.cancelled,
-.status.cancelled_late,
-.status.no_show {
-  background: #fde1e1;
-  color: #8f1d1d;
-  border: 1px solid #efb6b6;
-}
-
-/* CONTROL HORARIO: SIN REGISTRAR */
-
-#content .staff-time-day:has([data-staff-edit])
-.staff-time-status {
-  background: #fff1c7;
-  color: #805600;
-  border: 1px solid #e9cd78;
-}
-
-/* CONTROL HORARIO: ACCIÓN REGISTRAR */
-
-#content .staff-time-day button[data-staff-edit] {
-  background: #214d3d;
-  color: #ffffff;
-  border: 1px solid #214d3d;
-  border-radius: 12px;
-  min-height: 46px;
-  padding: 12px 18px;
-}
-
-/* ESTADOS INFORMATIVOS */
-
-.calendar-badge {
-  background: #e4eef8;
-  color: #24547b;
-}
-
-/* AVISOS */
-
-.notice {
-  background: #edf5f1;
-  border-left: 4px solid #2f6d57;
-}
-
-/* ACCESIBILIDAD */
-
-button:focus-visible {
-  outline: 3px solid #8bbba1;
-  outline-offset: 3px;
-}
-/* =========================================
-   HIPICA LLIVIA V2
-   BARRA INFERIOR PERMANENTE DEL PERSONAL
-   ========================================= */
-
-/* Espacio para que la barra no tape contenido */
-
-body.staff-v2-active .app-shell {
-  padding-bottom:
-    calc(110px + env(safe-area-inset-bottom));
-}
-
-/* Barra principal */
-
-.staff-bottom-nav-v2 {
-  position: fixed;
-
-  bottom: 0;
-  left: 50%;
-
-  transform: translateX(-50%);
-
-  width: min(760px, 100%);
-
-  display: grid;
-  grid-template-columns:
-    repeat(5, minmax(0, 1fr));
-
-  background: #ffffff;
-
-  border-top: 1px solid #e5ede7;
-
- padding: 5px 4px calc(5px + env(safe-area-inset-bottom));
-
-  box-shadow:
-    0 -5px 22px rgba(25,55,39,.08);
-
-  z-index: 30;
-}
-
-/* Botones */
-
-.staff-bottom-nav-v2 button {
-  border: none;
-  background: transparent;
-
-  color: #738078;
-
-  min-width: 0;
-  min-height: 48px;
-
-  display: flex;
-  flex-direction: column;
-
-  align-items: center;
-  justify-content: center;
-
-  gap: 4px;
-  padding: 5px 2px;
-
-  font-size: 11px;
-  font-weight: 650;
-}
-
-/* Iconos */
-
-.staff-bottom-nav-v2 .staff-nav-icon {
-  font-size: 22px;
-  line-height: 1;
-}
-
-/* Sección activa */
-
-.staff-bottom-nav-v2 button.active {
-  color: #214d3d;
-  font-weight: 850;
-}
-
-.staff-bottom-nav-v2 button.active::after {
-  content: '';
-
-  width: 22px;
-  height: 3px;
-
-  background: #214d3d;
-  border-radius: 3px;
-}
-
-/* =========================================
-   MENU MAS
-   ========================================= */
-
-.staff-more-menu-v2 {
-  position: fixed;
-
-  bottom:
-    calc(80px + env(safe-area-inset-bottom));
-
-  left: 50%;
-
-  transform: translateX(-50%);
-
-  width: min(350px, calc(100% - 28px));
-
-  background: #ffffff;
-
-  border: 1px solid #e5ede7;
-  border-radius: 18px;
-
-  padding: 10px;
-
-  box-shadow:
-    0 8px 30px rgba(25,55,39,.15);
-
-  z-index: 31;
-}
-
-.staff-more-menu-v2 button {
-  width: 100%;
-  min-height: 50px;
-
-  border: none;
-  border-radius: 12px;
-
-  background: #f7f5ef;
-  color: #214d3d;
-
-  font-weight: 750;
-  text-align: left;
-
-  padding: 12px 15px;
-  margin: 4px 0;
-}
-
-.staff-more-menu-v2 button:hover {
-  background: #eaf2eb;
-}
-
-/* Accesibilidad */
-
-.staff-bottom-nav-v2 button:focus-visible,
-.staff-more-menu-v2 button:focus-visible {
-  outline: 3px solid #8bbba1;
-  outline-offset: 2px;
-}
-
-/* Pantallas pequeñas */
-
-@media (max-width: 360px) {
-
   .staff-bottom-nav-v2 button {
     font-size: 10px;
   }
 
   .staff-bottom-nav-v2 .staff-nav-icon {
-    font-size: 20px;
+    font-size: 19px;
   }
 
 }
+
+/* =====================================================
+   FIN SISTEMA VISUAL V2.9
+   ===================================================== */
