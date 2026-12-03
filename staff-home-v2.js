@@ -3,11 +3,10 @@
 
   /*
    * HÍPICA DE LLÍVIA
-   * INICIO PERSONAL V2.7
+   * INICIO PERSONAL V2.8
    *
-   * Navegación directa.
-   * Datos reales de Supabase.
-   * Sin modificar lógica de negocio.
+   * Sin accesos rápidos duplicados.
+   * Compatible con la barra inferior.
    */
 
   const STAFF_ROLE = 'staff';
@@ -39,7 +38,6 @@
           toast('No se pudo abrir el módulo.');
         });
       }
-
     } catch (error) {
       console.error('Error abriendo módulo:', name, error);
       toast('No se pudo abrir el módulo.');
@@ -59,9 +57,7 @@
 
     const date = new Date(value);
 
-    if (Number.isNaN(date.getTime())) {
-      return '--:--';
-    }
+    if (Number.isNaN(date.getTime())) return '--:--';
 
     return new Intl.DateTimeFormat('es-ES', {
       hour: '2-digit',
@@ -75,9 +71,7 @@
 
     const date = new Date(value);
 
-    if (Number.isNaN(date.getTime())) {
-      return 'Sin fecha';
-    }
+    if (Number.isNaN(date.getTime())) return 'Sin fecha';
 
     return new Intl.DateTimeFormat('es-ES', {
       day: '2-digit',
@@ -88,10 +82,6 @@
     }).format(date);
   }
 
-  function formatCredits(value) {
-    return Number(value || 0).toLocaleString('es-ES');
-  }
-
   /*
    * INICIO DEL PERSONAL
    */
@@ -100,12 +90,10 @@
     if (!allowed()) return;
 
     window.staffManagementMenuActive = false;
-
     state.view = 'admin';
 
     const name = (
-      state.profile?.full_name ||
-      'Personal'
+      state.profile?.full_name || 'Personal'
     ).split(' ')[0];
 
     const pageTitle = document.getElementById('pageTitle');
@@ -122,16 +110,10 @@
           <p>Tu día en la Hípica de Llívia</p>
         </section>
 
-        <!-- HORARIO -->
-
         <section class="staff-home-section">
-
           <h3>🕒 Horario de hoy</h3>
 
-          <div
-            id="staffHomeTodayHours"
-            class="muted"
-          >
+          <div id="staffHomeTodayHours" class="muted">
             Cargando horario…
           </div>
 
@@ -142,13 +124,9 @@
           >
             Registrar jornada
           </button>
-
         </section>
 
-        <!-- AGENDA -->
-
         <section class="staff-home-section">
-
           <h3>📅 Tu agenda de hoy</h3>
 
           <div id="staffHomeAgenda">
@@ -156,7 +134,6 @@
           </div>
 
           <div class="staff-home-actions">
-
             <button
               id="staffHomeCalendar"
               class="secondary"
@@ -172,15 +149,10 @@
             >
               + Nueva reserva
             </button>
-
           </div>
-
         </section>
 
-        <!-- AVISOS -->
-
         <section class="staff-home-section">
-
           <h3>🔔 Avisos</h3>
 
           <div id="staffHomeAlerts">
@@ -194,13 +166,9 @@
           >
             Ver bandeja de avisos
           </button>
-
         </section>
 
-        <!-- RESERVAS PENDIENTES -->
-
         <section class="staff-home-section">
-
           <h3>🟠 Reservas pendientes</h3>
 
           <div id="staffHomePending">
@@ -208,7 +176,6 @@
           </div>
 
           <div class="staff-home-actions">
-
             <button
               id="staffHomeAllBookings"
               class="secondary"
@@ -224,63 +191,14 @@
             >
               Ver confirmadas
             </button>
-
           </div>
-
-        </section>
-
-        <!-- ACCESOS RAPIDOS -->
-
-        <section class="staff-home-section">
-
-          <h3>Accesos rápidos</h3>
-
-          <div class="staff-home-shortcuts">
-
-            <button
-              id="staffHomeClients"
-              type="button"
-            >
-              👥 Clientes
-            </button>
-
-            <button
-              id="staffHomeHorses"
-              type="button"
-            >
-              🐴 Caballos
-            </button>
-
-            <button
-              id="staffHomePasses"
-              type="button"
-            >
-              🎟️ Bonos
-            </button>
-
-            <button
-              id="staffHomeConsents"
-              type="button"
-            >
-              📄 Consentimientos
-            </button>
-
-            <button
-              id="staffHomeCharges"
-              type="button"
-            >
-              💳 Histórico de cobros
-            </button>
-
-          </div>
-
         </section>
 
       </div>
     `;
 
     /*
-     * ACCIONES PRINCIPALES
+     * ACCIONES
      */
 
     $('#staffHomeTime').onclick = () =>
@@ -306,26 +224,7 @@
       openModule('openAdminBookings', 'confirmed');
 
     /*
-     * ACCESOS RAPIDOS DIRECTOS
-     */
-
-    $('#staffHomeClients').onclick = () =>
-      openModule('openAdminClients');
-
-    $('#staffHomeHorses').onclick = () =>
-      openModule('openAdminHorseDirectory');
-
-    $('#staffHomePasses').onclick = () =>
-      openModule('openAdminPasses');
-
-    $('#staffHomeConsents').onclick = () =>
-      openModule('openAdminConsents');
-
-    $('#staffHomeCharges').onclick = () =>
-      openModule('openAdminChargeHistory');
-
-    /*
-     * CARGAR INFORMACION
+     * DATOS REALES
      */
 
     loadTodayHours();
@@ -342,7 +241,6 @@
     if (!allowed()) return;
 
     const box = $('#staffHomeTodayHours');
-
     if (!box) return;
 
     const dateKey = localDateKey(new Date());
@@ -350,9 +248,7 @@
     try {
       const { data, error } = await db.rpc(
         'staff_get_my_week_control',
-        {
-          p_week_date: dateKey
-        }
+        { p_week_date: dateKey }
       );
 
       if (error) throw error;
@@ -394,10 +290,7 @@
 
       let hours = `${start1} – ${end1}`;
 
-      if (
-        row.expected_start_2 &&
-        row.expected_end_2
-      ) {
+      if (row.expected_start_2 && row.expected_end_2) {
         hours +=
           ' · ' +
           shortTime(row.expected_start_2) +
@@ -424,15 +317,12 @@
     if (!allowed()) return;
 
     const box = $('#staffHomeAgenda');
-
     if (!box) return;
 
     const today = new Date();
-
     today.setHours(0, 0, 0, 0);
 
     const tomorrow = new Date(today);
-
     tomorrow.setDate(tomorrow.getDate() + 1);
 
     try {
@@ -442,12 +332,9 @@
         .in('status', ['pending', 'confirmed'])
         .gte('starts_at', today.toISOString())
         .lt('starts_at', tomorrow.toISOString())
-        .order('starts_at', {
-          ascending: true
-        });
+        .order('starts_at', { ascending: true });
 
       if (error) throw error;
-
       if (!box.isConnected) return;
 
       const bookings = data || [];
@@ -471,7 +358,7 @@
           <div class="home-booking-date">
             🕒 ${formatStaffHour(booking.starts_at)}
             · ${esc(booking.client_name || 'Cliente')}
-            · ${formatCredits(booking.participant_count || 1)}
+            · ${Number(booking.participant_count || 1)}
             participante(s)
           </div>
 
@@ -503,7 +390,6 @@
     if (!allowed()) return;
 
     const box = $('#staffHomeAlerts');
-
     if (!box) return;
 
     try {
@@ -512,13 +398,10 @@
         .select('id,title,message,created_at')
         .eq('audience', 'internal')
         .eq('status', 'pending')
-        .order('created_at', {
-          ascending: false
-        })
+        .order('created_at', { ascending: false })
         .limit(3);
 
       if (error) throw error;
-
       if (!box.isConnected) return;
 
       const alerts = data || [];
@@ -530,15 +413,11 @@
 
       box.innerHTML = alerts.map(alert => `
         <article class="home-booking">
-
-          <strong>
-            ${esc(alert.title || 'Aviso')}
-          </strong>
+          <strong>${esc(alert.title || 'Aviso')}</strong>
 
           <div class="muted">
             ${esc(alert.message || '')}
           </div>
-
         </article>
       `).join('');
 
@@ -559,24 +438,17 @@
     if (!allowed()) return;
 
     const box = $('#staffHomePending');
-
     if (!box) return;
 
     try {
       const { data, error } = await db
         .from('booking_schedule')
         .select('*')
-        .in('status', [
-          'pending',
-          'pending_guarantee'
-        ])
-        .order('starts_at', {
-          ascending: true
-        })
+        .in('status', ['pending', 'pending_guarantee'])
+        .order('starts_at', { ascending: true })
         .limit(5);
 
       if (error) throw error;
-
       if (!box.isConnected) return;
 
       const bookings = data || [];
@@ -586,6 +458,15 @@
         return;
       }
 
+      const formatDate = value =>
+        new Date(value).toLocaleString('es-ES', {
+          day: '2-digit',
+          month: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          timeZone: 'Europe/Madrid'
+        });
+
       box.innerHTML = bookings.map(booking => `
         <article class="home-booking">
 
@@ -594,7 +475,7 @@
           </div>
 
           <div class="home-booking-date">
-            ${formatStaffDateTime(booking.starts_at)}
+            ${formatDate(booking.starts_at)}
             · ${esc(booking.client_name || 'Cliente')}
           </div>
 
@@ -618,11 +499,6 @@
     }
   }
 
-  /*
-   * FUNCION PUBLICA
-   */
-
   window.renderStaffHomeV2 = renderStaffHomeV2;
 
 })();
- 
