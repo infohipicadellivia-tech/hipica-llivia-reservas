@@ -3533,122 +3533,43 @@ window.runAdminBookingActionFromCalendar =
     );
   };
   /*
- **HÍPICA DE LLÍVIA
- * Gestión de res*rvas desde Inicio.
- *
- * Reutiliza*las validaciones originales
- * de *dmin.js.
- */
-
-window.runAdminBooki*gActionFromHome =
-  async function*action, bookingId) {
-
-    if (!isA*min()) {
-      return toast(
-     *  'No tienes permisos para gestion*r reservas.'
-      );
+   * HÍPICA DE LLÍVIA
+   * Acciones de reservas pendientes desde Inicio.
+   * Se utilizan las validaciones existentes de runAdminAction.
+   */
+  window.runAdminBookingActionFromHome = async function(action, bookingId) {
+    if (!isAdmin()) {
+      return toast('No tienes permisos para gestionar reservas.');
     }
 
-    c*nst allowedActions = [
-      'conf*rm',
-      'reject',
-      'guaran*ee-link'
-    ];
+    if (!['confirm', 'reject', 'guarantee-link'].includes(action)) {
+      return toast('Acción no permitida desde Inicio.');
+    }
 
-    if (!allowedA*tions.includes(action)) {
-      re*urn toast(
-        'Acción no perm*tida desde Inicio.'
-      );
-    }*
     try {
-
-      /*
-       * Recu*eramos los datos actuales
-       **antes de ejecutar la acción.
-     * */
-
-      await loadAdminBookings*);
-
-      const booking = adminBoo*ings.find(
-        item => item.id*=== bookingId
-      );
-
-      if (*booking) {
-        return toast(
- *        'La reserva ya no está dis*onible.'
-        );
+      await loadAdminBookings();
+      const booking = adminBookings.find(item => item.id === bookingId);
+      if (!booking) {
+        return toast('La reserva ya no está disponible.');
+      }
+      if (['confirm', 'reject'].includes(action) && booking.status !== 'pending') {
+        return toast('Esta reserva ya no está pendiente de confirmación.');
+      }
+      if (action === 'guarantee-link' && booking.status !== 'pending_guarantee') {
+        return toast('Esta reserva no tiene una garantía pendiente.');
       }
 
-     */*
-       * Mantener las reglas or*ginales.
-       */
-
-      if (
-   *    action === 'confirm' &&
-      * booking.status !== 'pending'
-    * ) {
-        return toast(
-       *  'Esta reserva no está pendiente de confirmación.'
-        );
-      }
-
-      if (
-        action === 'reject' &&
-        booking.status !== 'pending'
-      ) {
-        return toast(
-          'Esta reserva ya no se puede rechazar desde Inicio.'
-        );
-      }
-
-      if (
-        action === 'guarantee-link' &&
-        booking.status !== 'pending_guarantee'
-      ) {
-        return toast(
-          'Esta reserva no tiene una garantía pendiente.'
-        );
-      }
-
-      /*
-       * Ejecutamos la función original.
-       *
-       * Conserva aforo, niveles,
-       * confirmaciones y garantías.
-       */
-
-      await runAdminAction(
-        action,
-        bookingId
-      );
-
+      await runAdminAction(action, bookingId);
     } catch (error) {
-
-      console.error(
-        'Error gestionando reserva desde Inicio:',
-        error
-      );
-
-      toast(
-        'No se pudo completar la gestión.'
-      );
-
+      console.error('Error gestionando reserva desde Inicio:', error);
+      toast('No se pudo completar la gestión.');
     } finally {
-
-      /*
-       * Regresamos al Dashboard.
-       * También si se cancela una acción.
-       */
-
-      if (
-        typeof window.renderStaffHomeV2 ===
-        'function'
-      ) {
-        window.renderStaffHomeV2();
+      if (typeof window.renderStaffHomeV2 === 'function') {
+        await window.renderStaffHomeV2();
       }
-
     }
   };
+
   /*
  * Acceso a los filtros de reservas
  * desde el nuevo inicio del personal.
