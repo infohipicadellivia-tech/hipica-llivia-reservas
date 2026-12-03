@@ -3,18 +3,50 @@
 
   /*
    * HÍPICA DE LLÍVIA
-   * INICIO PERSONAL V2.8
+   * DASHBOARD COMPARTIDO V3.0
    *
-   * Sin accesos rápidos duplicados.
-   * Compatible con la barra inferior.
+   * Roles:
+   * - staff
+   * - admin
+   *
+   * Conserva las consultas existentes.
+   * No modifica datos de negocio.
+   *
+   * Activación administrativa pendiente
+   * de adaptar la navegación.
    */
 
-  const STAFF_ROLE = 'staff';
+  const ROLES = ['staff', 'admin'];
 
   function allowed() {
     return (
-      state?.profile?.role === STAFF_ROLE &&
-      state.profile.active === true
+      state?.profile?.active === true &&
+      ROLES.includes(state.profile.role)
+    );
+  }
+
+  function isAdmin() {
+    return state?.profile?.role === 'admin';
+  }
+
+  function isWorker() {
+    return state?.profile?.role === 'staff';
+  }
+
+  /*
+   * UTILIDADES
+   */
+
+  function safeHtml(value) {
+    return String(value ?? '').replace(
+      /[&<>"']/g,
+      char => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      }[char])
     );
   }
 
@@ -24,8 +56,8 @@
     const action = window[name];
 
     if (typeof action !== 'function') {
-      console.error('Módulo no disponible:', name);
-      toast('Este módulo no está disponible.');
+      console.warn('Módulo no disponible:', name);
+      toast('Este módulo todavía no está disponible.');
       return;
     }
 
@@ -34,12 +66,23 @@
 
       if (result && typeof result.catch === 'function') {
         result.catch(error => {
-          console.error('Error abriendo módulo:', name, error);
+          console.error(
+            'Error abriendo módulo:',
+            name,
+            error
+          );
+
           toast('No se pudo abrir el módulo.');
         });
       }
+
     } catch (error) {
-      console.error('Error abriendo módulo:', name, error);
+      console.error(
+        'Error abriendo módulo:',
+        name,
+        error
+      );
+
       toast('No se pudo abrir el módulo.');
     }
   }
@@ -52,12 +95,14 @@
     ].join('-');
   }
 
-  function formatStaffHour(value) {
+  function formatHour(value) {
     if (!value) return '--:--';
 
     const date = new Date(value);
 
-    if (Number.isNaN(date.getTime())) return '--:--';
+    if (Number.isNaN(date.getTime())) {
+      return '--:--';
+    }
 
     return new Intl.DateTimeFormat('es-ES', {
       hour: '2-digit',
@@ -66,12 +111,14 @@
     }).format(date);
   }
 
-  function formatStaffDateTime(value) {
+  function formatDateTime(value) {
     if (!value) return 'Sin fecha';
 
     const date = new Date(value);
 
-    if (Number.isNaN(date.getTime())) return 'Sin fecha';
+    if (Number.isNaN(date.getTime())) {
+      return 'Sin fecha';
+    }
 
     return new Intl.DateTimeFormat('es-ES', {
       day: '2-digit',
@@ -83,37 +130,57 @@
   }
 
   /*
-   * INICIO DEL PERSONAL
+   * DASHBOARD PRINCIPAL
    */
 
   function renderStaffHomeV2() {
     if (!allowed()) return;
 
     window.staffManagementMenuActive = false;
+
+    /*
+     * Conservamos la vista admin porque
+     * los módulos existentes la utilizan.
+     */
+
     state.view = 'admin';
 
     const name = (
-      state.profile?.full_name || 'Personal'
+      state.profile?.full_name ||
+      'Personal'
     ).split(' ')[0];
 
-    const pageTitle = document.getElementById('pageTitle');
+    const title = document.getElementById('pageTitle');
 
-    if (pageTitle) {
-      pageTitle.textContent = 'Inicio';
+    if (title) {
+      title.textContent = 'Inicio';
     }
 
-    content.innerHTML = `
-      <div class="staff-home-v2">
+    const today = new Date();
 
-        <section class="staff-home-hero">
-          <h2>¡Hola, ${esc(name)}!</h2>
-          <p>Tu día en la Hípica de Llívia</p>
-        </section>
+    const dateLabel = today.toLocaleDateString(
+      'es-ES',
+      {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long'
+      }
+    );
 
+    /*
+     * Tarjeta exclusiva del trabajador.
+     */
+
+    const workerHoursHtml = isWorker()
+      ? `
         <section class="staff-home-section">
+
           <h3>🕒 Horario de hoy</h3>
 
-          <div id="staffHomeTodayHours" class="muted">
+          <div
+            id="staffHomeTodayHours"
+            class="muted"
+          >
             Cargando horario…
           </div>
 
@@ -124,16 +191,91 @@
           >
             Registrar jornada
           </button>
+
+        </section>
+      `
+      : '';
+
+    /*
+     * Herramientas exclusivas de administración.
+     *
+     * Los informes se habilitarán cuando
+     * exista el módulo correspondiente.
+     */
+
+    const adminToolsHtml = isAdmin()
+      ? `
+        <section class="staff-home-section">
+
+          <h3>⚙️ Administración</h3>
+
+          <div class="staff-home-actions">
+
+            <button
+              id="adminHomePersonnel"
+              class="secondary"
+              type="button"
+            >
+              👥 Gestión de personal
+            </button>
+
+            <button
+              id="adminHomeReports"
+              class="secondary"
+              type="button"
+              disabled
+              title="Módulo pendiente de desarrollo"
+            >
+              📊 Informes de actividad
+            </button>
+
+          </div>
+
+        </section>
+      `
+      : '';
+
+    content.innerHTML = `
+      <div class="staff-home-v2">
+
+        <!-- CABECERA -->
+
+        <section class="staff-home-hero">
+
+          <h2>
+            ¡Hola, ${safeHtml(name)}!
+          </h2>
+
+          <p>
+            ${
+              isAdmin()
+                ? 'Administración de la Hípica de Llívia'
+                : 'Tu día en la Hípica de Llívia'
+            }
+          </p>
+
+          <p>
+            ${safeHtml(dateLabel)}
+          </p>
+
         </section>
 
+        <!-- HORARIO EXCLUSIVO STAFF -->
+
+        ${workerHoursHtml}
+
+        <!-- AGENDA -->
+
         <section class="staff-home-section">
-          <h3>📅 Tu agenda de hoy</h3>
+
+          <h3>📅 Agenda de hoy</h3>
 
           <div id="staffHomeAgenda">
             Cargando agenda…
           </div>
 
           <div class="staff-home-actions">
+
             <button
               id="staffHomeCalendar"
               class="secondary"
@@ -149,15 +291,34 @@
             >
               + Nueva reserva
             </button>
+
           </div>
+
         </section>
 
+        <!-- AVISOS -->
+
         <section class="staff-home-section">
+
           <h3>🔔 Avisos</h3>
 
           <div id="staffHomeAlerts">
             Cargando avisos…
           </div>
+
+          ${
+            isAdmin()
+              ? `
+                <div
+                  id="adminHomeTimeAlerts"
+                  class="notice"
+                >
+                  El control de jornadas pendientes
+                  se incorporará aquí.
+                </div>
+              `
+              : ''
+          }
 
           <button
             id="staffHomeOpenAlerts"
@@ -166,9 +327,13 @@
           >
             Ver bandeja de avisos
           </button>
+
         </section>
 
+        <!-- RESERVAS PENDIENTES -->
+
         <section class="staff-home-section">
+
           <h3>🟠 Reservas pendientes</h3>
 
           <div id="staffHomePending">
@@ -176,6 +341,7 @@
           </div>
 
           <div class="staff-home-actions">
+
             <button
               id="staffHomeAllBookings"
               class="secondary"
@@ -191,56 +357,102 @@
             >
               Ver confirmadas
             </button>
+
           </div>
+
         </section>
+
+        <!-- ADMINISTRACIÓN -->
+
+        ${adminToolsHtml}
 
       </div>
     `;
 
     /*
-     * ACCIONES
+     * ACCIONES COMUNES
      */
 
-    $('#staffHomeTime').onclick = () =>
-      openModule('openStaffTimeControl');
+    const timeButton =
+      document.getElementById('staffHomeTime');
 
-    $('#staffHomeCalendar').onclick = () =>
+    if (timeButton) {
+      timeButton.onclick = () =>
+        openModule('openStaffTimeControl');
+    }
+
+    document.getElementById(
+      'staffHomeCalendar'
+    ).onclick = () =>
       openModule(
         'openAdminCalendarAtDate',
         null,
         'today'
       );
 
-    $('#staffHomeNewBooking').onclick = () =>
+    document.getElementById(
+      'staffHomeNewBooking'
+    ).onclick = () =>
       openModule('openAdminPhoneBooking');
 
-    $('#staffHomeOpenAlerts').onclick = () =>
+    document.getElementById(
+      'staffHomeOpenAlerts'
+    ).onclick = () =>
       openModule('openAdminAlerts');
 
-    $('#staffHomeAllBookings').onclick = () =>
+    document.getElementById(
+      'staffHomeAllBookings'
+    ).onclick = () =>
       openModule('openAdminBookings', 'all');
 
-    $('#staffHomeConfirmed').onclick = () =>
+    document.getElementById(
+      'staffHomeConfirmed'
+    ).onclick = () =>
       openModule('openAdminBookings', 'confirmed');
 
     /*
-     * DATOS REALES
+     * ACCIONES ADMINISTRATIVAS
      */
 
-    loadTodayHours();
+    if (isAdmin()) {
+
+      const personnelButton =
+        document.getElementById(
+          'adminHomePersonnel'
+        );
+
+      if (personnelButton) {
+        personnelButton.onclick = () =>
+          openModule('openStaffManagementMenu');
+      }
+
+    }
+
+    /*
+     * CARGAR INFORMACIÓN
+     */
+
+    if (isWorker()) {
+      loadTodayHours();
+    }
+
     loadTodayAgenda();
     loadStaffHomeAlerts();
     loadStaffPendingBookings();
   }
 
   /*
-   * HORARIO DE HOY
+   * HORARIO DEL TRABAJADOR
    */
 
   async function loadTodayHours() {
-    if (!allowed()) return;
+    if (!isWorker() || !allowed()) return;
 
-    const box = $('#staffHomeTodayHours');
+    const box =
+      document.getElementById(
+        'staffHomeTodayHours'
+      );
+
     if (!box) return;
 
     const dateKey = localDateKey(new Date());
@@ -248,7 +460,9 @@
     try {
       const { data, error } = await db.rpc(
         'staff_get_my_week_control',
-        { p_week_date: dateKey }
+        {
+          p_week_date: dateKey
+        }
       );
 
       if (error) throw error;
@@ -260,7 +474,8 @@
       if (!box.isConnected) return;
 
       if (!row) {
-        box.textContent = 'No hay horario previsto para hoy.';
+        box.textContent =
+          'No hay horario previsto para hoy.';
         return;
       }
 
@@ -272,7 +487,8 @@
         };
 
         box.textContent =
-          labels[row.day_type] || 'Día no laborable';
+          labels[row.day_type] ||
+          'Día no laborable';
 
         return;
       }
@@ -280,8 +496,11 @@
       const shortTime = value =>
         value ? String(value).slice(0, 5) : '';
 
-      const start1 = shortTime(row.expected_start_1);
-      const end1 = shortTime(row.expected_end_1);
+      const start1 =
+        shortTime(row.expected_start_1);
+
+      const end1 =
+        shortTime(row.expected_end_1);
 
       if (!start1 || !end1) {
         box.textContent = 'Sin horario previsto.';
@@ -290,7 +509,10 @@
 
       let hours = `${start1} – ${end1}`;
 
-      if (row.expected_start_2 && row.expected_end_2) {
+      if (
+        row.expected_start_2 &&
+        row.expected_end_2
+      ) {
         hours +=
           ' · ' +
           shortTime(row.expected_start_2) +
@@ -298,13 +520,18 @@
           shortTime(row.expected_end_2);
       }
 
-      box.textContent = 'Horario previsto: ' + hours;
+      box.textContent =
+        'Horario previsto: ' + hours;
 
     } catch (error) {
-      console.error('Error cargando horario:', error);
+      console.error(
+        'Error cargando horario:',
+        error
+      );
 
       if (box.isConnected) {
-        box.textContent = 'No se pudo consultar el horario.';
+        box.textContent =
+          'No se pudo consultar el horario.';
       }
     }
   }
@@ -316,25 +543,46 @@
   async function loadTodayAgenda() {
     if (!allowed()) return;
 
-    const box = $('#staffHomeAgenda');
+    const box =
+      document.getElementById(
+        'staffHomeAgenda'
+      );
+
     if (!box) return;
 
     const today = new Date();
+
     today.setHours(0, 0, 0, 0);
 
     const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
+
+    tomorrow.setDate(
+      tomorrow.getDate() + 1
+    );
 
     try {
       const { data, error } = await db
         .from('booking_schedule')
         .select('*')
-        .in('status', ['pending', 'confirmed'])
-        .gte('starts_at', today.toISOString())
-        .lt('starts_at', tomorrow.toISOString())
-        .order('starts_at', { ascending: true });
+        .in('status', [
+          'pending',
+          'confirmed'
+        ])
+        .gte(
+          'starts_at',
+          today.toISOString()
+        )
+        .lt(
+          'starts_at',
+          tomorrow.toISOString()
+        )
+        .order(
+          'starts_at',
+          { ascending: true }
+        );
 
       if (error) throw error;
+
       if (!box.isConnected) return;
 
       const bookings = data || [];
@@ -352,17 +600,26 @@
         <article class="home-booking">
 
           <div class="home-booking-title">
-            ${esc(booking.service_name || 'Actividad')}
+            ${safeHtml(
+              booking.service_name || 'Actividad'
+            )}
           </div>
 
           <div class="home-booking-date">
-            🕒 ${formatStaffHour(booking.starts_at)}
-            · ${esc(booking.client_name || 'Cliente')}
-            · ${Number(booking.participant_count || 1)}
-            participante(s)
+            🕒 ${formatHour(booking.starts_at)}
+            · ${safeHtml(
+              booking.client_name || 'Cliente'
+            )}
+            · ${Number(
+              booking.participant_count || 1
+            )} participante(s)
           </div>
 
-          <span class="status ${esc(booking.status)}">
+          <span class="status ${
+            booking.status === 'confirmed'
+              ? 'confirmed'
+              : 'pending'
+          }">
             ${
               booking.status === 'confirmed'
                 ? 'Confirmada'
@@ -374,58 +631,81 @@
       `).join('');
 
     } catch (error) {
-      console.error('Error cargando agenda:', error);
+      console.error(
+        'Error cargando agenda:',
+        error
+      );
 
       if (box.isConnected) {
-        box.textContent = 'No se pudo cargar la agenda.';
+        box.textContent =
+          'No se pudo cargar la agenda.';
       }
     }
   }
 
   /*
-   * AVISOS
+   * AVISOS OPERATIVOS
    */
 
   async function loadStaffHomeAlerts() {
     if (!allowed()) return;
 
-    const box = $('#staffHomeAlerts');
+    const box =
+      document.getElementById(
+        'staffHomeAlerts'
+      );
+
     if (!box) return;
 
     try {
       const { data, error } = await db
         .from('operational_alerts')
-        .select('id,title,message,created_at')
+        .select(
+          'id,title,message,created_at'
+        )
         .eq('audience', 'internal')
         .eq('status', 'pending')
-        .order('created_at', { ascending: false })
+        .order(
+          'created_at',
+          { ascending: false }
+        )
         .limit(3);
 
       if (error) throw error;
+
       if (!box.isConnected) return;
 
       const alerts = data || [];
 
       if (!alerts.length) {
-        box.textContent = '✅ No hay avisos pendientes.';
+        box.textContent =
+          '✅ No hay avisos operativos pendientes.';
         return;
       }
 
       box.innerHTML = alerts.map(alert => `
         <article class="home-booking">
-          <strong>${esc(alert.title || 'Aviso')}</strong>
+
+          <strong>
+            ${safeHtml(alert.title || 'Aviso')}
+          </strong>
 
           <div class="muted">
-            ${esc(alert.message || '')}
+            ${safeHtml(alert.message || '')}
           </div>
+
         </article>
       `).join('');
 
     } catch (error) {
-      console.error('Error cargando avisos:', error);
+      console.error(
+        'Error cargando avisos:',
+        error
+      );
 
       if (box.isConnected) {
-        box.textContent = 'No se pudieron cargar los avisos.';
+        box.textContent =
+          'No se pudieron cargar los avisos.';
       }
     }
   }
@@ -437,46 +717,53 @@
   async function loadStaffPendingBookings() {
     if (!allowed()) return;
 
-    const box = $('#staffHomePending');
+    const box =
+      document.getElementById(
+        'staffHomePending'
+      );
+
     if (!box) return;
 
     try {
       const { data, error } = await db
         .from('booking_schedule')
         .select('*')
-        .in('status', ['pending', 'pending_guarantee'])
-        .order('starts_at', { ascending: true })
+        .in('status', [
+          'pending',
+          'pending_guarantee'
+        ])
+        .order(
+          'starts_at',
+          { ascending: true }
+        )
         .limit(5);
 
       if (error) throw error;
+
       if (!box.isConnected) return;
 
       const bookings = data || [];
 
       if (!bookings.length) {
-        box.textContent = '✅ No hay reservas pendientes.';
+        box.textContent =
+          '✅ No hay reservas pendientes.';
         return;
       }
-
-      const formatDate = value =>
-        new Date(value).toLocaleString('es-ES', {
-          day: '2-digit',
-          month: '2-digit',
-          hour: '2-digit',
-          minute: '2-digit',
-          timeZone: 'Europe/Madrid'
-        });
 
       box.innerHTML = bookings.map(booking => `
         <article class="home-booking">
 
           <div class="home-booking-title">
-            ${esc(booking.service_name || 'Actividad')}
+            ${safeHtml(
+              booking.service_name || 'Actividad'
+            )}
           </div>
 
           <div class="home-booking-date">
-            ${formatDate(booking.starts_at)}
-            · ${esc(booking.client_name || 'Cliente')}
+            ${formatDateTime(booking.starts_at)}
+            · ${safeHtml(
+              booking.client_name || 'Cliente'
+            )}
           </div>
 
           <span class="status pending">
@@ -491,14 +778,23 @@
       `).join('');
 
     } catch (error) {
-      console.error('Error cargando reservas:', error);
+      console.error(
+        'Error cargando reservas:',
+        error
+      );
 
       if (box.isConnected) {
-        box.textContent = 'No se pudieron cargar las reservas.';
+        box.textContent =
+          'No se pudieron cargar las reservas.';
       }
     }
   }
 
-  window.renderStaffHomeV2 = renderStaffHomeV2;
+  /*
+   * FUNCIÓN PÚBLICA
+   */
+
+  window.renderStaffHomeV2 =
+    renderStaffHomeV2;
 
 })();
