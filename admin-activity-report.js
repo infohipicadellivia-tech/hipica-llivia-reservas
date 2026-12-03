@@ -442,30 +442,37 @@
 </section>
 
 
-        <!-- 3. ACTIVIDAD -->
+       <!-- 3. ACTIVIDAD -->
 
-        <section class="activity-section">
+<section class="activity-section">
 
-          <h3>
-            📅 Actividad y reservas
-          </h3>
+  <h3>📅 Actividad y reservas</h3>
 
-          <div class="activity-grid">
+  <div id="activityBookingsSummary">
+    Cargando actividad…
+  </div>
 
-            ${metric('Clases realizadas')}
-            ${metric('Rutas realizadas')}
-            ${metric('Cancelaciones')}
-            ${metric('No-shows')}
+  <h4 style="margin-top:20px">
+    📊 Evolución mensual
+  </h4>
 
-          </div>
+  <div
+    id="activityBookingsTable"
+    class="activity-table-wrapper"
+  >
+    Cargando reservas…
+  </div>
 
-          <p class="activity-note">
-            Se añadirán clientes nuevos,
-            recurrentes y evolución
-            de las reservas.
-          </p>
+  <p class="activity-note">
+    Las reservas confirmadas representan
+    actividad prevista.
 
-        </section>
+    Las actividades realizadas corresponden
+    únicamente a reservas marcadas
+    como completadas.
+  </p>
+
+</section>
 
         <!-- 4. PERSONAL -->
 
@@ -578,6 +585,7 @@
 
   loadStaffReport();
   loadBoardingReport();
+     loadBookingsReport();
 };
 
     document.getElementById(
@@ -585,6 +593,7 @@
 ).onclick = () => {
   loadStaffReport();
   loadBoardingReport();
+      loadBookingsReport();
 };
 
     document.getElementById(
@@ -606,13 +615,184 @@
 
    loadStaffReport();
 loadBoardingReport();
+    loadBookingsReport();
   }
 /*
  * ==========================================
  * INFORME DE PUPILAJE
  * ==========================================
  */
+/*
+ * ==========================================
+ * ACTIVIDAD Y RESERVAS
+ * ==========================================
+ */
 
+async function loadBookingsReport() {
+
+  if (!isAdmin()) return;
+
+  const summary = document.getElementById(
+    'activityBookingsSummary'
+  );
+
+  const table = document.getElementById(
+    'activityBookingsTable'
+  );
+
+  if (!summary || !table) return;
+
+  const year = selectedYear;
+
+  summary.textContent = 'Consultando actividad…';
+  table.textContent = 'Cargando reservas…';
+
+  try {
+
+    const { data, error } = await db.rpc(
+      'admin_get_activity_report',
+      { p_year: year }
+    );
+
+    if (error) throw error;
+
+    if (
+      !summary.isConnected ||
+      !table.isConnected ||
+      year !== selectedYear
+    ) return;
+
+    const rows = data || [];
+
+    const total = field =>
+      rows.reduce(
+        (sum, row) =>
+          sum + Number(row[field] || 0),
+        0
+      );
+
+    summary.innerHTML = `
+
+      <div class="activity-grid">
+
+        ${metric(
+          'Reservas totales',
+          number(total('total_bookings'))
+        )}
+
+        ${metric(
+          'Confirmadas',
+          number(total('confirmed_bookings'))
+        )}
+
+        ${metric(
+          'Cancelaciones',
+          number(total('cancelled_bookings'))
+        )}
+
+        ${metric(
+          'No-shows',
+          number(total('no_shows'))
+        )}
+
+        ${metric(
+          'Clases realizadas',
+          number(total('classes_completed'))
+        )}
+
+        ${metric(
+          'Paseos realizados',
+          number(total('rides_completed'))
+        )}
+
+        ${metric(
+          'Participantes',
+          number(total('participants'))
+        )}
+
+        ${metric(
+          'Pendientes',
+          number(total('pending_bookings'))
+        )}
+
+      </div>
+    `;
+
+    const months = [
+      'Enero', 'Febrero', 'Marzo',
+      'Abril', 'Mayo', 'Junio',
+      'Julio', 'Agosto', 'Septiembre',
+      'Octubre', 'Noviembre', 'Diciembre'
+    ];
+
+    table.innerHTML = `
+
+      <table class="activity-table">
+
+        <thead>
+          <tr>
+            <th>Mes</th>
+            <th>Reservas</th>
+            <th>Confirmadas</th>
+            <th>Realizadas</th>
+            <th>Pendientes</th>
+            <th>Canceladas</th>
+            <th>No-shows</th>
+            <th>Clientes únicos</th>
+          </tr>
+        </thead>
+
+        <tbody>
+
+          ${rows.map(row => {
+
+            const monthIndex =
+              Number(
+                row.activity_month.slice(5, 7)
+              ) - 1;
+
+            return `
+              <tr>
+                <td>
+                  <strong>
+                    ${months[monthIndex]}
+                  </strong>
+                </td>
+
+                <td>${number(row.total_bookings)}</td>
+                <td>${number(row.confirmed_bookings)}</td>
+                <td>${number(row.completed_bookings)}</td>
+                <td>${number(row.pending_bookings)}</td>
+                <td>${number(row.cancelled_bookings)}</td>
+                <td>${number(row.no_shows)}</td>
+                <td>${number(row.unique_clients)}</td>
+              </tr>
+            `;
+
+          }).join('')}
+
+        </tbody>
+
+      </table>
+    `;
+
+  } catch (error) {
+
+    console.error(
+      'Error cargando actividad:',
+      error
+    );
+
+    if (summary.isConnected) {
+      summary.textContent =
+        'No se pudo cargar la actividad.';
+    }
+
+    if (table.isConnected) {
+      table.innerHTML = '';
+    }
+  }
+}
 async function loadBoardingReport() {
 
   if (!isAdmin()) return;
