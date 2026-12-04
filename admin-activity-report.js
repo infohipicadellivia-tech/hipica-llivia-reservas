@@ -80,6 +80,22 @@
       .activity-note{margin-top:12px;color:#697a70;font-size:12px;line-height:1.5}
       .activity-alert{background:#fff5df;border:1px solid #f0dca9;padding:12px;border-radius:10px;color:#77551c}
       .activity-actions{display:flex;gap:10px;flex-wrap:wrap}.activity-actions button{width:auto;min-height:40px}
+      .activity-monthly-compare{margin-top:18px;border-top:1px solid #e2ebe5;padding-top:12px}
+      .activity-monthly-compare h4{margin:8px 0 12px;color:#214d3d}
+      .activity-chart-select{display:block;width:100%;max-width:320px;margin:6px 0 14px;padding:9px;border:1px solid #d7e5dc;border-radius:9px;background:#fff;color:#243d32}
+      .activity-chart-legend{display:flex;gap:18px;margin:6px 0 12px;font-size:12px;color:#536b5e}
+      .activity-chart-legend span{display:flex;align-items:center;gap:6px}
+      .activity-chart-dot{display:inline-block;width:11px;height:11px;border-radius:3px}
+      .activity-chart-current{background:#257451}.activity-chart-prior{background:#a7bdb1}
+      .activity-chart{display:grid;gap:9px}
+      .activity-chart-row{display:grid;grid-template-columns:34px minmax(0,1fr) 108px;gap:9px;align-items:center}
+      .activity-chart-month{font-size:12px;font-weight:700;color:#456653}
+      .activity-chart-bars{display:grid;gap:4px;min-width:0}
+      .activity-chart-track{height:10px;border-radius:6px;background:#f0f4f1;overflow:hidden}
+      .activity-chart-fill{height:100%;border-radius:6px;min-width:0}
+      .activity-chart-values{font-size:10px;line-height:15px;text-align:right;color:#405b4d;white-space:nowrap}
+      @media(max-width:420px){.activity-chart-row{grid-template-columns:29px minmax(0,1fr) 89px;gap:5px}.activity-chart-values{font-size:9px}}
+
       @media(max-width:700px){.activity-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.activity-section{padding:14px}.activity-card{padding:12px}.activity-card-value{font-size:19px}.activity-header{padding:18px}}
     `;
     document.head.appendChild(style);
@@ -104,7 +120,7 @@
         <!-- HISTÓRICO AGREGADO: independiente de las reservas operativas -->
         <section class="activity-section"><h3>📚 Histórico económico y de actividad</h3>
           <div id="activityHistoricalSummary" aria-live="polite">Consultando histórico…</div>
-          <details class="activity-details" open><summary>📅 Ingresos y unidades por mes</summary>
+          <details class="activity-details"><summary>📅 Ingresos y unidades por mes</summary>
             <div id="activityHistoricalMonths" class="activity-table-wrapper">Cargando…</div>
           </details>
           <details class="activity-details"><summary>🏇 Desglose por categoría y actividad</summary>
@@ -161,7 +177,9 @@
         <section class="activity-section"><h3>⏱️ Control horario del personal</h3>
           <div id="activityTimeSummary">Cargando control horario…</div>
           <h4 style="margin-top:20px">📅 Evolución mensual</h4>
-          <div id="activityTimeTable" class="activity-table-wrapper">Cargando jornadas…</div>
+          <details class="activity-details"><summary>📅 Ver detalle mensual de control horario</summary>
+            <div id="activityTimeTable" class="activity-table-wrapper">Cargando jornadas…</div>
+          </details>
           <p class="activity-note">Solo trabajadores activos con rol staff e incorporación registrada. No incluye los fichajes de administración. Las horas previstas abarcan jornadas sin registrar y se excluyen el día actual y fechas futuras. La diferencia total no equivale necesariamente a horas trabajadas de menos.</p>
         </section>
 
@@ -277,14 +295,37 @@
             return {...c,current,previous,diff,change};
           });
           const positive=r=>r.diff>0?'#176b3a':r.diff<0?'#9b3d2e':'#64776c';
+          const chartCategories=[{key:'ESCOLA',label:'Escuela y actividades'},{key:'PUPI',label:'Pupilaje'},{key:'Casals',label:'Casales'},{key:'Altres',label:'Otros'},{key:'ALL',label:'Total del negocio'}];
+          const chartValues=(category,month)=>{
+            const current=rows.filter(r=>Number(r.month)===month&&(category==='ALL'||r.category===category)).reduce((n,r)=>n+(Number(r.revenue)||0),0);
+            const prior=(other||[]).filter(r=>Number(r.month)===month&&(category==='ALL'||r.category===category)).reduce((n,r)=>n+(Number(r.revenue)||0),0);
+            return {current,prior};
+          };
+          const chartMarkup=(category)=>{
+            const values=shared.map(m=>({month:m,...chartValues(category,m)}));
+            const maximum=Math.max(1,...values.flatMap(v=>[v.current,v.prior]));
+            return `<div class="activity-chart-legend"><span><i class="activity-chart-dot activity-chart-current"></i>${year}</span><span><i class="activity-chart-dot activity-chart-prior"></i>${otherYear}</span></div>
+              <div class="activity-chart">${values.map(v=>`<div class="activity-chart-row"><div class="activity-chart-month">${safeHtml(MONTHS[v.month-1].slice(0,3))}</div><div class="activity-chart-bars"><div class="activity-chart-track"><div class="activity-chart-fill activity-chart-current" style="width:${(100*v.current/maximum).toFixed(2)}%"></div></div><div class="activity-chart-track"><div class="activity-chart-fill activity-chart-prior" style="width:${(100*v.prior/maximum).toFixed(2)}%"></div></div></div><div class="activity-chart-values">${euro(v.current)}<br>${euro(v.prior)}</div></div>`).join('')}</div>`;
+          };
           comparison.innerHTML=`<div class="activity-details"><h4>Comparativa por áreas · ${year} frente a ${otherYear}</h4>
             <p class="activity-note">Mismos ${shared.length} meses en ambos años. Los resultados de Escuela y Pupilaje se presentan por separado para no ocultar tendencias opuestas.</p>
             <div class="activity-grid">${comparisons.map(r=>`<div class="activity-card" style="border-left:4px solid ${positive(r)}"><div class="activity-card-label">${r.label}</div><div class="activity-card-value" style="color:${positive(r)}">${r.change===null?'—':(r.change>0?'+':'')+number(r.change,2)+' %'}</div><div class="activity-note">${euro(r.current)} (${year})<br>${euro(r.previous)} (${otherYear})<br>Diferencia: ${euro(r.diff)}</div></div>`).join('')}</div>
+            <section class="activity-monthly-compare" aria-label="Comparación mensual de ingresos">
+              <h4>📊 Evolución mensual 2025 / 2026</h4>
+              <label for="activityChartCategory">Área que quieres comparar</label>
+              <select id="activityChartCategory" class="activity-chart-select">${chartCategories.map(c=>`<option value="${c.key}">${safeHtml(c.label)}</option>`).join('')}</select>
+              <div id="activityChartCanvas">${chartMarkup('ESCOLA')}</div>
+              <p class="activity-note">Ingresos mensuales en euros, solo meses disponibles en ambos años. Barras con escala común dentro del área seleccionada.</p>
+            </section>
             <details class="activity-details"><summary>Ver comparación total del negocio</summary>
               <div class="activity-grid">${metric(String(year),euro(currentRevenue))}${metric(String(otherYear),euro(previousRevenue))}${metric('Diferencia',euro(currentRevenue-previousRevenue))}${metric('Variación global',pct===null?'—':number(pct,2)+' %')}</div>
             </details>
           </div>`;
-
+          const categorySelect=comparison.querySelector('#activityChartCategory');
+          if(categorySelect) categorySelect.addEventListener('change',()=>{
+            const target=comparison.querySelector('#activityChartCanvas');
+            if(target && activeBox('activityHistoricalComparison',token,year)) target.innerHTML=chartMarkup(categorySelect.value);
+          });
         }
       }
     } catch(err){
