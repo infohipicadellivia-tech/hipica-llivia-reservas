@@ -1,0 +1,123 @@
+name: Prueba restauracion Hipica
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  restauracion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+      GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+      GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+      GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID }}
+      BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+    steps:
+      - name: Instalar biblioteca de cifrado
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/restore-venv"
+          "$RUNNER_TEMP/restore-venv/bin/pip" install --quiet 'cryptography==46.0.3'
+          echo "$RUNNER_TEMP/restore-venv/bin" >> "$GITHUB_PATH"
+
+      - name: Descargar y comprobar copia cifrada
+        env:
+          RESTORE_DIR: ${{ github.workspace }}/restore-temporal
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RESTORE_DIR"
+          python3 - <<'PY'
+          import os, json, hashlib, pathlib, urllib.request, urllib.parse, tarfile, io
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+          from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+          from cryptography.hazmat.primitives import hashes
+          root = pathlib.Path(os.environ['RESTORE_DIR'])
+          for key in ['GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','GOOGLE_REFRESH_TOKEN','GOOGLE_DRIVE_FOLDER_ID','BACKUP_ENCRYPTION_KEY']:
+              if not os.environ.get(key): raise RuntimeError('Falta configuracion: '+key)
+          token_body = urllib.parse.urlencode({
+              'client_id':os.environ['GOOGLE_CLIENT_ID'],
+              'client_secret':os.environ['GOOGLE_CLIENT_SECRET'],
+              'refresh_token':os.environ['GOOGLE_REFRESH_TOKEN'],
+              'grant_type':'refresh_token'}).encode()
+          req = urllib.request.Request('https://oauth2.googleapis.com/token',data=token_body)
+          with urllib.request.urlopen(req,timeout=45) as response:
+              token=json.load(response)['access_token']
+          headers={'Authorization':'Bearer '+token}
+          folder=os.environ['GOOGLE_DRIVE_FOLDER_ID']
+          params=urllib.parse.urlencode({'q':f"'{folder}' in parents and trashed = false",
+              'fields':'nextPageToken,files(id,name,createdTime,size,parents)',
+              'page_size':1000})
+          req=urllib.request.Request('https://www.googleapis.com/drive/v3/files?'+params,headers=headers)
+          with urllib.request.urlopen(req,timeout=60) as response:
+              listing=json.load(response)
+          candidates=[f for f in listing.get('files',[]) if f['name'].startswith('hipica-completo-') and f['name'].endswith('.aesgcm')]
+          if not candidates: raise RuntimeError('No se encontro backup completo en la carpeta')
+          latest=max(candidates,key=lambda f:f.get('createdTime',''))
+          req=urllib.request.Request('https://www.googleapis.com/drive/v3/files/'+latest['id']+'?alt=media',headers=headers)
+          with urllib.request.urlopen(req,timeout=300) as response:
+              blob=response.read()
+          if not blob.startswith(b'HIPICA1') or len(blob)<52:
+              raise RuntimeError('Formato de backup desconocido')
+          salt,nonce=blob[7:23],blob[23:35]
+          kdf=PBKDF2HMAC(algorithm=hashes.SHA256(),length=32,salt=salt,iterations=300000)
+          aes=AESGCM(kdf.derive(os.environ['BACKUP_ENCRYPTION_KEY'].encode()))
+          clear=aes.decrypt(nonce,blob[35:],b'hipica-backup-v1')
+          with tarfile.open(fileobj=io.BytesIO(clear),mode='r:gz') as tar:
+              members={m.name:m for m in tar.getmembers()}
+              for required in ['database.dump','roles.sql','storage.csv','manifest.json']:
+                  if required not in members: raise RuntimeError('Falta: '+required)
+              manifest=json.load(tar.extractfile(members['manifest.json']))
+              for item in manifest['objects']:
+                  name=item['file']
+                  if name not in members or not name.startswith('storage/'):
+                      raise RuntimeError('Falta archivo de Storage')
+                  content=tar.extractfile(members[name]).read()
+                  if hashlib.sha256(content).hexdigest()!=item['sha256'] or len(content)!=item['bytes']:
+                      raise RuntimeError('Error de integridad Storage')
+              (root/'database.dump').write_bytes(tar.extractfile(members['database.dump']).read())
+          print('DESCARGA_Y_DESCIFRADO_CORRECTOS')
+          print('ARCHIVOS_STORAGE_VERIFICADOS:',len(manifest['objects']))
+          print('BACKUP:',latest['name'])
+          PY
+
+      - name: Validar archivo PostgreSQL
+        env:
+          RESTORE_DIR: ${{ github.workspace }}/restore-temporal
+        run: |
+          set -euo pipefail
+          docker run --rm -v "$RESTORE_DIR:/restore:ro" postgres:17.12 \
+            pg_restore --list /restore/database.dump > /dev/null
+          echo 'ARCHIVO_POSTGRESQL_LEGIBLE'
+
+      - name: Probar restauracion de esquema public en PostgreSQL aislado
+        env:
+          RESTORE_DIR: ${{ github.workspace }}/restore-temporal
+        run: |
+          set -euo pipefail
+          docker network create hipica-restore-net
+          docker run -d --name hipica-restore-db --network hipica-restore-net \
+            -e POSTGRES_PASSWORD=temporal_solo_runner postgres:17.12 > /dev/null
+          for i in $(seq 1 45); do
+            if docker exec hipica-restore-db pg_isready -U postgres >/dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          docker exec hipica-restore-db pg_isready -U postgres
+          docker run --rm --network hipica-restore-net \
+            -e PGPASSWORD=temporal_solo_runner \
+            -v "$RESTORE_DIR:/restore:ro" postgres:17.12 \
+            pg_restore --host=hipica-restore-db --username=postgres \
+            --dbname=postgres --schema=public --no-owner --no-acl \
+            --exit-on-error /restore/database.dump
+          echo 'RESTAURACION_PUBLIC_CORRECTA'
+
+      - name: Eliminar entorno temporal
+        if: always()
+        run: |
+          docker rm -f hipica-restore-db 2>/dev/null || true
+          docker network rm hipica-restore-net 2>/dev/null || true
+          rm -rf "$GITHUB_WORKSPACE/restore-temporal"
