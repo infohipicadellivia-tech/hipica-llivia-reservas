@@ -1032,8 +1032,6 @@ const pendingChargesHtml =
       ${alertsHtml}
 ${pendingChargesHtml}
 
-<button id="adminAllHorses" class="secondary" type="button" style="width:100%;margin:12px 0">🐴 Todos los caballos</button>
-
 <button
   id="adminChargeHistory"
   class="secondary"
@@ -1922,16 +1920,6 @@ content
       await renderAdmin(filter);
     };
   });
-   const allHorsesButton = content.querySelector('#adminAllHorses');
-   if (allHorsesButton) {
-     allHorsesButton.onclick = () => {
-       if (typeof window.openAllHorses === 'function') {
-         window.openAllHorses();
-       } else {
-         toast('No se ha cargado el módulo de caballos.');
-       }
-     };
-   }
    const chargeHistoryButton =
   content.querySelector(
     '#adminChargeHistory'
@@ -1983,10 +1971,7 @@ if (chargeHistoryButton) {
       error
     );
 
-    content.innerHTML = `
-      <button class="ghost" type="button" id="chargeHistoryErrorBack">← Volver a Gestión</button>
-      <div class="card error">No se pudo cargar el histórico de cobros. Inténtalo de nuevo.</div>
-    `;
+    content.innerHTML = '<button class="ghost" type="button" id="chargeHistoryErrorBack">← Volver a Gestión</button><div class="card error">No se pudo cargar el histórico de cobros. Inténtalo de nuevo.</div>';
     content.querySelector('#chargeHistoryErrorBack').onclick = () => renderAdmin('pending');
     return toast('No se pudo cargar el histórico de cobros.');
   }
@@ -2076,14 +2061,11 @@ if (chargeHistoryButton) {
           )
         : null;
 
-      if ((chargeHistoryFrom || chargeHistoryTo) &&
-          (!startsAt || Number.isNaN(startsAt.getTime()))) {
-        return false;
-      }
-      if (
-        chargeHistoryFrom &&
-        startsAt
-      ) {
+    if ((chargeHistoryFrom || chargeHistoryTo) && (!startsAt || Number.isNaN(startsAt.getTime()))) return false;
+    if (
+      chargeHistoryFrom &&
+      startsAt
+    ) {
       const from =
         new Date(
           chargeHistoryFrom +
