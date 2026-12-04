@@ -20,7 +20,7 @@ const validPrice=raw=>raw!==''&&Number.isFinite(Number(raw))&&Number(raw)>=0&&Ma
 
 // Consultas de lectura: los códigos importados se conservan como referencia.
 async function loadOwnerNames(){
- const {data,error}=await db.from('horse_import_owners').select('owner_code,full_name,customer_id');
+ const {data,error}=await db.rpc('staff_get_horse_owner_names');
  if(error){console.warn('No se pudieron consultar los nombres de propietarios:',error);return new Map();}
  return new Map((data||[]).map(x=>[x.owner_code,x]));
 }
