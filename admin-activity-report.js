@@ -247,7 +247,7 @@
       if(year===2025||year===2026){
         const otherYear=year===2025?2026:2025;
         const {data:other,error:otherError}=await db.from('activity_historical_data')
-          .select('month,revenue').eq('year',otherYear);
+          .select('month,category,revenue').eq('year',otherYear);
         if(otherError)throw otherError;
         if(!activeBox('activityHistoricalSummary',token,year))return;
         const otherByMonth=new Map();
@@ -258,6 +258,33 @@
           const previousRevenue=shared.reduce((n,m)=>n+otherByMonth.get(m),0);
           const pct=previousRevenue?((currentRevenue/previousRevenue-1)*100):null;
           comparison.innerHTML=`<div class="activity-details"><strong>Comparativa ${year} frente a ${otherYear}</strong><p class="activity-note">Solo meses comunes: ${shared.map(m=>MONTHS[m-1]).join(', ')}.</p><div class="activity-grid">${metric(String(year),euro(currentRevenue))}${metric(String(otherYear),euro(previousRevenue))}${metric('Diferencia',euro(currentRevenue-previousRevenue))}${metric('Variación',pct===null?'—':number(pct,2)+' %')}</div></div>`;
+          // La comparación global puede ocultar el crecimiento de Escuela.
+          // Comparar categorías exclusivamente sobre los mismos meses.
+          const categories=[
+            {key:'ESCOLA',label:'🏇 Escuela y actividades'},
+            {key:'PUPI',label:'🐴 Pupilaje'},
+            {key:'Casals',label:'🌞 Casales'},
+            {key:'Altres',label:'📦 Otros'}
+          ];
+          const categorySum=(data,category)=>data.reduce((sum,r)=>
+            shared.includes(Number(r.month)) && r.category===category
+              ? sum+(Number(r.revenue)||0):sum,0);
+          const comparisons=categories.map(c=>{
+            const current=categorySum(rows,c.key);
+            const previous=categorySum(other||[],c.key);
+            const diff=current-previous;
+            const change=previous?diff/previous*100:null;
+            return {...c,current,previous,diff,change};
+          });
+          const positive=r=>r.diff>0?'#176b3a':r.diff<0?'#9b3d2e':'#64776c';
+          comparison.innerHTML=`<div class="activity-details"><h4>Comparativa por áreas · ${year} frente a ${otherYear}</h4>
+            <p class="activity-note">Mismos ${shared.length} meses en ambos años. Los resultados de Escuela y Pupilaje se presentan por separado para no ocultar tendencias opuestas.</p>
+            <div class="activity-grid">${comparisons.map(r=>`<div class="activity-card" style="border-left:4px solid ${positive(r)}"><div class="activity-card-label">${r.label}</div><div class="activity-card-value" style="color:${positive(r)}">${r.change===null?'—':(r.change>0?'+':'')+number(r.change,2)+' %'}</div><div class="activity-note">${euro(r.current)} (${year})<br>${euro(r.previous)} (${otherYear})<br>Diferencia: ${euro(r.diff)}</div></div>`).join('')}</div>
+            <details class="activity-details"><summary>Ver comparación total del negocio</summary>
+              <div class="activity-grid">${metric(String(year),euro(currentRevenue))}${metric(String(otherYear),euro(previousRevenue))}${metric('Diferencia',euro(currentRevenue-previousRevenue))}${metric('Variación global',pct===null?'—':number(pct,2)+' %')}</div>
+            </details>
+          </div>`;
+
         }
       }
     } catch(err){
