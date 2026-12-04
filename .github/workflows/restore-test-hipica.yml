@@ -107,6 +107,10 @@ jobs:
             sleep 2
           done
           docker exec hipica-restore-db pg_isready -U postgres
+          docker exec hipica-restore-db \
+  psql -U postgres -d postgres \
+  -v ON_ERROR_STOP=1 \
+  -c "CREATE EXTENSION IF NOT EXISTS btree_gist;"
           docker run --rm --network hipica-restore-net \
             -e PGPASSWORD=temporal_solo_runner \
             -v "$RESTORE_DIR:/restore:ro" postgres:17.12 \
