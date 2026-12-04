@@ -11,13 +11,12 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Instalar PostgreSQL 17
+      - name: Comprobar PostgreSQL 17
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y postgresql-client-17
+          docker run --rm postgres:17.12 \
+            pg_dump --version
 
-      - name: Comprobar herramientas
-        run: |
-          /usr/lib/postgresql/17/bin/pg_dump --version
-          /usr/lib/postgresql/17/bin/psql --version
+          docker run --rm postgres:17.12 \
+            psql --version
+
           echo "POSTGRESQL_17_CORRECTO"
