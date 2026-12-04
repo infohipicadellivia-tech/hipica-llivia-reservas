@@ -1,12 +1,14 @@
 (() => {
   'use strict';
-  // HÍPICA DE LLÍVIA · INFORME DE ACTIVIDAD V6
+  // HÍPICA DE LLÍVIA · INFORME DE ACTIVIDAD V7
   // Consultas de solo lectura. La exportación CSV es local.
   const STYLE_ID = 'adminActivityReportStyles';
   let selectedYear = new Date().getFullYear();
   let reportData = [];
   let reportDataYear = null;
   let viewToken = 0;
+  let historicalRows = [];
+  let historicalYear = null;
 
   function isAdmin() {
     return typeof state !== 'undefined' && state?.profile?.role === 'admin' && state?.profile?.active === true;
@@ -99,6 +101,19 @@
           <button id="activityRefresh" class="secondary" type="button">Actualizar</button>
           <button id="activityExport" class="secondary" type="button">Exportar personal CSV</button>
         </div>
+        <!-- HISTÓRICO AGREGADO: independiente de las reservas operativas -->
+        <section class="activity-section"><h3>📚 Histórico económico y de actividad</h3>
+          <div id="activityHistoricalSummary" aria-live="polite">Consultando histórico…</div>
+          <details class="activity-details" open><summary>📅 Ingresos y unidades por mes</summary>
+            <div id="activityHistoricalMonths" class="activity-table-wrapper">Cargando…</div>
+          </details>
+          <details class="activity-details"><summary>🏇 Desglose por categoría y actividad</summary>
+            <div id="activityHistoricalDetail" class="activity-table-wrapper">Cargando…</div>
+          </details>
+          <div id="activityHistoricalComparison"></div>
+          <p class="activity-note">Fuente: importación histórica agregada. Las unidades combinan participaciones, ventas de bonos y ocupación mensual de pupilaje; no son clientes únicos ni reservas. Los bonos se cuentan como ingresos en la venta, sin sumar nuevamente su consumo. En 2026 solo existe desglose por categoría. Los meses sin datos no equivalen a cero.</p>
+          <div class="activity-actions"><button id="activityHistoricalExport" class="secondary" type="button">📥 Exportar histórico CSV</button></div>
+        </section>
         <!-- 1. ECONOMÍA -->
         <section class="activity-section"><h3>💶 Resumen económico</h3>
           <div class="activity-grid">${metric('Ingresos totales')}${metric('Gastos totales')}${metric('Resultado')}${metric('Variación anual')}</div>
@@ -145,13 +160,14 @@
       </div>`;
     const select = document.getElementById('activityYear');
     const currentYear = new Date().getFullYear();
-    for (let y=2026; y<=Math.max(currentYear+1,selectedYear); y++) {
+    for (let y=2025; y<=Math.max(currentYear+1,selectedYear); y++) {
       const opt=document.createElement('option');opt.value=String(y);opt.textContent=String(y);select.appendChild(opt);
     }
     select.value=String(selectedYear);
     select.onchange=()=>{selectedYear=Number(select.value);loadAllReports();};
     document.getElementById('activityRefresh').onclick=loadAllReports;
     document.getElementById('activityExport').onclick=exportStaffCSV;
+    document.getElementById('activityHistoricalExport').onclick=exportHistoricalCSV;
     document.getElementById('activityBack').onclick=()=>{
       ++viewToken;
       if(typeof window.renderStaffHomeV2==='function') window.renderStaffHomeV2();
@@ -163,11 +179,96 @@
     if (!isAdmin()) return;
     const token=++viewToken;
     const year=selectedYear;
+    loadHistoricalReport(year,token);
     loadStaffReport(year,token);
     loadBoardingReport(year,token);
     loadBookingsReport(year,token);
     loadTimeActivityReport(year,token);
     loadManagementAlerts(year,token);
+  }
+
+  // Datos históricos: se consultan exclusivamente con RLS de administrador.
+  async function loadHistoricalReport(year,token) {
+    const summary=activeBox('activityHistoricalSummary',token,year);
+    const months=activeBox('activityHistoricalMonths',token,year);
+    const detail=activeBox('activityHistoricalDetail',token,year);
+    const comparison=activeBox('activityHistoricalComparison',token,year);
+    if(!summary||!months||!detail||!comparison)return;
+    historicalRows=[];historicalYear=null;
+    summary.textContent='Consultando histórico…';
+    months.textContent='Cargando meses…';
+    detail.textContent='Cargando actividades…';
+    comparison.textContent='';
+    try {
+      const {data,error}=await db.from('activity_historical_data')
+        .select('year,month,category,activity,revenue,activity_units,unit_type,source')
+        .eq('year',year).order('month').order('category').order('activity');
+      if(error)throw error;
+      if(!activeBox('activityHistoricalSummary',token,year))return;
+      const rows=data||[];
+      historicalRows=rows;historicalYear=year;
+      if(!rows.length){
+        summary.innerHTML='<div class="activity-empty">No hay histórico importado para este año. Consulta los indicadores operativos más abajo.</div>';
+        months.innerHTML='<div class="activity-empty">Sin datos históricos.</div>';
+        detail.innerHTML='';return;
+      }
+      const byMonth=new Map();
+      const byActivity=new Map();
+      for(const r of rows){
+        const m=Number(r.month), revenue=Number(r.revenue)||0, units=Number(r.activity_units)||0;
+        const month=byMonth.get(m)||{revenue:0,units:0};
+        month.revenue+=revenue;month.units+=units;byMonth.set(m,month);
+        const key=JSON.stringify([r.category,r.activity,r.unit_type]);
+        const act=byActivity.get(key)||{category:r.category,activity:r.activity,unit_type:r.unit_type,revenue:0,units:0};
+        act.revenue+=revenue;act.units+=units;byActivity.set(key,act);
+      }
+      const monthNumbers=[...byMonth.keys()].sort((a,b)=>a-b);
+      const maxMonth=Math.max(...monthNumbers);
+      const sumRevenue=total(rows,'revenue');
+      const sumUnits=total(rows,'activity_units');
+      summary.innerHTML=`<div class="activity-grid">
+        ${metric('Ingresos históricos',euro(sumRevenue))}
+        ${metric('Unidades registradas',number(sumUnits,2))}
+        ${metric('Meses con datos',number(monthNumbers.length))}
+        ${metric('Último mes disponible',MONTHS[maxMonth-1])}
+      </div><p class="activity-note">Período cubierto: ${MONTHS[monthNumbers[0]-1]} a ${MONTHS[maxMonth-1]} de ${year}. Importes históricos registrados, no equivalentes a cobros operativos verificados.</p>`;
+      months.innerHTML=`<table class="activity-table"><thead><tr><th>Mes</th><th>Ingresos</th><th>Unidades mixtas</th></tr></thead><tbody>${monthNumbers.map(m=>`<tr><td>${safeHtml(MONTHS[m-1])}</td><td>${euro(byMonth.get(m).revenue)}</td><td>${number(byMonth.get(m).units,2)}</td></tr>`).join('')}<tr><th>Total del período</th><th>${euro(sumRevenue)}</th><th>${number(sumUnits,2)}</th></tr></tbody></table>`;
+      detail.innerHTML=`<table class="activity-table"><thead><tr><th>Categoría</th><th>Actividad</th><th>Tipo de unidad</th><th>Ingresos</th><th>Unidades</th></tr></thead><tbody>${[...byActivity.values()].sort((a,b)=>a.category.localeCompare(b.category,'es')||a.activity.localeCompare(b.activity,'es')).map(r=>`<tr><td>${safeHtml(r.category)}</td><td>${safeHtml(r.activity)}</td><td>${safeHtml(r.unit_type.replaceAll('_',' '))}</td><td>${euro(r.revenue)}</td><td>${number(r.units,2)}</td></tr>`).join('')}</tbody></table>`;
+      // Comparar solo meses con datos en ambos años, sin extrapolación.
+      if(year===2025||year===2026){
+        const otherYear=year===2025?2026:2025;
+        const {data:other,error:otherError}=await db.from('activity_historical_data')
+          .select('month,revenue').eq('year',otherYear);
+        if(otherError)throw otherError;
+        if(!activeBox('activityHistoricalSummary',token,year))return;
+        const otherByMonth=new Map();
+        for(const r of other||[])otherByMonth.set(Number(r.month),(otherByMonth.get(Number(r.month))||0)+(Number(r.revenue)||0));
+        const shared=monthNumbers.filter(m=>otherByMonth.has(m));
+        if(shared.length){
+          const currentRevenue=shared.reduce((n,m)=>n+byMonth.get(m).revenue,0);
+          const previousRevenue=shared.reduce((n,m)=>n+otherByMonth.get(m),0);
+          const pct=previousRevenue?((currentRevenue/previousRevenue-1)*100):null;
+          comparison.innerHTML=`<div class="activity-details"><strong>Comparativa ${year} frente a ${otherYear}</strong><p class="activity-note">Solo meses comunes: ${shared.map(m=>MONTHS[m-1]).join(', ')}.</p><div class="activity-grid">${metric(String(year),euro(currentRevenue))}${metric(String(otherYear),euro(previousRevenue))}${metric('Diferencia',euro(currentRevenue-previousRevenue))}${metric('Variación',pct===null?'—':number(pct,2)+' %')}</div></div>`;
+        }
+      }
+    } catch(err){
+      console.error('Error histórico de actividad:',err);
+      if(activeBox('activityHistoricalSummary',token,year)){
+        summary.innerHTML='<div class="activity-alert">No se pudo cargar el histórico. Revisa permisos de lectura y RLS.</div>';
+        months.innerHTML='';detail.innerHTML='';comparison.innerHTML='';
+      }
+    }
+  }
+
+  function exportHistoricalCSV(){
+    if(!isAdmin())return;
+    if(historicalYear!==selectedYear||!historicalRows.length){alert('No hay histórico cargado para este año.');return;}
+    const rows=[['Año','Mes','Categoría','Actividad','Ingresos EUR','Unidades','Tipo de unidad','Origen']];
+    historicalRows.forEach(r=>rows.push([r.year,r.month,r.category,r.activity,r.revenue,r.activity_units,r.unit_type,r.source]));
+    const csv='\uFEFF'+rows.map(row=>row.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(';')).join('\r\n');
+    const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+    const link=document.createElement('a');link.href=url;link.download=`hipica-historico-${selectedYear}.csv`;
+    document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
 
   async function loadManagementAlerts(year, token) {
