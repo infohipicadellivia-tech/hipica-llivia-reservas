@@ -577,7 +577,7 @@
 
     const actions = {
       clients: 'openAdminClients',
-      horses: 'openAdminHorseDirectory',
+      horses: 'openAllHorses',
       passes: 'openAdminPasses',
       consents: 'openAdminConsents',
       charges: 'openAdminChargeHistory'
