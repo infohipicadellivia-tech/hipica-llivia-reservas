@@ -7,16 +7,96 @@ permissions:
   contents: read
 
 jobs:
-  comprobar-postgresql:
+  backup-database:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Comprobar PostgreSQL 17
+      - name: Preparar directorio temporal
         run: |
-          docker run --rm postgres:17.12 \
-            pg_dump --version
+          mkdir -p "$RUNNER_TEMP/hipica-backup"
+          chmod 700 "$RUNNER_TEMP/hipica-backup"
 
-          docker run --rm postgres:17.12 \
-            psql --version
+      - name: Exportar base de datos
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -eu
 
-          echo "POSTGRESQL_17_CORRECTO"
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "ERROR: Falta la conexión Supabase"
+            exit 1
+          fi
+
+          docker run --rm \
+            --network host \
+            -e SUPABASE_DB_URL \
+            -v "$RUNNER_TEMP/hipica-backup:/backup" \
+            postgres:17.12 \
+            sh -c '
+              pg_dump \
+                --dbname="$SUPABASE_DB_URL" \
+                --format=custom \
+                --schema=public \
+                --file=/backup/database.dump
+            '
+
+          test -s "$RUNNER_TEMP/hipica-backup/database.dump"
+
+          echo "EXPORTACION_CORRECTA"
+
+      - name: Cifrar backup
+        env:
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: |
+          set -eu
+
+          if [ -z "$BACKUP_ENCRYPTION_KEY" ]; then
+            echo "ERROR: Falta la clave de cifrado"
+            exit 1
+          fi
+
+          openssl enc \
+            -aes-256-cbc \
+            -salt \
+            -pbkdf2 \
+            -iter 200000 \
+            -in "$RUNNER_TEMP/hipica-backup/database.dump" \
+            -out "$RUNNER_TEMP/hipica-backup/database.dump.enc" \
+            -pass env:BACKUP_ENCRYPTION_KEY
+
+          test -s "$RUNNER_TEMP/hipica-backup/database.dump.enc"
+
+          echo "CIFRADO_CORRECTO"
+
+      - name: Comprobar descifrado
+        env:
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: |
+          set -eu
+
+          openssl enc \
+            -d \
+            -aes-256-cbc \
+            -pbkdf2 \
+            -iter 200000 \
+            -in "$RUNNER_TEMP/hipica-backup/database.dump.enc" \
+            -out "$RUNNER_TEMP/hipica-backup/verification.dump" \
+            -pass env:BACKUP_ENCRYPTION_KEY
+
+          cmp \
+            "$RUNNER_TEMP/hipica-backup/database.dump" \
+            "$RUNNER_TEMP/hipica-backup/verification.dump"
+
+          docker run --rm \
+            -v "$RUNNER_TEMP/hipica-backup:/backup:ro" \
+            postgres:17.12 \
+            pg_restore \
+              --list /backup/verification.dump \
+              > /dev/null
+
+          echo "DESCIFRADO_E_INTEGRIDAD_CORRECTOS"
+
+      - name: Eliminar archivos temporales
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/hipica-backup"
