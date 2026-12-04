@@ -1,7 +1,8 @@
 (() => {
   'use strict';
   const CUTOFF_HOURS = 6;
-  const consentLabels = {
+  const CONSENT_URL = 'https://infohipicadellivia-tech.github.io/hipica-llivia-reservas/';
+  const labels = {
     accepted: '✅ Firmado digitalmente',
     accepted_paper: '📄 Firmado en papel',
     pending: '🟠 Pendiente de firma',
@@ -10,46 +11,45 @@
     not_participating: '🚫 No participó'
   };
   const safe = value => esc(String(value ?? ''));
-  const canManageBooking = b => ['pending', 'confirmed'].includes(b.status) && !!b.time_slots?.starts_at;
-  const hoursUntil = startsAt => (new Date(startsAt).getTime() - Date.now()) / 3600000;
+  const hoursUntil = value => (new Date(value).getTime() - Date.now()) / 3600000;
+  const canManage = b => ['pending', 'confirmed'].includes(b.status) && !!b.time_slots?.starts_at;
   const notify = message => typeof toast === 'function' ? toast(message) : alert(message);
   const bookingById = id => state.bookings.find(b => b.id === id);
 
-  const css = document.createElement('style');
-  css.id = 'clientBookingActionsStyles';
-  css.textContent = `
-    .client-booking-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-    .client-booking-actions button{width:auto;margin:0;padding:10px 12px}
-    .client-booking-actions button:disabled{opacity:.55;cursor:not-allowed}
-    .client-booking-actions .danger{border:0;border-radius:11px;background:#fde1e1;color:#8f1d1d;font-weight:800;cursor:pointer}
-    .client-detail-line{margin:9px 0;line-height:1.5}
-    .client-consent-person{padding:12px;border:1px solid #e5ede7;border-radius:12px;margin:10px 0}
-    .client-consent-person strong{display:block;margin-bottom:5px}
-  `;
-  if (!document.getElementById(css.id)) document.head.appendChild(css);
+  if (!document.getElementById('clientBookingActionsStyles')) {
+    const css = document.createElement('style');
+    css.id = 'clientBookingActionsStyles';
+    css.textContent = `
+      .client-booking-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+      .client-booking-actions button{width:auto;margin:0;padding:10px 12px}
+      .client-booking-actions button:disabled{opacity:.55;cursor:not-allowed}
+      .client-booking-actions .danger{border:0;border-radius:11px;background:#fde1e1;color:#8f1d1d;font-weight:800;cursor:pointer}
+      .client-detail-line{margin:9px 0;line-height:1.5}
+      .client-consent-person{padding:12px;border:1px solid #e5ede7;border-radius:12px;margin:10px 0}
+      .client-consent-person strong{display:block;margin-bottom:5px}
+      .client-consent-person button{width:auto;margin:10px 0 0}
+    `;
+    document.head.appendChild(css);
+  }
 
   function actionButtons(b) {
-    if (!canManageBooking(b)) return '';
+    if (!canManage(b)) return '';
     const canModify = hoursUntil(b.time_slots.starts_at) > CUTOFF_HOURS;
     return `<div class="client-booking-actions">
-      ${canModify
-        ? `<button class="secondary" data-client-action="modify" data-id="${safe(b.id)}" type="button">Modificar</button>`
-        : `<button class="secondary" type="button" disabled title="Faltan 6 horas o menos">Modificar · fuera de plazo</button>`}
+      ${canModify ? `<button class="secondary" data-client-action="modify" data-id="${safe(b.id)}" type="button">Modificar</button>`
+        : '<button class="secondary" disabled type="button">Modificar · fuera de plazo</button>'}
       <button class="danger" data-client-action="cancel" data-id="${safe(b.id)}" type="button">Cancelar</button>
     </div>`;
   }
 
   function enhancedBookingCard(b) {
     const slot = b.time_slots || {};
-    const sv = slot.services || {};
-    const late = canManageBooking(b) && hoursUntil(slot.starts_at) <= CUTOFF_HOURS;
+    const service = slot.services || {};
     return `<article class="card">
-      <div class="row"><div>
-        <h3>${safe(sv.name || 'Actividad')}</h3>
-        <div class="muted">${slot.starts_at ? `${safe(formatDate(slot.starts_at))} · ${safe(formatHour(slot.starts_at))}` : 'Horario no disponible'}</div>
-      </div><span class="status ${safe(b.status)}">${safe(statusLabel[b.status] || b.status)}</span></div>
-      ${late ? `<div class="notice">Faltan 6 horas o menos. La reserva ya no se puede modificar.${b.status === 'confirmed' ? ' La cancelación puede tener penalización según las condiciones de tu reserva.' : ''}</div>` : ''}
-      <div class="client-booking-actions"><button class="secondary" data-client-action="detail" data-id="${safe(b.id)}" type="button">Ver detalle</button></div>
+      <div class="row"><div><h3>${safe(service.name || 'Actividad')}</h3>
+      <div class="muted">${slot.starts_at ? `${safe(formatDate(slot.starts_at))} · ${safe(formatHour(slot.starts_at))}` : 'Horario no disponible'}</div></div>
+      <span class="status ${safe(b.status)}">${safe(statusLabel[b.status] || b.status)}</span></div>
+      <div class="client-booking-actions"><button class="secondary" type="button" data-client-action="detail" data-id="${safe(b.id)}">Ver detalle</button></div>
       ${actionButtons(b)}
     </article>`;
   }
@@ -62,29 +62,32 @@
   };
 
   content.addEventListener('click', event => {
-    const button = event.target.closest('[data-client-action]');
+    const button = event.target.closest('[data-client-action], [data-client-sign]');
     if (!button || !content.contains(button)) return;
     event.preventDefault();
-    const b = bookingById(button.dataset.id);
-    if (!b) return notify('No se ha encontrado la reserva.');
-    if (button.dataset.clientAction === 'detail') return showBookingDetail(b);
-    if (button.dataset.clientAction === 'modify') return startClientReschedule(b);
-    if (button.dataset.clientAction === 'cancel') return cancelClientBooking(b);
+    if (button.hasAttribute('data-client-sign')) {
+      return signConsent(button);
+    }
+    const booking = bookingById(button.dataset.id);
+    if (!booking) return notify('No se ha encontrado la reserva.');
+    if (button.dataset.clientAction === 'detail') return showBookingDetail(booking);
+    if (button.dataset.clientAction === 'modify') return startClientReschedule(booking);
+    if (button.dataset.clientAction === 'cancel') return cancelClientBooking(booking);
   });
 
   async function showBookingDetail(b) {
     const slot = b.time_slots || {};
-    const sv = slot.services || {};
+    const service = slot.services || {};
     content.innerHTML = `<button id="clientDetailBack" class="ghost" type="button">← Mis reservas</button>
       <section class="card">
-        <h2>${safe(sv.name || 'Actividad')}</h2>
+        <h2>${safe(service.name || 'Actividad')}</h2>
         <div class="client-detail-line"><strong>Estado:</strong> ${safe(statusLabel[b.status] || b.status)}</div>
         <div class="client-detail-line"><strong>Fecha:</strong> ${slot.starts_at ? safe(formatDate(slot.starts_at)) : 'No disponible'}</div>
         <div class="client-detail-line"><strong>Hora:</strong> ${slot.starts_at ? safe(formatHour(slot.starts_at)) : 'No disponible'}</div>
         ${b.duration_minutes ? `<div class="client-detail-line"><strong>Duración:</strong> ${safe(b.duration_minutes)} minutos</div>` : ''}
         ${b.participant_count ? `<div class="client-detail-line"><strong>Participantes:</strong> ${safe(b.participant_count)}</div>` : ''}
-        ${b.credit_cost != null && b.pass_id ? `<div class="client-detail-line"><strong>Créditos:</strong> ${safe(b.credit_cost)}</div>` : ''}
-        <p class="muted">Las cancelaciones con 6 horas o menos de antelación pueden tener penalización según las condiciones aceptadas.</p>
+        ${b.pass_id && b.credit_cost != null ? `<div class="client-detail-line"><strong>Créditos:</strong> ${safe(b.credit_cost)}</div>` : ''}
+        <p class="muted">Las cancelaciones con seis horas o menos de antelación pueden tener penalización según las condiciones de la reserva.</p>
         ${actionButtons(b)}
       </section>
       ${b.status === 'confirmed' ? '<section class="card"><h3>📄 Consentimientos</h3><div id="clientDetailConsents" aria-live="polite">Consultando participantes…</div></section>' : ''}`;
@@ -96,21 +99,52 @@
       if (error) throw error;
       if (!box.isConnected) return;
       const rows = Array.isArray(data) ? data : (data ? [data] : []);
-      box.innerHTML = rows.length ? rows.map(item => `<div class="client-consent-person">
-        <strong>${safe(item.participant_name || 'Participante')}</strong>
-        <div>${safe(consentLabels[item.consent_status] || 'Estado sin comprobar')}</div>
-        ${item.consent_status === 'pending' ? '<p class="muted">Para firmar, utiliza el enlace individual facilitado por la Hípica. Si no lo tienes, solicítalo al personal.</p>' : ''}
-      </div>`).join('') : '<p class="muted">No hay participantes disponibles para esta reserva. Consulta con la Hípica.</p>';
+      box.innerHTML = rows.length ? rows.map(item => {
+        const pending = item.consent_status === 'pending' && item.booking_participant_id;
+        return `<div class="client-consent-person">
+          <strong>${safe(item.participant_name || 'Participante')}</strong>
+          <div>${safe(labels[item.consent_status] || 'Estado sin comprobar')}</div>
+          ${pending ? `<button class="primary" type="button" data-client-sign="${safe(item.booking_participant_id)}" data-booking-id="${safe(b.id)}">✍️ Firmar ahora</button>` : ''}
+          ${item.consent_status === 'identity_required' ? '<p class="muted">Solicita a la Hípica que vincule al participante antes de firmar.</p>' : ''}
+        </div>`;
+      }).join('') : '<p class="muted">No hay participantes disponibles para esta reserva.</p>';
     } catch (error) {
-      console.error('No se pudo consultar consentimientos:', error);
+      console.error('Error consultando consentimientos:', error);
       if (box.isConnected) box.innerHTML = '<p class="muted">No se pudieron consultar los consentimientos. Solicita ayuda a la Hípica.</p>';
+    }
+  }
+
+  async function signConsent(button) {
+    const participantId = button.dataset.clientSign;
+    const booking = bookingById(button.dataset.bookingId);
+    if (!participantId || !booking || booking.status !== 'confirmed') return notify('Esta reserva no permite firmar ahora.');
+    button.disabled = true;
+    button.textContent = 'Preparando firma…';
+    try {
+      const { data, error } = await db.rpc('client_create_consent_signing_token', {
+        p_booking_participant_id: participantId
+      });
+      if (error) throw error;
+      const row = Array.isArray(data) ? data[0] : data;
+      if (!row?.token) throw new Error('TOKEN_NOT_RETURNED');
+      // La pantalla de firma existente lee ?consent=TOKEN al cargar la pagina.
+      window.location.assign(CONSENT_URL + '?consent=' + encodeURIComponent(row.token));
+    } catch (error) {
+      console.error('Error generando enlace de consentimiento:', error);
+      const message = (error.message || '').toUpperCase();
+      if (message.includes('CONSENT_ALREADY_ACCEPTED')) notify('Este consentimiento ya está firmado. Actualiza la reserva.');
+      else if (message.includes('PARTICIPANT_IDENTITY_REQUIRED') || message.includes('PARTICIPANT_NOT_AUTHORIZED')) notify('El participante debe estar correctamente vinculado. Contacta con la Hípica.');
+      else if (message.includes('BOOKING_NOT_FOUND_OR_NOT_CONFIRMED')) notify('Solo puedes firmar participantes de tus reservas confirmadas.');
+      else if (message.includes('ACTIVE_LIABILITY_DOCUMENT_NOT_FOUND')) notify('No hay un documento de consentimiento activo.');
+      else notify('No se pudo preparar la firma. Inténtalo de nuevo.');
+      if (button.isConnected) { button.disabled = false; button.textContent = '✍️ Firmar ahora'; }
     }
   }
 
   async function cancelClientBooking(b) {
     const late = hoursUntil(b.time_slots.starts_at) <= CUTOFF_HOURS;
     let message = '¿Quieres cancelar esta reserva?';
-    if (late && b.status === 'confirmed') message = 'Estás fuera de plazo. La cancelación puede tener penalización según tu bono o garantía de pago. ¿Quieres continuar?';
+    if (late && b.status === 'confirmed') message = 'Estás fuera de plazo. La cancelación puede tener penalización según tu bono o garantía. ¿Quieres continuar?';
     else if (late && b.status === 'pending') message = 'La solicitud está pendiente. Puedes cancelarla sin consumir créditos. ¿Continuar?';
     if (!confirm(message)) return;
     const { error } = await db.rpc('cancel_booking', { p_booking_id: b.id, p_reason: 'Cancelada por el cliente' });
@@ -121,7 +155,7 @@
   }
 
   async function startClientReschedule(b) {
-    if (hoursUntil(b.time_slots.starts_at) <= CUTOFF_HOURS) return notify('No se puede modificar cuando faltan 6 horas o menos.');
+    if (hoursUntil(b.time_slots.starts_at) <= CUTOFF_HOURS) return notify('No se puede modificar cuando faltan seis horas o menos.');
     const slotInfo = await db.from('time_slots').select('service_id').eq('id', b.time_slot_id).single();
     if (slotInfo.error) return notify('No se pudo identificar la actividad.');
     const availability = await db.from('slot_availability').select('*')
@@ -157,7 +191,7 @@
     if (error) {
       console.error(error);
       const text = (error.message || '').toUpperCase();
-      if (text.includes('RESCHEDULE_CUTOFF_REACHED')) return notify('Ya no se puede modificar: faltan 6 horas o menos.');
+      if (text.includes('RESCHEDULE_CUTOFF_REACHED')) return notify('Ya no se puede modificar: faltan seis horas o menos.');
       if (text.includes('SLOT_FULL')) return notify('El nuevo horario acaba de quedarse sin plazas.');
       if (text.includes('SLOT_NOT_AVAILABLE')) return notify('El nuevo horario ya no está disponible.');
       return notify('No se pudo modificar la reserva.');
