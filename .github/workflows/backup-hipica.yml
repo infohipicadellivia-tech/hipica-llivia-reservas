@@ -7,60 +7,116 @@ permissions:
   contents: read
 
 jobs:
-  comprobar-google:
+  probar-google-drive:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Comprobar autorización Google
+      - name: Probar subida y recuperación
         env:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
           GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
           GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+          GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID }}
+
         run: |
           python3 - <<'PY'
           import os
           import json
-          import urllib.parse
+          import hashlib
           import urllib.request
+          import urllib.parse
           import urllib.error
+          import uuid
+
+          def request_json(url, data=None, headers=None):
+              req = urllib.request.Request(
+                  url,
+                  data=data,
+                  headers=headers or {}
+              )
+              with urllib.request.urlopen(req, timeout=45) as r:
+                  return json.load(r)
 
           required = [
               "GOOGLE_CLIENT_ID",
               "GOOGLE_CLIENT_SECRET",
-              "GOOGLE_REFRESH_TOKEN"
+              "GOOGLE_REFRESH_TOKEN",
+              "GOOGLE_DRIVE_FOLDER_ID"
           ]
 
           if any(not os.getenv(k) for k in required):
               raise SystemExit("ERROR: Faltan credenciales")
 
-          data = urllib.parse.urlencode({
+          token_data = urllib.parse.urlencode({
               "client_id": os.environ["GOOGLE_CLIENT_ID"],
               "client_secret": os.environ["GOOGLE_CLIENT_SECRET"],
               "refresh_token": os.environ["GOOGLE_REFRESH_TOKEN"],
               "grant_type": "refresh_token"
           }).encode()
 
-          request = urllib.request.Request(
+          token = request_json(
               "https://oauth2.googleapis.com/token",
-              data=data,
-              method="POST"
+              token_data
+          )["access_token"]
+
+          headers = {
+              "Authorization": "Bearer " + token
+          }
+
+          folder = os.environ["GOOGLE_DRIVE_FOLDER_ID"]
+
+          name = "prueba-backup-" + uuid.uuid4().hex + ".txt"
+
+          content = b"PRUEBA HIPICA - SIN DATOS PERSONALES"
+
+          boundary = "hipica" + uuid.uuid4().hex
+
+          metadata = json.dumps({
+              "name": name,
+              "parents": [folder],
+              "mimeType": "text/plain"
+          }).encode()
+
+          body = (
+              b"--" + boundary.encode() + b"\r\n"
+              b"Content-Type: application/json; charset=UTF-8\r\n\r\n"
+              + metadata + b"\r\n"
+              + b"--" + boundary.encode() + b"\r\n"
+              b"Content-Type: text/plain\r\n\r\n"
+              + content + b"\r\n"
+              + b"--" + boundary.encode() + b"--\r\n"
           )
 
-          try:
-              with urllib.request.urlopen(
-                  request, timeout=30
-              ) as response:
-                  result = json.load(response)
+          upload_headers = {
+              **headers,
+              "Content-Type": "multipart/related; boundary=" + boundary
+          }
 
-              if result.get("access_token"):
-                  print("GOOGLE_OAUTH_CORRECTO")
-              else:
-                  raise SystemExit(
-                      "ERROR: No se obtuvo autorización"
-                  )
+          upload = request_json(
+              "https://www.googleapis.com/upload/drive/v3/files"
+              "?uploadType=multipart&fields=id,name,parents",
+              body,
+              upload_headers
+          )
 
-          except urllib.error.HTTPError:
-              raise SystemExit(
-                  "ERROR: Google rechazó la autorización"
-              )
+          file_id = upload["id"]
+
+          download_request = urllib.request.Request(
+              "https://www.googleapis.com/drive/v3/files/"
+              + file_id + "?alt=media",
+              headers=headers
+          )
+
+          with urllib.request.urlopen(
+              download_request, timeout=45
+          ) as response:
+              recovered = response.read()
+
+          if hashlib.sha256(content).digest() != \
+             hashlib.sha256(recovered).digest():
+              raise SystemExit("ERROR: Archivo recuperado incorrecto")
+
+          print("GOOGLE_DRIVE_SUBIDA_CORRECTA")
+          print("GOOGLE_DRIVE_RECUPERACION_CORRECTA")
+          print("Nombre:", name)
           PY
