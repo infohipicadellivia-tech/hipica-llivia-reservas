@@ -9,21 +9,27 @@ permissions:
 jobs:
   backup-database:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
-      - name: Preparar directorio temporal
+
+      - name: Preparar entorno
         run: |
+          set -eu
+
           mkdir -p "$RUNNER_TEMP/hipica-backup"
           chmod 700 "$RUNNER_TEMP/hipica-backup"
 
-      - name: Exportar base de datos
+          echo "ENTORNO_PREPARADO"
+
+      - name: Exportar Supabase
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
           set -eu
 
           if [ -z "$SUPABASE_DB_URL" ]; then
-            echo "ERROR: Falta la conexión Supabase"
+            echo "ERROR: Falta SUPABASE_DB_URL"
             exit 1
           fi
 
@@ -37,6 +43,8 @@ jobs:
                 --dbname="$SUPABASE_DB_URL" \
                 --format=custom \
                 --schema=public \
+                --no-owner \
+                --no-acl \
                 --file=/backup/database.dump
             '
 
@@ -51,7 +59,7 @@ jobs:
           set -eu
 
           if [ -z "$BACKUP_ENCRYPTION_KEY" ]; then
-            echo "ERROR: Falta la clave de cifrado"
+            echo "ERROR: Falta clave de cifrado"
             exit 1
           fi
 
@@ -68,7 +76,7 @@ jobs:
 
           echo "CIFRADO_CORRECTO"
 
-      - name: Comprobar descifrado
+      - name: Verificar cifrado
         env:
           BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
         run: |
@@ -94,7 +102,192 @@ jobs:
               --list /backup/verification.dump \
               > /dev/null
 
-          echo "DESCIFRADO_E_INTEGRIDAD_CORRECTOS"
+          rm -f "$RUNNER_TEMP/hipica-backup/verification.dump"
+
+          echo "INTEGRIDAD_LOCAL_CORRECTA"
+
+      - name: Subir y verificar en Google Drive
+        env:
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+          GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID }}
+          BACKUP_DIR: ${{ runner.temp }}/hipica-backup
+
+        run: |
+          python3 - <<'PY'
+          import os
+          import json
+          import hashlib
+          import datetime
+          import urllib.request
+          import urllib.parse
+          import urllib.error
+          from pathlib import Path
+
+          required = [
+              "GOOGLE_CLIENT_ID",
+              "GOOGLE_CLIENT_SECRET",
+              "GOOGLE_REFRESH_TOKEN",
+              "GOOGLE_DRIVE_FOLDER_ID"
+          ]
+
+          if any(not os.getenv(k) for k in required):
+              raise SystemExit(
+                  "ERROR: Faltan credenciales Google"
+              )
+
+          backup_dir = Path(os.environ["BACKUP_DIR"])
+
+          backup_file = backup_dir / "database.dump.enc"
+
+          if not backup_file.is_file():
+              raise SystemExit(
+                  "ERROR: Backup cifrado no encontrado"
+              )
+
+          def sha256(data):
+              return hashlib.sha256(data).hexdigest()
+
+          def request_json(url, data=None, headers=None):
+              request = urllib.request.Request(
+                  url,
+                  data=data,
+                  headers=headers or {}
+              )
+
+              with urllib.request.urlopen(
+                  request,
+                  timeout=60
+              ) as response:
+                  return json.load(response)
+
+          # Obtener token Google
+
+          token_data = urllib.parse.urlencode({
+              "client_id":
+                  os.environ["GOOGLE_CLIENT_ID"],
+              "client_secret":
+                  os.environ["GOOGLE_CLIENT_SECRET"],
+              "refresh_token":
+                  os.environ["GOOGLE_REFRESH_TOKEN"],
+              "grant_type":
+                  "refresh_token"
+          }).encode()
+
+          token_result = request_json(
+              "https://oauth2.googleapis.com/token",
+              token_data
+          )
+
+          access_token = token_result["access_token"]
+
+          headers = {
+              "Authorization": "Bearer " + access_token
+          }
+
+          # Preparar nombre único
+
+          timestamp = datetime.datetime.now(
+              datetime.timezone.utc
+          ).strftime("%Y%m%d-%H%M%S")
+
+          run_id = os.environ.get(
+              "GITHUB_RUN_ID", "manual"
+          )
+
+          filename = (
+              f"hipica-db-{timestamp}-{run_id}.dump.enc"
+          )
+
+          folder_id = os.environ[
+              "GOOGLE_DRIVE_FOLDER_ID"
+          ]
+
+          original = backup_file.read_bytes()
+
+          original_hash = sha256(original)
+
+          # Iniciar subida reanudable
+
+          metadata = {
+              "name": filename,
+              "parents": [folder_id],
+              "mimeType": "application/octet-stream"
+          }
+
+          session_request = urllib.request.Request(
+              "https://www.googleapis.com/upload/drive/v3/files"
+              "?uploadType=resumable&fields=id,name,size,parents",
+              data=json.dumps(metadata).encode(),
+              headers={
+                  **headers,
+                  "Content-Type": "application/json",
+                  "X-Upload-Content-Type":
+                      "application/octet-stream",
+                  "X-Upload-Content-Length":
+                      str(len(original))
+              },
+              method="POST"
+          )
+
+          with urllib.request.urlopen(
+              session_request,
+              timeout=60
+          ) as response:
+              upload_url = response.headers["Location"]
+
+          # Subir archivo cifrado
+
+          upload_request = urllib.request.Request(
+              upload_url,
+              data=original,
+              headers={
+                  "Content-Type":
+                      "application/octet-stream",
+                  "Content-Length":
+                      str(len(original))
+              },
+              method="PUT"
+          )
+
+          with urllib.request.urlopen(
+              upload_request,
+              timeout=300
+          ) as response:
+              uploaded = json.load(response)
+
+          file_id = uploaded["id"]
+
+          print("BACKUP_SUBIDO_CORRECTAMENTE")
+
+          # Descargar para comprobar integridad
+
+          download_request = urllib.request.Request(
+              "https://www.googleapis.com/drive/v3/files/"
+              + file_id + "?alt=media",
+              headers=headers
+          )
+
+          with urllib.request.urlopen(
+              download_request,
+              timeout=300
+          ) as response:
+              recovered = response.read()
+
+          if sha256(recovered) != original_hash:
+              raise SystemExit(
+                  "ERROR: Integridad remota incorrecta"
+              )
+
+          print("BACKUP_RECUPERADO_CORRECTAMENTE")
+          print("INTEGRIDAD_GOOGLE_DRIVE_CORRECTA")
+          print("Archivo:", filename)
+          print("Bytes:", len(original))
+
+          # No se muestran tokens ni datos personales.
+
+          PY
 
       - name: Eliminar archivos temporales
         if: always()
