@@ -94,7 +94,7 @@ jobs:
             pg_restore --list /restore/database.dump > /dev/null
           echo 'ARCHIVO_POSTGRESQL_LEGIBLE'
 
-      - name: Probar restauracion de esquema public en PostgreSQL aislado
+      - name: Restaurar datos public en PostgreSQL aislado
         env:
           RESTORE_DIR: ${{ github.workspace }}/restore-temporal
         run: |
@@ -107,16 +107,27 @@ jobs:
             sleep 2
           done
           docker exec hipica-restore-db pg_isready -U postgres
-          docker exec hipica-restore-db \
-            psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
-            -c "CREATE EXTENSION IF NOT EXISTS btree_gist;"
+          docker exec hipica-restore-db psql -U postgres -d postgres \
+            -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS btree_gist;"
+          # Pre-data and data are tested separately. Supabase-managed auth/storage
+          # dependencies in post-data cannot be validated on plain PostgreSQL.
           docker run --rm --network hipica-restore-net \
             -e PGPASSWORD=temporal_solo_runner \
             -v "$RESTORE_DIR:/restore:ro" postgres:17.12 \
             pg_restore --host=hipica-restore-db --username=postgres \
-            --dbname=postgres --schema=public --no-owner --no-acl \
-            --exit-on-error /restore/database.dump
-          echo 'RESTAURACION_PUBLIC_CORRECTA'
+            --dbname=postgres --schema=public --section=pre-data \
+            --no-owner --no-acl --exit-on-error /restore/database.dump
+          docker run --rm --network hipica-restore-net \
+            -e PGPASSWORD=temporal_solo_runner \
+            -v "$RESTORE_DIR:/restore:ro" postgres:17.12 \
+            pg_restore --host=hipica-restore-db --username=postgres \
+            --dbname=postgres --schema=public --section=data \
+            --no-owner --no-acl --exit-on-error /restore/database.dump
+          docker exec hipica-restore-db psql -U postgres -d postgres -X -At \
+            -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE';" \
+            | awk '{ if ($1+0 < 1) exit 1; print "TABLAS_PUBLIC_RESTAURADAS:", $1 }'
+          echo 'RESTAURACION_DATOS_PUBLIC_CORRECTA'
+          echo 'VALIDACION_LIMITADA: constraints, triggers y dependencias auth/storage pendientes de prueba en Supabase aislado'
 
       - name: Eliminar entorno temporal
         if: always()
