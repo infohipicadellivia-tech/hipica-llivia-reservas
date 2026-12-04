@@ -28,6 +28,9 @@
       .client-consent-person{padding:12px;border:1px solid #e5ede7;border-radius:12px;margin:10px 0}
       .client-consent-person strong{display:block;margin-bottom:5px}
       .client-consent-person button{width:auto;margin:10px 0 0}
+      .home-booking-consent-status{margin-top:9px;font-size:13px;line-height:1.5}
+      .home-booking-consent-status.pending{color:#8a5b08;font-weight:700}
+      .home-booking-consent-status.complete{color:#176b3a;font-weight:700}
     `;
     document.head.appendChild(css);
   }
@@ -200,4 +203,84 @@
     notify('Reserva modificada. Está pendiente de nueva confirmación.');
     setView('bookings');
   }
+  // Mejoras de Inicio sin sustituir app.js ni duplicar la pantalla de detalle.
+  const originalRenderHome = renderHome;
+  let homeRenderId = 0;
+
+  function openBookingFromHome(id) {
+    setView('bookings');
+    const detailButton = [...content.querySelectorAll('[data-client-action="detail"]')]
+      .find(button => button.dataset.id === id);
+    if (detailButton) detailButton.click();
+    else notify('No se pudo abrir el detalle de la reserva.');
+  }
+
+  async function showHomeConsentStatus(booking, target, renderId) {
+    try {
+      const { data, error } = await db.rpc('get_booking_liability_status', {
+        p_booking_id: booking.id
+      });
+      if (error) throw error;
+      if (renderId !== homeRenderId || state.view !== 'home' || !target.isConnected) return;
+      const rows = Array.isArray(data) ? data : (data ? [data] : []);
+      if (!rows.length) {
+        target.textContent = 'Consentimientos: sin información de participantes.';
+        return;
+      }
+      const effective = rows.filter(item => item.consent_status !== 'not_participating');
+      const covered = effective.filter(item => ['accepted', 'accepted_paper'].includes(item.consent_status)).length;
+      const pending = effective.length - covered;
+      if (!pending) {
+        target.textContent = effective.length ? '✅ Consentimientos completos' : 'Sin participantes efectivos pendientes';
+        target.classList.add('complete');
+        return;
+      }
+      target.textContent = `🟠 Consentimientos pendientes: ${pending} de ${effective.length}`;
+      target.classList.add('pending');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'secondary';
+      button.textContent = '✍️ Firmar pendientes';
+      button.style.marginTop = '8px';
+      button.addEventListener('click', () => openBookingFromHome(booking.id));
+      target.appendChild(document.createElement('br'));
+      target.appendChild(button);
+    } catch (error) {
+      console.error('No se pudo consultar consentimientos en Inicio:', error);
+      if (renderId === homeRenderId && target.isConnected) {
+        target.textContent = 'No se pudo comprobar el estado de los consentimientos.';
+      }
+    }
+  }
+
+  renderHome = function () {
+    const renderId = ++homeRenderId;
+    originalRenderHome();
+    const upcoming = [...state.bookings]
+      .filter(b => ['pending', 'confirmed'].includes(b.status) &&
+        b.time_slots?.starts_at && new Date(b.time_slots.starts_at).getTime() > Date.now())
+      .sort((a, b) => new Date(a.time_slots.starts_at) - new Date(b.time_slots.starts_at))
+      .slice(0, 3);
+    const cards = [...content.querySelectorAll('.home-booking')];
+    cards.forEach((card, index) => {
+      const booking = upcoming[index];
+      if (!booking) return;
+      const actions = document.createElement('div');
+      actions.className = 'client-booking-actions';
+      const detailButton = document.createElement('button');
+      detailButton.type = 'button';
+      detailButton.className = 'secondary';
+      detailButton.textContent = 'Ver detalle';
+      detailButton.addEventListener('click', () => openBookingFromHome(booking.id));
+      actions.appendChild(detailButton);
+      card.appendChild(actions);
+      if (booking.status === 'confirmed') {
+        const status = document.createElement('div');
+        status.className = 'home-booking-consent-status';
+        status.textContent = 'Consultando consentimientos…';
+        card.appendChild(status);
+        showHomeConsentStatus(booking, status, renderId);
+      }
+    });
+  };
 })();
