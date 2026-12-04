@@ -2,8 +2,6 @@ name: Backup Hipica de Llivia
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '30 2 * * *'
 
 permissions:
   contents: read
@@ -25,7 +23,7 @@ jobs:
       GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
       GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
       GOOGLE_DRIVE_FOLDER_ID: ${{ vars.GOOGLE_DRIVE_FOLDER_ID }}
-      BACKUP_DIR: ${{ runner.temp }}/hipica-backup
+      BACKUP_DIR: /tmp/hipica-backup
     steps:
       - name: Preparar y validar configuracion
         shell: bash
@@ -162,5 +160,4 @@ jobs:
         if: always()
         shell: bash
         run: |
-          rm -rf "$RUNNER_TEMP/hipica-backup"
-
+          rm -rf "$BACKUP_DIR"
