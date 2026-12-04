@@ -1032,6 +1032,8 @@ const pendingChargesHtml =
       ${alertsHtml}
 ${pendingChargesHtml}
 
+<button id="adminAllHorses" class="secondary" type="button" style="width:100%;margin:12px 0">🐴 Todos los caballos</button>
+
 <button
   id="adminChargeHistory"
   class="secondary"
@@ -1920,6 +1922,16 @@ content
       await renderAdmin(filter);
     };
   });
+   const allHorsesButton = content.querySelector('#adminAllHorses');
+   if (allHorsesButton) {
+     allHorsesButton.onclick = () => {
+       if (typeof window.openAllHorses === 'function') {
+         window.openAllHorses();
+       } else {
+         toast('No se ha cargado el módulo de caballos.');
+       }
+     };
+   }
    const chargeHistoryButton =
   content.querySelector(
     '#adminChargeHistory'
@@ -1971,9 +1983,12 @@ if (chargeHistoryButton) {
       error
     );
 
-    return toast(
-      'No se pudo cargar el histórico de cobros.'
-    );
+    content.innerHTML = `
+      <button class="ghost" type="button" id="chargeHistoryErrorBack">← Volver a Gestión</button>
+      <div class="card error">No se pudo cargar el histórico de cobros. Inténtalo de nuevo.</div>
+    `;
+    content.querySelector('#chargeHistoryErrorBack').onclick = () => renderAdmin('pending');
+    return toast('No se pudo cargar el histórico de cobros.');
   }
 
   const charges = data || [];
@@ -2061,10 +2076,14 @@ if (chargeHistoryButton) {
           )
         : null;
 
-    if (
-      chargeHistoryFrom &&
-      startsAt
-    ) {
+      if ((chargeHistoryFrom || chargeHistoryTo) &&
+          (!startsAt || Number.isNaN(startsAt.getTime()))) {
+        return false;
+      }
+      if (
+        chargeHistoryFrom &&
+        startsAt
+      ) {
       const from =
         new Date(
           chargeHistoryFrom +
@@ -3458,7 +3477,7 @@ const stripeResolved =
     );
   } else if (hasStripeGuarantee) {
     toast(
-      `Ausencia registrada. Se han cargado ${noShowAmount.toFixed(2)} € en Stripe Test.`
+      `Ausencia registrada. Cargo procesado: ${noShowAmount.toFixed(2)} €.`
     );
   } else if (hasPass) {
     toast(
@@ -3610,8 +3629,9 @@ window.openAdminChargeHistory = function () {
     if (v !== 'admin') return originalSetView(v);
     state.view = 'admin';
     document.querySelectorAll('.bottom-nav button').forEach(x => x.classList.toggle('active', x.dataset.view === v));
-    document.querySelector('#pageTitle').textContent = 'Gestión';
-    renderAdmin('pending');
+    const pageTitle = document.querySelector('#pageTitle');
+    if (pageTitle) pageTitle.textContent = 'Gestión';
+    return renderAdmin('pending');
   };
 
   const originalRender = render;
@@ -3621,7 +3641,7 @@ window.openAdminChargeHistory = function () {
   };
 
   const timer = setInterval(() => {
-    if (state.profile && !adminReady) {
+    if (state.profile && !adminReady && document.querySelector('.bottom-nav')) {
       adminReady = true;
       installAdminNav();
       clearInterval(timer);
