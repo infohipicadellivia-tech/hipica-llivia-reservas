@@ -2,6 +2,8 @@ name: Backup Hipica de Llivia
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '30 2 * * *'
 
 permissions:
   contents: read
