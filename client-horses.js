@@ -50,12 +50,23 @@
     if (!h) return;
     const id=++renderId;
     content.innerHTML='<div class="card muted">Cargando ficha…</div>';
-    const [health,docs]=await Promise.all([
+    const [health,docs,ownership]=await Promise.all([
       db.from('my_horse_health').select('*').eq('horse_id',h.horse_id).order('event_date',{ascending:false}),
-      db.from('my_horse_documents').select('*').eq('horse_id',h.horse_id).order('created_at',{ascending:false})
+      db.from('my_horse_documents').select('*').eq('horse_id',h.horse_id).order('created_at',{ascending:false}),
+      db.rpc('customer_get_my_horse_ownership',{p_horse_id:h.horse_id})
     ]);
     if (id!==renderId || state.view!=='my-horse') return;
     if (health.error||docs.error) {console.error(health.error||docs.error);content.innerHTML='<div class="card error">No se pudo cargar la ficha del caballo.</div>';return;}
+    // La propiedad se consulta únicamente para el caballo autorizado.
+    // Un error en esta consulta no bloquea pupilaje, salud ni documentos.
+    if (ownership.error) console.warn('No se pudo consultar la propiedad del caballo:',ownership.error);
+    const property=ownership.error?null:(ownership.data||[])[0]||null;
+    const propertyType={private:'Particular',hipica:'Propio de la Hípica',hipica_loan:'Cedido a cliente'};
+    const propertyHtml=property?[
+      line('Propietario legal',property.owner_name||'No informado'),
+      line('Tipo de propiedad',propertyType[property.ownership_type]||'Pendiente de confirmar'),
+      property.ownership_type==='hipica_loan'?line('Responsable de la cesión',property.responsible_name||'No informado'):''
+    ].join(''):'<p class="muted">Información de propiedad no disponible.</p>';
     const allDocs=docs.data||[];
     const photo=allDocs.find(x=>x.id===h.primary_photo_document_id)||allDocs.find(x=>x.document_type==='photo');
     const files=allDocs.filter(x=>x.document_type!=='photo');
@@ -69,6 +80,7 @@
         <div id="myHorsePhoto">${photo?'<div class="muted">Cargando foto…</div>':'<div class="muted">Sin foto disponible</div>'}</div>
         <h3>Datos básicos</h3>
         ${line('Nombre',h.name)}
+        ${propertyHtml}
         ${line('Raza',h.breed||'No indicada')}
         ${line('Sexo',sexLabel[h.sex]||h.sex||'No indicado')}
         ${line('Capa',h.coat||'No indicada')}
