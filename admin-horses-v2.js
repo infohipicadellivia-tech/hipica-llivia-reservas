@@ -18,6 +18,22 @@ const row=(label,value)=>`<div><strong>${e(label)}</strong><div class="muted">${
 const errorMessage=err=>{const t=String(err?.message||'');const map={ACTIVE_BOARDING_ALREADY_EXISTS:'Ya existe un pupilaje activo.',BOARDING_PERIOD_OVERLAP:'Las fechas se solapan con otro contrato.',BOARDING_CHARGES_REQUIRE_REVIEW:'Hay cuotas generadas. Revisa los cargos antes de cambiar fechas.',BOARDING_PRICE_HISTORY_REQUIRES_REVIEW:'La fecha de inicio tiene historial de tarifas. Requiere revisión.',END_BEFORE_START:'La fecha final no puede ser anterior al inicio.',FUTURE_END_NOT_SUPPORTED:'No se puede finalizar con una fecha futura.',FUTURE_CHARGES_REQUIRE_REVIEW:'Hay cargos posteriores que requieren revisión.',BOARDING_CONTRACT_NOT_ACTIVE:'El contrato ya no está activo.'};return Object.entries(map).find(([k])=>t.includes(k))?.[1]||'No se pudo completar la operación. Revisa la consola.';};
 const validPrice=raw=>raw!==''&&Number.isFinite(Number(raw))&&Number(raw)>=0&&Math.round(Number(raw)*100)===Number(raw)*100;
 
+// Consultas de lectura: los códigos importados se conservan como referencia.
+async function loadOwnerNames(){
+ const {data,error}=await db.from('horse_import_owners').select('owner_code,full_name,customer_id');
+ if(error){console.warn('No se pudieron consultar los nombres de propietarios:',error);return new Map();}
+ return new Map((data||[]).map(x=>[x.owner_code,x]));
+}
+async function loadResponsibleNames(ids){
+ const unique=[...new Set(ids.filter(Boolean))];
+ if(!unique.length)return new Map();
+ const {data,error}=await db.from('customers').select('id,full_name').in('id',unique);
+ if(error){console.warn('No se pudieron consultar los responsables:',error);return new Map();}
+ return new Map((data||[]).map(x=>[x.id,x.full_name]));
+}
+const ownerDisplay=(code,owners)=>owners.get(code)?.full_name||(code==='HIPICA'?'Hípica de Llívia':code||'No registrado');
+const responsibleCode=(id,owners)=>[...owners.values()].find(x=>x.customer_id===id)?.owner_code||'';
+
 async function openAllHorses(){
  if(!isStaff())return;
  returnToInventory=true;
@@ -30,6 +46,10 @@ async function openAllHorses(){
  if(ownershipResult.error){console.error(ownershipResult.error);return toast('No se pudo consultar la propiedad de los caballos.');}
  const horses=horsesResult.data||[];
  const ownership=new Map((ownershipResult.data||[]).map(x=>[x.horse_id,x]));
+ const [ownerNames,responsibleNames]=await Promise.all([
+  loadOwnerNames(),
+  loadResponsibleNames((ownershipResult.data||[]).map(x=>x.responsible_client_id))
+ ]);
  content.innerHTML=`<button id="horseInventoryBack" class="ghost" type="button">← Administración</button><h2>🐴 Todos los caballos</h2><section class="card"><strong>${horses.length} caballos registrados</strong><label>Buscar<input id="horseInventorySearch" placeholder="Nombre o microchip"></label><label>Tipo<select id="horseInventoryFilter"><option value="all">Todos</option><option value="hipica">Hípica</option><option value="private">Particulares</option><option value="hipica_loan">Cedidos</option></select></label></section><div id="horseInventoryList"></div>`;
  $h('#horseInventoryBack').onclick=()=>setView('admin');
  const list=$h('#horseInventoryList');
@@ -40,14 +60,19 @@ async function openAllHorses(){
    const o=ownership.get(h.horse_id);
    const kind=o?.ownership_type||'unclassified';
    const matches=filter==='all'||(filter==='hipica'&&['hipica','hipica_loan'].includes(kind))||kind===filter;
-   const searchable=[h.name,h.microchip_number,o?.owner_code].join(' ').toLocaleLowerCase('es');
+   const searchable=[h.name,h.microchip_number,o?.owner_code,ownerDisplay(o?.owner_code,ownerNames),responsibleNames.get(o?.responsible_client_id)].join(' ').toLocaleLowerCase('es');
    return matches&&searchable.includes(term);
   });
   list.innerHTML=filtered.map(h=>{
    const o=ownership.get(h.horse_id);
    const kind=o?.ownership_type;
    const type=kind==='hipica_loan'?'Hípica · cedido':kind==='hipica'?'Hípica':kind==='private'?'Particular':'Propiedad por revisar';
-   return `<button class="service-card" type="button" data-inventory-horse="${e(h.horse_id)}"><div class="row"><div><h3>🐴 ${e(h.name)}</h3><div class="muted">${e(h.breed||'Raza no informada')}${h.coat?' · '+e(h.coat):''}</div><div class="muted">${e(type)} · ${e(o?.owner_code||'Titular pendiente')}</div>${h.microchip_number?`<div class="muted">Microchip: ${e(h.microchip_number)}</div>`:''}</div><span class="status ${h.boarding_status==='active'?'confirmed':'completed'}">${h.boarding_status==='active'?'Pupilaje activo':'Sin pupilaje activo'}</span></div></button>`;
+   const owner=ownerDisplay(o?.owner_code,ownerNames);
+   const responsible=responsibleNames.get(o?.responsible_client_id)||'Responsable pendiente';
+   const ownershipText=kind==='hipica_loan'
+    ? `Propietario: ${owner} · Cedido a: ${responsible}${responsibleCode(o?.responsible_client_id,ownerNames)?' ('+responsibleCode(o?.responsible_client_id,ownerNames)+')':''}`
+    : `Propietario: ${owner}${o?.owner_code?' ('+o.owner_code+')':''}`;
+   return `<button class="service-card" type="button" data-inventory-horse="${e(h.horse_id)}"><div class="row"><div><h3>🐴 ${e(h.name)}</h3><div class="muted">${e(h.breed||'Raza no informada')}${h.coat?' · '+e(h.coat):''}</div><div class="muted">${e(type)} · ${e(ownershipText)}</div>${h.microchip_number?`<div class="muted">Microchip: ${e(h.microchip_number)}</div>`:''}</div><span class="status ${h.boarding_status==='active'?'confirmed':'completed'}">${h.boarding_status==='active'?'Pupilaje activo':'Sin pupilaje activo'}</span></div></button>`;
   }).join('')||'<div class="card muted">No hay caballos que coincidan.</div>';
   list.querySelectorAll('[data-inventory-horse]').forEach(b=>b.onclick=()=>openHorse(b.dataset.inventoryHorse,true));
  };
@@ -90,7 +115,12 @@ async function openHorse(horseId,fromInventory=returnToInventory){
  ]);
  const failure=[h,health,docs,charges,contracts,ownership].find(r=>r.error);if(failure){console.error(failure.error);return toast('No se pudo cargar la ficha del caballo.');}
  const horse=h.data,history=contracts.data||[],boardingContract=history.find(c=>c.status==='active'),horseCharges=charges.data||[],allDocs=docs.data||[];
- const ownerName=ownership.data?.owner_code==='HIPICA'?'Hípica de Llívia':ownership.data?.owner_code||'No registrado';
+ const ownerNames=await loadOwnerNames();
+ const responsibleNames=await loadResponsibleNames([ownership.data?.responsible_client_id]);
+ const ownerName=ownerDisplay(ownership.data?.owner_code,ownerNames);
+ const loan=ownership.data?.ownership_type==='hipica_loan';
+ const responsibleName=responsibleNames.get(ownership.data?.responsible_client_id)||'Pendiente de identificar';
+ const loanCode=responsibleCode(ownership.data?.responsible_client_id,ownerNames);
  let boardingPriceHistory=[];
  if(boardingContract&&isAdmin()){const {data,error}=await db.rpc('admin_get_boarding_price_history',{p_contract_id:boardingContract.id});if(error)console.error('Error consultando tarifas:',error);else boardingPriceHistory=data||[];}
  const photos=allDocs.filter(x=>x.document_type==='photo'),documents=allDocs.filter(x=>x.document_type!=='photo');
@@ -102,7 +132,7 @@ async function openHorse(horseId,fromInventory=returnToInventory){
  const currentTariff=boardingPriceHistory.filter(x=>x.valid_from<=today).sort((a,b)=>b.valid_from.localeCompare(a.valid_from))[0]?.monthly_price??boardingContract?.monthly_price;
  content.innerHTML=`
  <button id="horseDetailBack" class="ghost" type="button">← ${fromInventory?'Todos los caballos':'Caballos'}</button><h2>🐴 ${e(horse.name)}</h2>
- <section class="card"><h3>🐴 Datos del caballo</h3><div class="grid">${row('Sexo',sexLabel[horse.sex]||horse.sex)}${row('Raza',horse.breed||'No informada')}${row('Capa',horse.coat||'No informada')}${row('Microchip',horse.microchip_number||'No informado')}${row('Pasaporte',horse.passport_number||'No informado')}${row('Nacimiento',horse.birth_date?date(horse.birth_date):horse.approximate_birth_year?'Aprox. '+horse.approximate_birth_year:'No informado')}${row('Propietario legal',ownerName)}${row('Tipo de propiedad',({private:'Particular',hipica:'Hípica',hipica_loan:'Hípica · cedido'})[ownership.data?.ownership_type]||'Pendiente')}</div>${horse.general_notes?`<p class="muted">${e(horse.general_notes)}</p>`:''}<button id="editHorseData" class="secondary" type="button">✏️ Editar datos</button></section>
+ <section class="card"><h3>🐴 Datos del caballo</h3><div class="grid">${row('Sexo',sexLabel[horse.sex]||horse.sex)}${row('Raza',horse.breed||'No informada')}${row('Capa',horse.coat||'No informada')}${row('Microchip',horse.microchip_number||'No informado')}${row('Pasaporte',horse.passport_number||'No informado')}${row('Nacimiento',horse.birth_date?date(horse.birth_date):horse.approximate_birth_year?'Aprox. '+horse.approximate_birth_year:'No informado')}${row('Propietario legal',ownerName)}${ownership.data?.owner_code?row('Código de propietario',ownership.data.owner_code):''}${row('Tipo de propiedad',({private:'Particular',hipica:'Hípica',hipica_loan:'Cedido a cliente'})[ownership.data?.ownership_type]||'Pendiente')}${loan?row('Responsable de la cesión',responsibleName):''}${loan&&loanCode?row('Código del responsable',loanCode):''}</div>${horse.general_notes?`<p class="muted">${e(horse.general_notes)}</p>`:''}<button id="editHorseData" class="secondary" type="button">✏️ Editar datos</button></section>
  <section class="card" id="horseBoardingCard"><h3>💶 Pupilaje</h3>
  ${boardingContract?`<div class="grid">${row('Estado','Activo')}${row('Tipo',boardingContract.boarding_type||'No informado')}${row('Fecha de inicio',date(boardingContract.starts_on))}${row('Fecha de finalización',date(boardingContract.ends_on))}${row('Cuota mensual vigente',money(currentTariff))}</div>
  ${isAdmin()?`<div style="margin-top:16px"><h4>📋 Histórico de cuotas</h4>${boardingPriceHistory.length?boardingPriceHistory.map(item=>`<div class="card" style="margin:8px 0"><strong>${e(money(item.monthly_price))}</strong><div class="muted">Vigente desde: ${date(item.valid_from)}</div>${item.valid_from>today?'<span class="status pending">📅 Programada</span>':''}</div>`).join(''):'<p class="muted">Sin histórico registrado.</p>'}</div>`:''}`:'<p class="muted">No hay contrato de pupilaje activo.</p>'}
