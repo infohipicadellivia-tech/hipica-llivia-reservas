@@ -7,12 +7,35 @@ permissions:
   contents: read
 
 jobs:
-  comprobar-backup:
+  comprobar-conexion:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Comprobar automatización
+      - name: Instalar cliente PostgreSQL
         run: |
-          echo "Sistema de backups de la Hípica"
-          echo "GitHub Actions funciona correctamente"
-          echo "Pendiente configurar Supabase y almacenamiento"
+          sudo apt-get update -qq
+          sudo apt-get install -y postgresql-client
+
+      - name: Comprobar conexión Supabase
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -e
+
+          if [ -z "$DATABASE_URL" ]; then
+            echo "ERROR: Falta SUPABASE_DB_URL"
+            exit 1
+          fi
+
+          if psql "$DATABASE_URL" \
+            -X -q -t -A \
+            -c "SELECT 1" | grep -qx "1"; then
+
+            echo "CONEXION_SUPABASE_CORRECTA"
+
+          else
+
+            echo "ERROR_CONEXION_SUPABASE"
+            exit 1
+
+          fi
