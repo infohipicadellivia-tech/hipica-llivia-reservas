@@ -54,6 +54,7 @@
         <button id="contactPrefs" class="secondary service-card" type="button"><strong>📞 Preferencias de contacto</strong><div class="muted">Canales para reservas y bonos</div></button>
         <button id="clientFiles" class="secondary service-card" type="button"><strong>📎 Archivos</strong><div class="muted">Fotos y documentos internos</div></button>
         <button id="clientHorses" class="secondary service-card" type="button"><strong>🐴 Caballos</strong><div class="muted">Pupilaje y ficha equina</div></button>
+        ${state.profile?.role==='admin'?'<button id="linkHorseOwner" class="secondary service-card" type="button"><strong>🔗 Vincular propietario de pupilaje</strong><div class="muted">Asociar caballos importados tras verificar la identidad</div></button>':''}
         <button
   id="clientConsents"
   class="secondary service-card"
@@ -90,6 +91,7 @@
     $('#contactPrefs').onclick=()=>window.openCustomerContactPreferences?window.openCustomerContactPreferences(id):toast('No se ha cargado Preferencias de contacto.');
     $('#clientFiles').onclick=()=>window.openCustomerFiles?window.openCustomerFiles(id):toast('No se ha cargado el módulo de archivos. Revisa index.html.');
     $('#clientHorses').onclick=()=>window.openCustomerHorses?window.openCustomerHorses(id):toast('No se ha cargado el módulo de Caballos. Revisa index.html.');
+    if(state.profile?.role==='admin') $('#linkHorseOwner').onclick=()=>openOwnerLink(id);
     $('#clientConsents').onclick = () =>
   window.openCustomerConsents
     ? window.openCustomerConsents(id)
@@ -147,6 +149,61 @@
     content.querySelectorAll('[data-moves]').forEach(b=>b.onclick=()=>showMovements(b.dataset.moves));
   }
 
+
+  // Vinculación supervisada: nunca se asocia un propietario por nombre automáticamente.
+  async function openOwnerLink(clientId){
+    if(state.profile?.role!=='admin'||!state.profile?.active)return toast('Solo administración puede vincular propietarios.');
+    const customer=clients.find(c=>c.client_id===clientId);
+    if(!customer)return toast('No se ha encontrado el cliente.');
+    if(!customer.auth_user_id)return toast('Este cliente todavía no tiene acceso web. Espera a que se registre antes de vincularlo.');
+    content.innerHTML='<div class="card muted">Cargando propietarios pendientes…</div>';
+    const [ownersRes,ownershipRes,horsesRes]=await Promise.all([
+      db.rpc('staff_get_horse_owner_names'),
+      db.from('horse_ownership').select('horse_id,owner_code,ownership_type'),
+      db.from('horse_admin_summary').select('horse_id,name,client_id')
+    ]);
+    const failed=[ownersRes,ownershipRes,horsesRes].find(r=>r.error);
+    if(failed){console.error('Error consultando vinculaciones:',failed.error);return toast('No se pudieron consultar los propietarios pendientes.');}
+    const owners=(ownersRes.data||[]).filter(o=>o.owner_code!=='HIPICA'&&!o.customer_id);
+    const ownership=ownershipRes.data||[];
+    const horses=new Map((horsesRes.data||[]).map(h=>[h.horse_id,h]));
+    const available=owners.map(o=>({
+      ...o,
+      horses:ownership.filter(x=>x.owner_code===o.owner_code&&x.ownership_type==='private')
+        .map(x=>horses.get(x.horse_id)).filter(Boolean)
+    })).filter(o=>o.horses.length);
+    content.innerHTML=`<button id="ownerLinkBack" class="ghost" type="button">← Volver al cliente</button>
+      <h2>🔗 Vincular propietario de pupilaje</h2>
+      <section class="card"><strong>Cliente:</strong> ${esc(customer.full_name)}
+      <p class="muted">Comprueba la identidad antes de vincular. Esta operación asociará todos los caballos particulares del propietario seleccionado.</p>
+      <label>Propietario importado<select id="ownerLinkSelect"><option value="">Selecciona un propietario</option>${available.map(o=>`<option value="${esc(o.owner_code)}">${esc(o.owner_code)} · ${esc(o.full_name)}</option>`).join('')}</select></label>
+      <div id="ownerLinkPreview" class="notice" aria-live="polite">Selecciona un propietario para revisar sus caballos.</div>
+      <button id="ownerLinkConfirm" class="primary" type="button" disabled>Confirmar vinculación</button></section>`;
+    $('#ownerLinkBack').onclick=()=>openClient(clientId);
+    const selector=$('#ownerLinkSelect'),preview=$('#ownerLinkPreview'),confirmButton=$('#ownerLinkConfirm');
+    selector.onchange=()=>{
+      const owner=available.find(o=>o.owner_code===selector.value);
+      confirmButton.disabled=!owner;
+      if(!owner){preview.textContent='Selecciona un propietario para revisar sus caballos.';return;}
+      preview.innerHTML=`<strong>${esc(owner.full_name)} (${esc(owner.owner_code)})</strong><p>Caballos particulares:</p><ul>${owner.horses.map(h=>`<li>${esc(h.name)}${h.client_id?' · Ya asociado a un cliente':''}</li>`).join('')}</ul>`;
+    };
+    confirmButton.onclick=async()=>{
+      const owner=available.find(o=>o.owner_code===selector.value);
+      if(!owner)return;
+      if(!confirm(`¿Confirmas que ${customer.full_name} corresponde a ${owner.full_name} (${owner.owner_code}) y autorizas vincular sus ${owner.horses.length} caballo(s)?`))return;
+      confirmButton.disabled=true;confirmButton.textContent='Vinculando…';
+      try{
+        const {data,error}=await db.rpc('admin_link_horse_owner',{p_owner_code:owner.owner_code,p_customer_id:clientId});
+        if(error)throw error;
+        toast(`${Number(data)||owner.horses.length} caballo(s) vinculados correctamente.`);
+        await openClient(clientId);
+      }catch(error){
+        console.error('Error vinculando propietario:',error);
+        toast('No se pudo vincular el propietario. Revisa si ya está asociado a otra ficha.');
+        confirmButton.disabled=false;confirmButton.textContent='Confirmar vinculación';
+      }
+    };
+  }
 
   async function issuePass(clientId){
     const code=$('#productSelect').value,expiry=$('#passExpiry').value||null;
