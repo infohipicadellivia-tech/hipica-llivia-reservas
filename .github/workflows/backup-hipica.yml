@@ -7,35 +7,60 @@ permissions:
   contents: read
 
 jobs:
-  comprobar-conexion:
+  comprobar-google:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Instalar cliente PostgreSQL
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y postgresql-client
-
-      - name: Comprobar conexión Supabase
+      - name: Comprobar autorización Google
         env:
-          DATABASE_URL: ${{ secrets.SUPABASE_DB_URL }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
         run: |
-          set -e
+          python3 - <<'PY'
+          import os
+          import json
+          import urllib.parse
+          import urllib.request
+          import urllib.error
 
-          if [ -z "$DATABASE_URL" ]; then
-            echo "ERROR: Falta SUPABASE_DB_URL"
-            exit 1
-          fi
+          required = [
+              "GOOGLE_CLIENT_ID",
+              "GOOGLE_CLIENT_SECRET",
+              "GOOGLE_REFRESH_TOKEN"
+          ]
 
-          if psql "$DATABASE_URL" \
-            -X -q -t -A \
-            -c "SELECT 1" | grep -qx "1"; then
+          if any(not os.getenv(k) for k in required):
+              raise SystemExit("ERROR: Faltan credenciales")
 
-            echo "CONEXION_SUPABASE_CORRECTA"
+          data = urllib.parse.urlencode({
+              "client_id": os.environ["GOOGLE_CLIENT_ID"],
+              "client_secret": os.environ["GOOGLE_CLIENT_SECRET"],
+              "refresh_token": os.environ["GOOGLE_REFRESH_TOKEN"],
+              "grant_type": "refresh_token"
+          }).encode()
 
-          else
+          request = urllib.request.Request(
+              "https://oauth2.googleapis.com/token",
+              data=data,
+              method="POST"
+          )
 
-            echo "ERROR_CONEXION_SUPABASE"
-            exit 1
+          try:
+              with urllib.request.urlopen(
+                  request, timeout=30
+              ) as response:
+                  result = json.load(response)
 
-          fi
+              if result.get("access_token"):
+                  print("GOOGLE_OAUTH_CORRECTO")
+              else:
+                  raise SystemExit(
+                      "ERROR: No se obtuvo autorización"
+                  )
+
+          except urllib.error.HTTPError:
+              raise SystemExit(
+                  "ERROR: Google rechazó la autorización"
+              )
+          PY
