@@ -81,15 +81,41 @@ async function openAllHorses(){
  renderList();
 }
 async function openHorses(clientId){
- if(!isStaff())return;horseClientId=clientId;returnToInventory=false;
- const [c,h]=await Promise.all([db.from('customers').select('id,full_name').eq('id',clientId).single(),db.from('horse_admin_summary').select('*').eq('client_id',clientId).order('name')]);
- if(c.error||h.error){console.error(c.error||h.error);return toast('No se pudieron cargar los caballos.');}
- content.innerHTML=`<button id="horseBack" class="ghost" type="button">← Volver al cliente</button><h2>🐴 Caballos · ${e(c.data.full_name)}</h2><button id="allHorsesFromClient" class="secondary" type="button">🐴 Todos los caballos</button><button id="addHorse" class="primary calendar-launch" type="button">＋ Añadir caballo</button>${(h.data||[]).map(x=>`<button class="service-card" data-open-horse="${e(x.horse_id)}" type="button"><div class="row"><div><h3>${e(x.name)}</h3><div class="muted">${e(sexLabel[x.sex]||x.sex)}${x.breed?' · '+e(x.breed):''}${x.coat?' · '+e(x.coat):''}</div></div><span class="status ${x.boarding_status==='active'?'confirmed':'completed'}">${x.boarding_status==='active'?'Pupilaje activo':e(x.boarding_status||'Sin pupilaje')}</span></div></button>`).join('')||'<div class="card muted">Este cliente todavía no tiene caballos registrados.</div>'}`;
+ if(!isStaff())return;
+ horseClientId=clientId;
+ returnToInventory=false;
+ content.innerHTML='<div class="card muted">Cargando caballos del cliente…</div>';
+
+ const [customerResult,ownResult,loanResult]=await Promise.all([
+  db.from('customers').select('id,full_name').eq('id',clientId).single(),
+  db.from('horse_admin_summary').select('*').eq('client_id',clientId).order('name'),
+  db.from('horse_ownership').select('horse_id,ownership_type').eq('ownership_type','hipica_loan').eq('responsible_client_id',clientId)
+ ]);
+
+ const failure=[customerResult,ownResult,loanResult].find(result=>result.error);
+ if(failure){console.error('Error cargando caballos del cliente:',failure.error);return toast('No se pudieron cargar los caballos.');}
+
+ const loanIds=[...new Set((loanResult.data||[]).map(item=>item.horse_id).filter(Boolean))];
+ let loanHorses=[];
+ if(loanIds.length){
+  const {data,error}=await db.from('horse_admin_summary').select('*').in('horse_id',loanIds).order('name');
+  if(error){console.error('Error cargando caballos cedidos:',error);return toast('No se pudieron cargar los caballos cedidos.');}
+  loanHorses=data||[];
+ }
+
+ const loanSet=new Set(loanIds);
+ const unique=new Map();
+ for(const horse of [...(ownResult.data||[]),...loanHorses]) unique.set(horse.horse_id,horse);
+ const rows=[...unique.values()].sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''),'es'));
+
+ content.innerHTML=`<button id="horseBack" class="ghost" type="button">← Volver al cliente</button><h2>🐴 Caballos · ${e(customerResult.data.full_name)}</h2><button id="allHorsesFromClient" class="secondary" type="button">🐴 Todos los caballos</button><button id="addHorse" class="primary calendar-launch" type="button">＋ Añadir caballo</button>${rows.map(x=>`<button class="service-card" data-open-horse="${e(x.horse_id)}" type="button"><div class="row"><div><h3>${e(x.name)}</h3><div class="muted">${e(sexLabel[x.sex]||x.sex)}${x.breed?' · '+e(x.breed):''}${x.coat?' · '+e(x.coat):''}</div>${loanSet.has(x.horse_id)?'<div class="muted">🤝 Cedido por la Hípica</div>':''}</div><span class="status ${x.boarding_status==='active'?'confirmed':'completed'}">${x.boarding_status==='active'?'Pupilaje activo':e(x.boarding_status||'Sin pupilaje')}</span></div></button>`).join('')||'<div class="card muted">Este cliente todavía no tiene caballos registrados.</div>'}`;
+
  $h('#horseBack').onclick=()=>window.openClientFromPreferences?window.openClientFromPreferences(clientId):setView('admin');
  $h('#allHorsesFromClient').onclick=openAllHorses;
  $h('#addHorse').onclick=renderNewHorse;
- content.querySelectorAll('[data-open-horse]').forEach(b=>b.onclick=()=>openHorse(b.dataset.openHorse,false));
+ content.querySelectorAll('[data-open-horse]').forEach(button=>button.onclick=()=>openHorse(button.dataset.openHorse,false));
 }
+
 function renderNewHorse(){
  if(!horseClientId)return toast('Selecciona primero un cliente para dar de alta el caballo.');
  content.innerHTML=`<button id="newHorseBack" class="ghost" type="button">← Caballos</button><h2>Nuevo caballo</h2><label>Nombre *<input id="hName"></label><div class="grid"><label>Fecha de nacimiento<input id="hBirth" type="date"></label><label>Edad aproximada<input id="hAge" type="number" min="0" max="50"></label></div><label>Sexo<select id="hSex"><option value="unknown">Sin especificar</option><option value="mare">Yegua</option><option value="stallion">Caballo</option><option value="gelding">Castrado</option></select></label><label>Raza<input id="hBreed"></label><label>Capa<input id="hCoat"></label><label>Microchip<input id="hChip"></label><label>Pasaporte<input id="hPassport"></label><label>Observaciones<textarea id="hNotes" rows="3"></textarea></label><h3>Pupilaje</h3><label>Fecha de inicio<input id="hBoardStart" type="date"></label><label>Tipo de pupilaje<input id="hBoardType" placeholder="Ej. Pupilaje completo"></label><label>Precio mensual (€)<input id="hPrice" type="number" min="0" step="0.01"></label><button id="hCreate" class="primary" type="button">Crear caballo</button>`;
