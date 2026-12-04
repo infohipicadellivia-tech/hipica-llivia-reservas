@@ -129,6 +129,14 @@
         </section>
         <!-- 3. PUPILAJE -->
         <section class="activity-section"><h3>🐴 Pupilaje</h3>
+          <h4>📚 Histórico importado de pupilaje</h4>
+          <div id="activityBoardingHistoricalSummary" aria-live="polite">Consultando histórico…</div>
+          <details class="activity-details"><summary>📅 Ver ingresos y ocupación histórica por mes</summary>
+            <div id="activityBoardingHistoricalTable" class="activity-table-wrapper">Cargando histórico…</div>
+          </details>
+          <div id="activityBoardingHistoricalComparison"></div>
+          <p class="activity-note">El histórico refleja ingresos registrados y ocupaciones mensuales, no caballos únicos ni cobros emitidos por la aplicación. En 2025 incluye Pupilaje y Pupilaje paddock; en 2026 solo se dispone del agregado PUPI. No se suma al bloque operativo siguiente.</p>
+          <h4 style="margin-top:20px">📋 Gestión operativa actual</h4>
           <div id="activityBoardingSummary">Cargando datos de pupilaje…</div>
           <details class="activity-details"><summary>📅 Ver detalle mensual de pupilaje</summary>
             <div id="activityBoardingTable" class="activity-table-wrapper">Cargando evolución…</div>
@@ -181,6 +189,7 @@
     const year=selectedYear;
     loadHistoricalReport(year,token);
     loadStaffReport(year,token);
+    loadHistoricalBoarding(year,token);
     loadBoardingReport(year,token);
     loadBookingsReport(year,token);
     loadTimeActivityReport(year,token);
@@ -322,6 +331,59 @@
       if (activeBox('activityAlertsSummary',token,year)) {
         summary.innerHTML='<div class="activity-alert">No se pudieron consultar las alertas de gestión.</div>';
         detail.textContent='Consulta no disponible.';
+      }
+    }
+  }
+
+  async function loadHistoricalBoarding(year,token){
+    const summary=activeBox('activityBoardingHistoricalSummary',token,year);
+    const table=activeBox('activityBoardingHistoricalTable',token,year);
+    const comparison=activeBox('activityBoardingHistoricalComparison',token,year);
+    if(!summary||!table||!comparison)return;
+    summary.textContent='Consultando histórico de pupilaje…';
+    table.textContent='Cargando…';comparison.innerHTML='';
+    try{
+      const {data,error}=await db.from('activity_historical_data')
+        .select('year,month,activity,revenue,activity_units,unit_type')
+        .eq('year',year).eq('category','PUPI').order('month');
+      if(error)throw error;
+      if(!activeBox('activityBoardingHistoricalSummary',token,year))return;
+      const rows=data||[];
+      if(!rows.length){
+        summary.innerHTML='<div class="activity-empty">Sin histórico de pupilaje importado para este año. Consulta la gestión operativa más abajo.</div>';
+        table.innerHTML='';return;
+      }
+      const byMonth=new Map();
+      for(const r of rows){
+        const m=Number(r.month),v=byMonth.get(m)||{revenue:0,units:0};
+        v.revenue+=Number(r.revenue)||0;
+        v.units+=Number(r.activity_units)||0;
+        byMonth.set(m,v);
+      }
+      const months=[...byMonth.keys()].sort((a,b)=>a-b);
+      const income=total(rows,'revenue'),units=total(rows,'activity_units');
+      summary.innerHTML=`<div class="activity-grid">${metric('Ingresos históricos de pupilaje',euro(income))}${metric('Ocupaciones mensuales acumuladas',number(units,2))}${metric('Meses registrados',number(months.length))}${metric('Promedio de ocupación mensual',number(units/months.length,2))}</div>`;
+      table.innerHTML=`<table class="activity-table"><thead><tr><th>Mes</th><th>Ingresos</th><th>Ocupación mensual</th></tr></thead><tbody>${months.map(m=>`<tr><td>${safeHtml(MONTHS[m-1])}</td><td>${euro(byMonth.get(m).revenue)}</td><td>${number(byMonth.get(m).units,2)}</td></tr>`).join('')}<tr><th>Total período</th><th>${euro(income)}</th><th>${number(units,2)}</th></tr></tbody></table>`;
+      if(year===2025||year===2026){
+        const otherYear=year===2025?2026:2025;
+        const {data:other,error:otherError}=await db.from('activity_historical_data')
+          .select('month,revenue').eq('year',otherYear).eq('category','PUPI');
+        if(otherError)throw otherError;
+        if(!activeBox('activityBoardingHistoricalSummary',token,year))return;
+        const otherMonths=new Map();
+        for(const r of other||[])otherMonths.set(Number(r.month),(otherMonths.get(Number(r.month))||0)+(Number(r.revenue)||0));
+        const shared=months.filter(m=>otherMonths.has(m));
+        if(shared.length){
+          const a=shared.reduce((n,m)=>n+byMonth.get(m).revenue,0);
+          const b=shared.reduce((n,m)=>n+otherMonths.get(m),0);
+          comparison.innerHTML=`<div class="activity-details"><strong>Comparativa de pupilaje ${year} / ${otherYear}</strong><p class="activity-note">Solo ${shared.length} meses comunes (${MONTHS[shared[0]-1]} a ${MONTHS[shared[shared.length-1]-1]}).</p><div class="activity-grid">${metric(String(year),euro(a))}${metric(String(otherYear),euro(b))}${metric('Diferencia',euro(a-b))}${metric('Variación',b?number((a/b-1)*100,2)+' %':'—')}</div></div>`;
+        }
+      }
+    }catch(err){
+      console.error('Error histórico de pupilaje:',err);
+      if(activeBox('activityBoardingHistoricalSummary',token,year)){
+        summary.innerHTML='<div class="activity-alert">No se pudo cargar el histórico de pupilaje.</div>';
+        table.innerHTML='';comparison.innerHTML='';
       }
     }
   }
