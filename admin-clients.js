@@ -54,7 +54,7 @@
         <button id="contactPrefs" class="secondary service-card" type="button"><strong>📞 Preferencias de contacto</strong><div class="muted">Canales para reservas y bonos</div></button>
         <button id="clientFiles" class="secondary service-card" type="button"><strong>📎 Archivos</strong><div class="muted">Fotos y documentos internos</div></button>
         <button id="clientHorses" class="secondary service-card" type="button"><strong>🐴 Caballos</strong><div class="muted">Pupilaje y ficha equina</div></button>
-        ${state.profile?.role==='admin'?'<button id="linkHorseOwner" class="secondary service-card" type="button"><strong>🔗 Vincular propietario de pupilaje</strong><div class="muted">Asociar caballos importados tras verificar la identidad</div></button>':''}
+        ${state.profile?.role==='admin'?'<button id="linkHorseOwner" class="secondary" type="button" style="width:100%;min-height:48px;padding:11px 14px;border:1px solid #dce8e2;border-radius:12px;background:#eef6f1;color:#245844;text-align:left;display:flex;align-items:center;gap:10px;font-size:13px;font-weight:700;line-height:1.35;box-shadow:none"><span aria-hidden="true" style="font-size:18px">🔗</span><span>Vincular propietario de pupilaje</span><span aria-hidden="true" style="margin-left:auto;color:#648675">›</span></button>':''}
         <button
   id="clientConsents"
   class="secondary service-card"
@@ -155,7 +155,7 @@
     if(state.profile?.role!=='admin'||!state.profile?.active)return toast('Solo administración puede vincular propietarios.');
     const customer=clients.find(c=>c.client_id===clientId);
     if(!customer)return toast('No se ha encontrado el cliente.');
-    if(!customer.auth_user_id)return toast('Este cliente todavía no tiene acceso web. Espera a que se registre antes de vincularlo.');
+
     content.innerHTML='<div class="card muted">Cargando propietarios pendientes…</div>';
     const [ownersRes,ownershipRes,horsesRes]=await Promise.all([
       db.rpc('staff_get_horse_owner_names'),
@@ -177,17 +177,19 @@
       <section class="card"><strong>Cliente:</strong> ${esc(customer.full_name)}
       <p class="muted">Comprueba la identidad antes de vincular. Esta operación asociará todos los caballos particulares del propietario seleccionado.</p>
       <label>Propietario importado<select id="ownerLinkSelect"><option value="">Selecciona un propietario</option>${available.map(o=>`<option value="${esc(o.owner_code)}">${esc(o.owner_code)} · ${esc(o.full_name)}</option>`).join('')}</select></label>
+      ${!customer.auth_user_id?'<p class="notice">Este cliente no tiene acceso web. Puedes consultar propietarios, pero no confirmar la vinculación.</p>':''}
       <div id="ownerLinkPreview" class="notice" aria-live="polite">Selecciona un propietario para revisar sus caballos.</div>
       <button id="ownerLinkConfirm" class="primary" type="button" disabled>Confirmar vinculación</button></section>`;
     $('#ownerLinkBack').onclick=()=>openClient(clientId);
     const selector=$('#ownerLinkSelect'),preview=$('#ownerLinkPreview'),confirmButton=$('#ownerLinkConfirm');
     selector.onchange=()=>{
       const owner=available.find(o=>o.owner_code===selector.value);
-      confirmButton.disabled=!owner;
+      confirmButton.disabled=!owner||!customer.auth_user_id;
       if(!owner){preview.textContent='Selecciona un propietario para revisar sus caballos.';return;}
       preview.innerHTML=`<strong>${esc(owner.full_name)} (${esc(owner.owner_code)})</strong><p>Caballos particulares:</p><ul>${owner.horses.map(h=>`<li>${esc(h.name)}${h.client_id?' · Ya asociado a un cliente':''}</li>`).join('')}</ul>`;
     };
     confirmButton.onclick=async()=>{
+      if(!customer.auth_user_id)return toast('No se puede confirmar sin acceso web.');
       const owner=available.find(o=>o.owner_code===selector.value);
       if(!owner)return;
       if(!confirm(`¿Confirmas que ${customer.full_name} corresponde a ${owner.full_name} (${owner.owner_code}) y autorizas vincular sus ${owner.horses.length} caballo(s)?`))return;
