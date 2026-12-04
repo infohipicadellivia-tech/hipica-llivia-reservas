@@ -13,6 +13,10 @@ jobs:
 
     steps:
 
+      # ==========================================
+      # 1. PREPARAR ENTORNO
+      # ==========================================
+
       - name: Preparar entorno
         run: |
           set -eu
@@ -22,9 +26,14 @@ jobs:
 
           echo "ENTORNO_PREPARADO"
 
+      # ==========================================
+      # 2. EXPORTAR POSTGRESQL
+      # ==========================================
+
       - name: Exportar Supabase
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+
         run: |
           set -eu
 
@@ -52,9 +61,14 @@ jobs:
 
           echo "EXPORTACION_CORRECTA"
 
+      # ==========================================
+      # 3. CIFRAR BACKUP
+      # ==========================================
+
       - name: Cifrar backup
         env:
           BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+
         run: |
           set -eu
 
@@ -76,9 +90,14 @@ jobs:
 
           echo "CIFRADO_CORRECTO"
 
+      # ==========================================
+      # 4. VERIFICAR CIFRADO
+      # ==========================================
+
       - name: Verificar cifrado
         env:
           BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+
         run: |
           set -eu
 
@@ -106,6 +125,10 @@ jobs:
 
           echo "INTEGRIDAD_LOCAL_CORRECTA"
 
+      # ==========================================
+      # 5. SUBIR A GOOGLE DRIVE
+      # ==========================================
+
       - name: Subir y verificar en Google Drive
         env:
           GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
@@ -122,7 +145,6 @@ jobs:
           import datetime
           import urllib.request
           import urllib.parse
-          import urllib.error
           from pathlib import Path
 
           required = [
@@ -138,7 +160,6 @@ jobs:
               )
 
           backup_dir = Path(os.environ["BACKUP_DIR"])
-
           backup_file = backup_dir / "database.dump.enc"
 
           if not backup_file.is_file():
@@ -162,7 +183,7 @@ jobs:
               ) as response:
                   return json.load(response)
 
-          # Obtener token Google
+          # Obtener token OAuth
 
           token_data = urllib.parse.urlencode({
               "client_id":
@@ -186,14 +207,15 @@ jobs:
               "Authorization": "Bearer " + access_token
           }
 
-          # Preparar nombre único
+          # Nombre único del backup
 
           timestamp = datetime.datetime.now(
               datetime.timezone.utc
           ).strftime("%Y%m%d-%H%M%S")
 
           run_id = os.environ.get(
-              "GITHUB_RUN_ID", "manual"
+              "GITHUB_RUN_ID",
+              "manual"
           )
 
           filename = (
@@ -205,7 +227,6 @@ jobs:
           ]
 
           original = backup_file.read_bytes()
-
           original_hash = sha256(original)
 
           # Iniciar subida reanudable
@@ -237,7 +258,7 @@ jobs:
           ) as response:
               upload_url = response.headers["Location"]
 
-          # Subir archivo cifrado
+          # Subir archivo
 
           upload_request = urllib.request.Request(
               upload_url,
@@ -261,7 +282,7 @@ jobs:
 
           print("BACKUP_SUBIDO_CORRECTAMENTE")
 
-          # Descargar para comprobar integridad
+          # Descargar para verificar
 
           download_request = urllib.request.Request(
               "https://www.googleapis.com/drive/v3/files/"
@@ -285,11 +306,101 @@ jobs:
           print("Archivo:", filename)
           print("Bytes:", len(original))
 
-          # No se muestran tokens ni datos personales.
+          PY
+
+      # ==========================================
+      # 6. COMPROBAR SUPABASE STORAGE
+      # ==========================================
+
+      - name: Comprobar acceso a Supabase Storage
+        env:
+          SUPABASE_PROJECT_URL: ${{ vars.SUPABASE_PROJECT_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+
+        run: |
+          python3 - <<'PY'
+          import os
+          import json
+          import urllib.request
+          import urllib.error
+
+          url = os.environ.get(
+              "SUPABASE_PROJECT_URL", ""
+          ).rstrip("/")
+
+          key = os.environ.get(
+              "SUPABASE_SERVICE_ROLE_KEY", ""
+          )
+
+          buckets = [
+              "consent-pdfs",
+              "consent-signatures",
+              "customer-files",
+              "horse-files"
+          ]
+
+          if not url.startswith("https://"):
+              raise SystemExit(
+                  "ERROR: URL de Supabase incorrecta"
+              )
+
+          if not key.startswith("sb_secret_"):
+              raise SystemExit(
+                  "ERROR: Formato de clave incorrecto"
+              )
+
+          total = 0
+
+          for bucket in buckets:
+
+              request = urllib.request.Request(
+                  f"{url}/storage/v1/object/list/{bucket}",
+                  data=json.dumps({
+                      "prefix": "",
+                      "limit": 100,
+                      "offset": 0
+                  }).encode(),
+                  headers={
+                      "apikey": key,
+                      "Content-Type": "application/json"
+                  },
+                  method="POST"
+              )
+
+              try:
+
+                  with urllib.request.urlopen(
+                      request,
+                      timeout=30
+                  ) as response:
+                      objects = json.load(response)
+
+              except urllib.error.HTTPError as error:
+
+                  print(
+                      f"ERROR_STORAGE_{bucket}: "
+                      f"HTTP {error.code}"
+                  )
+
+                  raise SystemExit(1)
+
+              count = len(objects)
+              total += count
+
+              print(f"BUCKET_ACCESIBLE: {bucket}")
+              print(f"OBJETOS_RAIZ: {count}")
+
+          print("STORAGE_ACCESIBLE_CORRECTAMENTE")
+          print(f"TOTAL_OBJETOS_RAIZ: {total}")
 
           PY
 
+      # ==========================================
+      # 7. LIMPIEZA
+      # ==========================================
+
       - name: Eliminar archivos temporales
         if: always()
+
         run: |
           rm -rf "$RUNNER_TEMP/hipica-backup"
