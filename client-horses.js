@@ -50,22 +50,25 @@
     if (!h) return;
     const id=++renderId;
     content.innerHTML='<div class="card muted">Cargando ficha…</div>';
-    const [health,docs,ownership]=await Promise.all([
+    const [health,docs,ownership,regular]=await Promise.all([
       db.from('my_horse_health').select('*').eq('horse_id',h.horse_id).order('event_date',{ascending:false}),
       db.from('my_horse_documents').select('*').eq('horse_id',h.horse_id).order('created_at',{ascending:false}),
-      db.rpc('customer_get_my_horse_ownership',{p_horse_id:h.horse_id})
+      db.rpc('customer_get_my_horse_ownership',{p_horse_id:h.horse_id}),
+      db.from('horse_regular_users').select('horse_id').eq('horse_id',h.horse_id).limit(1)
     ]);
     if (id!==renderId || state.view!=='my-horse') return;
     if (health.error||docs.error) {console.error(health.error||docs.error);content.innerHTML='<div class="card error">No se pudo cargar la ficha del caballo.</div>';return;}
     // La propiedad se consulta únicamente para el caballo autorizado.
     // Un error en esta consulta no bloquea pupilaje, salud ni documentos.
     if (ownership.error) console.warn('No se pudo consultar la propiedad del caballo:',ownership.error);
+    if (regular.error) console.warn('No se pudo consultar el uso habitual:',regular.error);
     const property=ownership.error?null:(ownership.data||[])[0]||null;
     const propertyType={private:'Particular',hipica:'Propio de la Hípica',hipica_loan:'Cedido a cliente'};
     const propertyHtml=property?[
       line('Propietario legal',property.owner_name||'No informado'),
       line('Tipo de propiedad',propertyType[property.ownership_type]||'Pendiente de confirmar'),
-      property.ownership_type==='hipica_loan'?line('Responsable de la cesión',property.responsible_name||'No informado'):''
+      property.ownership_type==='hipica_loan'?line('Responsable de la cesión',property.responsible_name||'No informado'):'',
+      property.ownership_type==='hipica' && (regular.data||[]).length ? line('Relación contigo','Usuario habitual · propiedad de la Hípica'):''
     ].join(''):'<p class="muted">Información de propiedad no disponible.</p>';
     const allDocs=docs.data||[];
     const photo=allDocs.find(x=>x.id===h.primary_photo_document_id)||allDocs.find(x=>x.document_type==='photo');
@@ -73,6 +76,9 @@
     const year=h.birth_date?new Date(`${h.birth_date}T12:00:00`).getFullYear():h.approximate_birth_year;
     const age=year?Math.max(0,new Date().getFullYear()-Number(year)):null;
     const boardingStatus={active:'Activo',pending:'Pendiente',ended:'Finalizado',cancelled:'Cancelado',terminated:'Finalizado'};
+    const billingStart=h.boarding_starts_on ? String(h.boarding_starts_on).slice(0,10) : null;
+    const madridToday=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Madrid'}).format(new Date());
+    const billingFuture=h.boarding_status==='active' && billingStart && billingStart>madridToday;
     content.innerHTML=`
       ${horses.length>1?'<button id="myHorseBack" class="ghost" type="button">← Mis caballos</button>':''}
       <h2>🐴 ${safe(h.name)}</h2>
@@ -94,10 +100,11 @@
         ${h.boarding_status?`
           ${line('Estado',boardingStatus[h.boarding_status]||h.boarding_status)}
           ${line('Tipo de pupilaje',h.boarding_type||'No indicado')}
-          ${line('Inicio',dateLabel(h.boarding_starts_on))}
+          ${line('Inicio de facturación',dateLabel(h.boarding_starts_on))}
+            ${billingFuture?'<p class="muted">El contrato está activo. La facturación comenzará en la fecha indicada; no representa la fecha real de entrada del caballo.</p>':''}
           ${line('Finalización',dateLabel(h.boarding_ends_on))}
           ${present(h.boarding_monthly_price)?line('Cuota mensual',money(h.boarding_monthly_price)):''}
-        `:'<p class="muted">No hay un contrato de pupilaje activo asociado.</p>'}
+        `:'<p class="muted">No consta un contrato de pupilaje visible en esta ficha. Si el caballo está alojado, consulta con la Hípica.</p>'}
       </section>
       <h2>🩺 Salud y cuidados</h2>
       ${(health.data||[]).map(e=>`<article class="card"><strong>${safe(healthLabel[e.event_type]||e.event_type)}</strong><div class="muted">${safe(dateLabel(e.event_date))}${e.next_due_date?' · Próxima: '+safe(dateLabel(e.next_due_date)):''}</div>${e.description?`<p>${safe(e.description)}</p>`:''}${e.notes?`<p class="muted">${safe(e.notes)}</p>`:''}</article>`).join('')||'<div class="card muted">No hay información de salud compartida.</div>'}
@@ -113,8 +120,9 @@
     const {data,error}=await db.storage.from('horse-files').createSignedUrl(doc.storage_path,300);
     const container=document.getElementById('myHorsePhoto');
     if (id!==renderId || !container) return;
-    if (error||!data?.signedUrl) {container.textContent='Foto no disponible';return;}
+    if (error||!data?.signedUrl) {console.warn('No se pudo obtener la foto autorizada:',error);container.textContent='Foto no disponible';return;}
     const img=document.createElement('img');
+    img.onerror=()=>{if(id===renderId && container.isConnected){container.textContent='No se pudo cargar la foto.';}};
     img.src=data.signedUrl; img.alt='Foto del caballo';
     img.style.cssText='width:100%;max-height:360px;object-fit:cover;border-radius:12px';
     container.replaceChildren(img);
