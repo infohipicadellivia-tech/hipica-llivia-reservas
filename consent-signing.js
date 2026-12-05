@@ -116,6 +116,37 @@
     prepare();
     return {hasSignature: () => hasSignature, toDataUrl: () => canvas.toDataURL('image/png')};
   }
+  // Validación de formato: no verifica la identidad real del firmante.
+  const DNI_LETTERS = 'TRWAGMYFPDXBNJZSQVHLCKE';
+  function normalizeDocument(value) {
+    return String(value || '').toUpperCase().replace(/[\s.-]/g, '');
+  }
+  function documentError(type, value) {
+    const number = normalizeDocument(value);
+    if (!number) return 'Indica el número del documento de identidad.';
+    if (type === 'dni') {
+      if (!/^\d{8}[A-Z]$/.test(number))
+        return 'El DNI debe tener 8 números y una letra.';
+      if (DNI_LETTERS[Number(number.slice(0, 8)) % 23] !== number[8])
+        return 'La letra de control del DNI no es correcta.';
+      return '';
+    }
+    if (type === 'nie') {
+      if (!/^[XYZ]\d{7}[A-Z]$/.test(number))
+        return 'El NIE debe empezar por X, Y o Z, seguido de 7 números y una letra.';
+      const prefix = {X:'0',Y:'1',Z:'2'}[number[0]];
+      if (DNI_LETTERS[Number(prefix + number.slice(1, 8)) % 23] !== number[8])
+        return 'La letra de control del NIE no es correcta.';
+      return '';
+    }
+    if (type === 'passport' || type === 'other') {
+      if (!/^[A-Z0-9]{4,20}$/.test(number))
+        return 'Introduce entre 4 y 20 caracteres alfanuméricos. Si tu documento utiliza otro formato, consulta con la Hípica.';
+      return '';
+    }
+    return 'Selecciona un tipo de documento válido.';
+  }
+
   function renderConsent(data) {
     const isMinor = data.participant_scope === 'minor';
     const requiresPrivacyChoices = Number.parseFloat(data.document_version) >= 1.1;
@@ -143,6 +174,19 @@
     const submitButton = document.getElementById('consentSubmit');
     const validation = document.getElementById('consentValidation');
     const signerRoleSelect = document.getElementById('consentSignerRole');
+    const docInput = document.getElementById('consentDocumentNumber');
+    const docType = document.getElementById('consentDocumentType');
+    docInput.addEventListener('blur', () => {
+      docInput.value = normalizeDocument(docInput.value);
+      const issue = docType.value && docInput.value ? documentError(docType.value, docInput.value) : '';
+      docInput.setCustomValidity(issue);
+      docInput.setAttribute('aria-invalid', issue ? 'true' : 'false');
+    });
+    docInput.addEventListener('input', () => {
+      docInput.setCustomValidity('');
+      docInput.removeAttribute('aria-invalid');
+    });
+    docType.addEventListener('change', () => docInput.dispatchEvent(new Event('blur')));
     const originalLabel = isMinor ? 'Firmar y autorizar' : 'Firmar y aceptar';
     function showValidation(message) { validation.textContent = message; validation.style.display = 'block'; }
     function updateImageChoiceForRole() {
@@ -161,7 +205,7 @@
       const signerName = document.getElementById('consentSignerName').value.trim();
       const signerRole = signerRoleSelect.value;
       const documentType = document.getElementById('consentDocumentType').value;
-      const documentNumber = document.getElementById('consentDocumentNumber').value.trim().toUpperCase();
+      const documentNumber = normalizeDocument(document.getElementById('consentDocumentNumber').value);
       const explicitAcceptance = document.getElementById('consentExplicitAcceptance').checked;
       const privacyAcknowledged = requiresPrivacyChoices ? document.getElementById('consentPrivacyAcknowledged').checked : null;
       const marketingChoice = requiresPrivacyChoices ? document.querySelector('input[name="consentMarketing"]:checked')?.value : null;
@@ -173,6 +217,9 @@
       if (isMinor && !signerRole) return showValidation('Indica la relación de la persona adulta con el menor.');
       if (!documentType) return showValidation('Selecciona el tipo de documento de identidad.');
       if (!documentNumber) return showValidation('Indica el número del documento de identidad.');
+      const invalidDocument = documentError(documentType, documentNumber);
+      if (invalidDocument) return showValidation(invalidDocument);
+      document.getElementById('consentDocumentNumber').value = documentNumber;
       if (!signature || !signature.hasSignature()) return showValidation('Dibuja la firma antes de continuar.');
       if (!explicitAcceptance) return showValidation('Debes marcar la aceptación expresa del documento.');
       if (requiresPrivacyChoices && !privacyAcknowledged) return showValidation('Debes confirmar que has recibido y leído la información sobre protección de datos.');
