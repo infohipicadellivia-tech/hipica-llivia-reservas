@@ -114,6 +114,9 @@
       .staff-agenda-groups summary{cursor:pointer;color:#214d3d;font-size:13px;font-weight:750;padding:8px 0}
       .staff-agenda-group{background:white;border:1px solid #e5ede7;border-radius:11px;padding:11px;margin-top:8px}
       .staff-agenda-group strong{color:#214d3d}
+      .staff-agenda-payment{display:inline-block;margin-top:6px;padding:4px 8px;border-radius:7px;background:#eef5f0;color:#315747;font-size:11px;font-weight:700;line-height:1.4}
+      .staff-agenda-payment.pending{background:#fff1c7;color:#805600}
+      .staff-agenda-payment.unknown{background:#edf0ef;color:#58675e}
       .staff-agenda-group .muted{font-size:12px;margin-top:5px}
       .staff-agenda-group .secondary{width:auto;min-height:36px;margin-top:8px;padding:7px 12px;font-size:12px}
       .staff-home-v2 .home-booking{padding:11px 0}
@@ -331,6 +334,23 @@
     }
     return { booking, participants: effectiveCount, minors, covered, status, label };
   }
+  function bookingPaymentLabel(booking, payment, guaranteeRecorded) {
+    if (!payment) return { text: 'Modalidad de pago sin comprobar', cls: 'unknown' };
+    if (payment.pass_id) {
+      const credits = Number(payment.credit_cost);
+      return { text: Number.isFinite(credits) && credits > 0
+        ? `🎟️ Bono · ${credits.toLocaleString('es-ES')} crédito(s)`
+        : '🎟️ Bono', cls: '' };
+    }
+    if (payment.status === 'pending_guarantee')
+      return { text: '💳 Garantía pendiente', cls: 'pending' };
+    if (guaranteeRecorded === true)
+      return { text: '💳 Garantía Stripe registrada', cls: '' };
+    if (guaranteeRecorded === null)
+      return { text: 'Modalidad de pago sin comprobar', cls: 'unknown' };
+    return { text: '💶 Pago en Hípica (sin confirmar cobro)', cls: '' };
+  }
+
   function summarizeSession(groups) {
     const totalParticipants = groups.reduce((sum, group) => sum + group.participants, 0);
     const minorsKnown = groups.every(group => group.minors !== null);
@@ -370,6 +390,20 @@
         return;
       }
       const bookingIds = [...new Set(bookings.map(booking => booking.booking_id).filter(Boolean))];
+      // Consultar modalidad por reserva, sin inferir pagos realizados.
+      const [paymentResult, guaranteeResult] = await Promise.all([
+        db.from('bookings').select('id,pass_id,credit_cost,status').in('id', bookingIds),
+        db.from('booking_payment_guarantees')
+          .select('booking_id,consent_accepted,stripe_payment_method_id')
+          .in('booking_id', bookingIds)
+      ]);
+      if (paymentResult.error) console.error('Error consultando modalidades:', paymentResult.error);
+      if (guaranteeResult.error) console.error('Error consultando garantías:', guaranteeResult.error);
+      const payments = new Map((paymentResult.data || []).map(item => [item.id, item]));
+      const guaranteed = new Set((guaranteeResult.data || [])
+        .filter(item => item.consent_accepted === true && !!item.stripe_payment_method_id)
+        .map(item => item.booking_id));
+      const guaranteeKnown = !guaranteeResult.error;
       const [participantsResult, ...consentResults] = await Promise.all([
         loadTodayParticipants(bookingIds),
         ...bookings.map(booking => loadBookingConsentStatus(booking.booking_id))
@@ -379,9 +413,12 @@
       }));
       if (!box.isConnected) return;
       const participants = participantsResult || [];
-      const groups = bookings.map((booking, index) => summarizeBookingGroup(
-        booking, participants, consentResults[index] || { verified: false, rows: [] }
-      ));
+      const groups = bookings.map((booking, index) => ({
+        ...summarizeBookingGroup(booking, participants,
+          consentResults[index] || { verified: false, rows: [] }),
+        payment: bookingPaymentLabel(booking, payments.get(booking.booking_id),
+          guaranteeKnown ? guaranteed.has(booking.booking_id) : null)
+      }));
       const sessions = new Map();
       groups.forEach(group => {
         const booking = group.booking;
@@ -414,6 +451,7 @@
                 <div class="staff-agenda-group">
                   <strong>${safeHtml(group.booking.client_name || 'Cliente')}</strong>
                   <div class="muted">${group.participants} participante(s) · ${group.minors === null ? 'Menores sin comprobar' : group.minors + ' menor(es)'}</div>
+                  <div class="staff-agenda-payment ${group.payment.cls}">${safeHtml(group.payment.text)}</div>
                   <div class="staff-agenda-consents ${group.status}">
                     ${safeHtml(group.label)} ${group.covered !== null ? ' · ' + group.covered + '/' + group.participants : ''}
                   </div>
