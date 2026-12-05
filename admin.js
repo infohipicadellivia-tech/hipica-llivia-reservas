@@ -2933,17 +2933,49 @@ const validation =
     return;
   }
 
-  rpc = 'confirm_booking';
-
-  args = {
-    p_booking_id: id,
-    p_admin_notes:
-      validation.warning
-        ? 'Confirmada por administración tras advertencia de aforo o niveles.'
-        : null
-  };
-
-  success = 'Reserva confirmada.';
+  // Aprobar y generar el enlace en una misma transacción.
+  // El correo automático con enlace aún no está conectado.
+  const approveButton = content.querySelector(`[data-action="confirm"][data-id="${id}"]`);
+  if (approveButton) { approveButton.disabled = true; approveButton.textContent = 'Aprobando…'; }
+  try {
+    const { data: approvalData, error: approvalError } = await db.rpc(
+      'admin_approve_booking_with_guarantee_link', {
+        p_booking_id: id,
+        p_admin_notes: validation.warning
+          ? 'Aprobada por administración tras advertencia de aforo o niveles.'
+          : null,
+        p_valid_hours: 48
+      }
+    );
+    if (approvalError) throw approvalError;
+    const approval = Array.isArray(approvalData) ? approvalData[0] : approvalData;
+    if (!approval?.booking_id) throw new Error('APPROVAL_RESPONSE_MISSING');
+    await loadBase();
+    if (approval.guarantee_required) {
+      if (!approval.guarantee_url) throw new Error('GUARANTEE_URL_MISSING');
+      let copied = false;
+      try { await navigator.clipboard.writeText(approval.guarantee_url); copied = true; }
+      catch (clipboardError) { console.warn('No se pudo copiar el enlace:', clipboardError); }
+      alert('Reserva aceptada. GARANTÍA PENDIENTE.\n\n' +
+        'La reserva NO está confirmada definitivamente.\n' +
+        'El enlace de garantía caduca en 48 horas.\n\n' +
+        (copied ? 'Enlace copiado al portapapeles.\n' : '') +
+        'Debes enviarlo al cliente de forma segura. Todavía no existe envío automático.');
+      window.prompt('Copia el enlace de garantía y envíalo al cliente:', approval.guarantee_url);
+      toast('Reserva aceptada, pendiente de tarjeta.');
+      await renderAdmin('pending');
+    } else {
+      toast('Reserva confirmada.');
+      await renderAdmin('confirmed');
+    }
+  } catch (approvalError) {
+    console.error('Error aprobando y preparando garantía:', approvalError);
+    toast('No se pudo completar la aprobación. Comprueba el estado antes de repetirla.');
+    await renderAdmin('pending');
+  } finally {
+    if (approveButton?.isConnected) { approveButton.disabled = false; approveButton.textContent = 'Confirmar'; }
+  }
+  return;
     } else if (action === 'reject') {
       const reason = prompt('Motivo del rechazo:');
       if (!reason || !reason.trim()) return;
