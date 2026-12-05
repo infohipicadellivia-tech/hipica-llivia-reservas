@@ -3,7 +3,7 @@
   const CUTOFF_HOURS = 6;
   // Stripe sigue cerrado hasta confirmar sk_test_ y superar pruebas de idempotencia.
   // No activar en producción sin revisión de los cobros y recuperación de incidencias.
-  const ENABLE_LATE_STRIPE = false;
+  const ENABLE_LATE_STRIPE = true; // Solo con Edge Function bloqueada a sk_test_; nunca usar con clave live.
   const lateKeys = new Map();
   const CONSENT_URL = 'https://infohipicadellivia-tech.github.io/hipica-llivia-reservas/';
   const labels = {
@@ -246,7 +246,11 @@
       .find(el => el.dataset.newSlot === newSlotId);
     if (actionButton) { actionButton.disabled=true; actionButton.textContent='Procesando…'; }
     const key = `${b.id}:${b.time_slot_id}:${newSlotId}`;
-    if (!lateKeys.has(key)) lateKeys.set(key, crypto.randomUUID());
+    if (!lateKeys.has(key)) {
+      const stored = sessionStorage.getItem('hipica_late_reschedule_' + key);
+      lateKeys.set(key, stored || crypto.randomUUID());
+      sessionStorage.setItem('hipica_late_reschedule_' + key, lateKeys.get(key));
+    }
     try {
       if (isPass) {
         const operationKey = `late_reschedule_${lateKeys.get(key).replaceAll('-','')}`;
@@ -268,6 +272,7 @@
         }
       }
       lateKeys.delete(key);
+      sessionStorage.removeItem('hipica_late_reschedule_' + key);
       await loadBase();
       notify('Modificación solicitada. La penalización se ha registrado y queda pendiente de confirmación.');
       setView('bookings');
