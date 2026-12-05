@@ -492,28 +492,6 @@
     ).join('');
   }
 
-  // El PDF digital se genera exclusivamente para aceptaciones existentes.
-  // El servidor vuelve a verificar autorización y acceso al documento.
-  async function openSignedPdf(acceptanceId, pdfWindow) {
-    const { data, error } = await db.functions.invoke(
-      'generate-consent-pdf',
-      { body: { acceptance_id: acceptanceId } }
-    );
-    if (error || !data?.signed_url) {
-      console.error('Error obteniendo PDF de consentimiento:', error, data);
-      throw new Error('No se pudo obtener el PDF firmado.');
-    }
-    const url = new URL(data.signed_url);
-    if (url.protocol !== 'https:') {
-      throw new Error('Enlace de PDF no seguro.');
-    }
-    if (pdfWindow && !pdfWindow.closed) {
-      pdfWindow.location.replace(url.href);
-    } else {
-      notify('El navegador bloqueó la ventana del PDF. Permite ventanas emergentes y vuelve a intentarlo.');
-    }
-  }
-
   /*
    * BOTONES POR ESTADO
    */
@@ -525,17 +503,6 @@
     if (!id) return '';
 
     const participantId = escapeHtml(id);
-
-    if (status === 'accepted' && item.acceptance_id) {
-      return `
-        <button
-          class="secondary"
-          type="button"
-          data-consent-action="pdf"
-          data-participant-id="${participantId}"
-        >📄 Ver PDF firmado</button>
-      `;
-    }
 
     if (status === 'identity_required') {
       return `
@@ -668,6 +635,14 @@
     }
 
     const rows = data || [];
+    // Alertas exclusivamente administrativas; nunca exponer documentos de identidad.
+    const reviewsResult = await db.rpc('admin_get_booking_signature_reviews', {
+      p_booking_id: bookingId
+    });
+    if (requestId !== loadingId || !panel.isConnected) return;
+    if (reviewsResult.error) console.error('No se pudieron cargar alertas de firma:', reviewsResult.error);
+    const reviews = new Map((reviewsResult.data || []).map(r => [r.booking_participant_id, r]));
+
 
     const effective = rows.filter(
       item =>
@@ -738,9 +713,18 @@
                   <div class="booking-consent-meta">
                     ${buildConsentMetadata(item)}
                   </div>
+                  ${reviews.get(item.booking_participant_id)?.signature_review_required
+                    ? '<div class="notice" style="margin-top:8px">⚠️ Firma repetida atribuida a firmantes distintos: revisar identidad y documentación.</div>'
+                    : ''}
+                  ${reviews.get(item.booking_participant_id)?.replacement_pending
+                    ? '<div class="muted" style="margin-top:8px">Corrección solicitada, pendiente de nueva firma.</div>'
+                    : ''}
 
                   <div class="booking-consent-actions">
                     ${buildActionButtons(item)}
+                    ${item.consent_status === 'accepted' && reviews.get(item.booking_participant_id)?.acceptance_id && !reviews.get(item.booking_participant_id)?.replacement_pending
+                      ? `<button class="ghost" type="button" data-consent-correction="${escapeHtml(item.booking_participant_id)}">✏️ Solicitar nueva firma</button>`
+                      : ''}
                   </div>
                 </article>
               `;
@@ -757,6 +741,45 @@
     /*
      * ASOCIAR ACCIONES
      */
+
+    panel.querySelectorAll('[data-consent-correction]').forEach(button => {
+      button.onclick = async () => {
+        if (!allowed()) return;
+        const participantId = button.dataset.consentCorrection;
+        const review = reviews.get(participantId);
+        if (!review?.acceptance_id || review.replacement_pending) return;
+        const reason = prompt('Motivo de la nueva firma (mínimo 10 caracteres):');
+        if (reason === null) return;
+        if (reason.trim().length < 10 || reason.trim().length > 1000) {
+          return notify('Indica un motivo de entre 10 y 1000 caracteres.');
+        }
+        if (!confirm('¿Solicitar una nueva firma? La firma anterior se conservará en el histórico.')) return;
+        button.disabled = true;
+        try {
+          const {data: requestId, error: requestError} = await db.rpc(
+            'admin_request_consent_correction', {
+              p_acceptance_id: review.acceptance_id, p_reason: reason.trim()
+            });
+          if (requestError) throw requestError;
+          const {data: linkRows, error: linkError} = await db.rpc(
+            'admin_create_consent_correction_token', {
+              p_request_id: requestId, p_valid_hours: 72
+            });
+          if (linkError) throw linkError;
+          const row = Array.isArray(linkRows) ? linkRows[0] : linkRows;
+          if (!row?.token) throw new Error('No se generó el enlace de corrección.');
+          const url = BASE_URL + '?consent=' + encodeURIComponent(row.token);
+          try { await navigator.clipboard.writeText(url); } catch {}
+          window.prompt('Enlace de nueva firma (caduca en 72 horas). Cópialo para enviarlo al firmante:', url);
+          await refresh();
+        } catch (error) {
+          console.error('Error solicitando corrección:', error);
+          notify('No se completó la solicitud. Revisa el estado antes de repetirla.');
+        } finally {
+          if (button.isConnected) button.disabled = false;
+        }
+      };
+    });
 
     panel.querySelectorAll(
       '[data-consent-action]'
@@ -788,25 +811,6 @@
 
         try {
           let changed = false;
-
-          if (action === 'pdf') {
-            if (item.consent_status !== 'accepted' || !item.acceptance_id) {
-              throw new Error('Este participante no tiene un PDF digital firmado.');
-            }
-            // Abrir antes de esperar la respuesta para evitar el bloqueo del navegador.
-            const pdfWindow = window.open('', '_blank');
-            if (pdfWindow) {
-              pdfWindow.opener = null;
-              pdfWindow.document.title = 'Preparando consentimiento';
-              pdfWindow.document.body.textContent = 'Preparando PDF firmado…';
-            }
-            try {
-              await openSignedPdf(item.acceptance_id, pdfWindow);
-            } catch (pdfError) {
-              pdfWindow?.close();
-              throw pdfError;
-            }
-          }
 
           if (action === 'link') {
             changed = await linkParticipant(
