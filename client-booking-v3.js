@@ -2,12 +2,14 @@
   const LEVELS=[['none','Sin experiencia'],['beginner','Iniciación'],['intermediate','Intermedio'],['advanced','Avanzado']];
   let flow={step:1,service:null,duration:null,count:1,participants:[],savedParticipants:[],phone:'',slots:[],slot:null,passes:[],passId:null,notes:''};
   const isCustomer=()=>state.profile?.role==='customer';
+  const ROUTE_ID='27224e65-e695-4904-8fc4-5240fa1c2286';
+  function maxParticipants(){return flow.service?.id===ROUTE_ID?10:flow.service?.name==='Clase particular'?1:6;}
   function reset(){flow={step:1,service:null,duration:null,count:1,participants:[],savedParticipants:[],phone:state.profile?.phone||'',slots:[],slot:null,passes:[],passId:null,notes:''}}
   const oldRenderReserve=renderReserve;
   renderReserve=function(){if(!isCustomer())return oldRenderReserve();renderStep()};
   function renderStep(){
     if(flow.step===1){content.innerHTML=`<div class="progress">Paso 1 de 5 · Actividad</div>${state.services.map(s=>`<button class="service-card" data-s="${s.id}"><h3>${esc(s.name)}</h3><div class="muted">Edad mínima ${s.minimum_age||'-'} años</div></button>`).join('')}`;content.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>chooseService(b.dataset.s));return}
-    if(flow.step===2){content.innerHTML=`<button class="ghost" id="rBack">← Actividad</button><div class="progress">Paso 2 de 5 · Duración y participantes</div><h2>${esc(flow.service.name)}</h2><label>Duración<select id="rDuration">${flow.service.service_durations.map(d=>`<option value="${d.duration_minutes}">${d.duration_minutes===60?'1 h':d.duration_minutes===90?'1 h 30':d.duration_minutes===120?'2 h':d.duration_minutes+' min'}</option>`).join('')}</select></label><label>Nº participantes<input id="rCount" type="number" min="1" max="20" value="${flow.count}"></label><div id="rPeople"></div><label>Teléfono de contacto *<input id="rPhone" type="tel" value="${esc(flow.phone||'')}"></label><button id="rNext" class="primary">Ver disponibilidad</button>`;$('#rBack').onclick=()=>{flow.step=1;renderStep()};$('#rCount').oninput=renderPeople;$('#rNext').onclick=loadAvailability;renderPeople();return}
+    if(flow.step===2){content.innerHTML=`<button class="ghost" id="rBack">← Actividad</button><div class="progress">Paso 2 de 5 · Duración y participantes</div><h2>${esc(flow.service.name)}</h2><label>Duración<select id="rDuration">${flow.service.service_durations.map(d=>`<option value="${d.duration_minutes}">${d.duration_minutes===60?'1 h':d.duration_minutes===90?'1 h 30':d.duration_minutes===120?'2 h':d.duration_minutes+' min'}</option>`).join('')}</select></label><label>Nº participantes<input id="rCount" type="number" min="1" max="${maxParticipants()}" value="${flow.count}"></label>${flow.service.id===ROUTE_ID?'<p class="muted">Hasta 10 participantes si la ruta está libre; máximo 6 entre reservas compartidas. Se comprobará la disponibilidad.</p>':''}<div id="rPeople"></div><label>Teléfono de contacto *<input id="rPhone" type="tel" value="${esc(flow.phone||'')}"></label><button id="rNext" class="primary">Ver disponibilidad</button>`;$('#rBack').onclick=()=>{flow.step=1;renderStep()};$('#rCount').oninput=renderPeople;$('#rNext').onclick=loadAvailability;renderPeople();return}
     if(flow.step===3){content.innerHTML=`<button class="ghost" id="rBack">← Datos</button><div class="progress">Paso 3 de 5 · Horario</div><h2>Disponibilidad</h2>${flow.slots.length?flow.slots.map(x=>`<button class="service-card" data-slot="${x.start.toISOString()}"><h3>${formatDate(x.start)} · ${formatHour(x.start)}</h3><div class="muted">${flow.duration} min</div></button>`).join(''):'<div class="card muted">No hay horarios compatibles en los próximos 60 días.</div>'}`;$('#rBack').onclick=()=>{flow.step=2;renderStep()};content.querySelectorAll('[data-slot]').forEach(b=>b.onclick=()=>chooseSlot(b.dataset.slot));return}
     if(flow.step===4){
   const credits=Number(flow.duration)/60*flow.count;
@@ -135,12 +137,13 @@ function renderPeople() {
   const n = Math.max(
     1,
     Math.min(
-      20,
+      maxParticipants(),
       Number($('#rCount').value || 1)
     )
   );
 
-  flow.count = n;
+  flow.count = Math.floor(Number.isFinite(n)?n:1);
+  if($('#rCount')) $('#rCount').value=String(flow.count);
 
   const box = $('#rPeople');
 
@@ -482,6 +485,7 @@ function renderPeople() {
   );
 }
   async function loadAvailability() {
+  if(flow.count>maxParticipants() || flow.count<1)return toast('Número de participantes no permitido para esta actividad.');
   flow.duration = Number(
     $('#rDuration').value
   );
