@@ -1,6 +1,6 @@
 (() => {
   let clients=[],selected=null;
-  const isStaff=()=>state.profile&&['staff','admin'].includes(state.profile.role);
+  const isStaff=()=>!!state?.profile?.active&&['staff','admin'].includes(state.profile.role);
 
   function install(){
     if(!isStaff()||document.querySelector('#openClients'))return;
@@ -54,7 +54,7 @@
         <button id="contactPrefs" class="secondary service-card" type="button"><strong>📞 Preferencias de contacto</strong><div class="muted">Canales para reservas y bonos</div></button>
         <button id="clientFiles" class="secondary service-card" type="button"><strong>📎 Archivos</strong><div class="muted">Fotos y documentos internos</div></button>
         <button id="clientHorses" class="secondary service-card" type="button"><strong>🐴 Caballos</strong><div class="muted">Pupilaje y ficha equina</div></button>
-        ${state.profile?.role==='admin'?'<button id="linkHorseOwner" class="secondary" type="button" style="width:100%;min-height:48px;padding:11px 14px;border:1px solid #dce8e2;border-radius:12px;background:#eef6f1;color:#245844;text-align:left;display:flex;align-items:center;gap:10px;font-size:13px;font-weight:700;line-height:1.35;box-shadow:none"><span aria-hidden="true" style="font-size:18px">🔗</span><span>Vincular propietario de pupilaje</span><span aria-hidden="true" style="margin-left:auto;color:#648675">›</span></button>':''}
+        ${isStaff()?'<button id="linkHorseOwner" class="secondary" type="button" style="width:100%;min-height:48px;padding:11px 14px;border:1px solid #dce8e2;border-radius:12px;background:#eef6f1;color:#245844;text-align:left;display:flex;align-items:center;gap:10px;font-size:13px;font-weight:700;line-height:1.35;box-shadow:none"><span aria-hidden="true" style="font-size:18px">🔗</span><span>Vincular propietario de pupilaje</span><span aria-hidden="true" style="margin-left:auto;color:#648675">›</span></button>':''}
         <button
   id="clientConsents"
   class="secondary service-card"
@@ -77,7 +77,8 @@
 ` : `
   <div class="service-card">
     <strong>🌐 Usuario web: No</strong>
-    <div class="muted">Este cliente no tiene cuenta para acceder a la web</div>
+    <div class="muted">Este cliente no tiene cuenta para acceder a la web.</div>
+    <button id="inviteWebUser" class="secondary" type="button" style="width:auto;max-width:100%;margin-top:10px;padding:9px 13px;border-radius:11px;background:#eef6f1;color:#245844;border:1px solid #dce8e2;font-size:13px;font-weight:700">📧 Enviar invitación web</button>
   </div>
 `}
       <div class="grid"><div class="card"><div class="metric">${Number(selected.visible_credit_total||0)}</div><strong>Créditos disponibles</strong></div><div class="card"><div class="metric">${selected.booking_count||0}</div><strong>Reservas</strong></div></div>
@@ -91,14 +92,18 @@
     $('#contactPrefs').onclick=()=>window.openCustomerContactPreferences?window.openCustomerContactPreferences(id):toast('No se ha cargado Preferencias de contacto.');
     $('#clientFiles').onclick=()=>window.openCustomerFiles?window.openCustomerFiles(id):toast('No se ha cargado el módulo de archivos. Revisa index.html.');
     $('#clientHorses').onclick=()=>window.openCustomerHorses?window.openCustomerHorses(id):toast('No se ha cargado el módulo de Caballos. Revisa index.html.');
-    if(state.profile?.role==='admin') $('#linkHorseOwner').onclick=()=>openOwnerLink(id);
+    if(isStaff()) $('#linkHorseOwner').onclick=()=>openOwnerLink(id);
     $('#clientConsents').onclick = () =>
   window.openCustomerConsents
     ? window.openCustomerConsents(id)
     : toast(
         'No se ha cargado el módulo de Consentimientos. Revisa index.html.'
       );
-    if (selected.auth_user_id) {
+    if (!selected.auth_user_id) {
+    const inviteButton=$('#inviteWebUser');
+    if(inviteButton) inviteButton.onclick=()=>inviteWebUser(id,inviteButton);
+  }
+  if (selected.auth_user_id) {
   $('#deleteWebAccess').onclick = async () => {
     const confirmed = confirm(
       `¿Seguro que quieres eliminar el acceso web de ${selected.full_name}?\n\n` +
@@ -150,9 +155,49 @@
   }
 
 
+  // Invitación controlada: el correo procede de la ficha existente.
+  // No se envían invitaciones al abrir la ficha ni durante las pruebas visuales.
+  async function inviteWebUser(clientId,button){
+    if(!isStaff())return toast('No tienes permisos para enviar invitaciones.');
+    const customer=clients.find(c=>c.client_id===clientId);
+    if(!customer)return toast('No se encontró la ficha del cliente.');
+    if(customer.auth_user_id)return toast('Este cliente ya tiene usuario web.');
+    const email=String(customer.email||'').trim();
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return toast('Revisa primero el email de la ficha del cliente.');
+    if(!confirm(`¿Enviar una invitación web a ${customer.full_name}\n\nCorreo: ${email}?\n\nLa operación puede crear su usuario en Supabase Auth y enviar un email real. Comprueba que el cliente espera recibirla.`))return;
+    button.disabled=true;
+    const previous=button.textContent;
+    button.textContent='Enviando invitación…';
+    try{
+      const {data,error}=await db.functions.invoke('invite-customer-web-user',{
+        body:{customer_id:clientId}
+      });
+      if(error||!data?.ok){
+        let detail=data?.error||error?.message||'Error desconocido';
+        try{const body=await error?.context?.json();detail=body?.error||body?.message||detail;}catch{}
+        console.error('Invitación web no completada:',error,data);
+        if(['LINK_REQUIRES_REVIEW','INVITATION_FAILED'].includes(detail)){
+          alert('La invitación puede haberse enviado o creado una cuenta. No la reenvíes. Revisa Supabase Authentication antes de continuar.');
+        }else{
+          toast('No se pudo completar la invitación: '+detail);
+        }
+        return;
+      }
+      toast('Invitación procesada. Comprueba el correo con el cliente.');
+      // Actualizar la ficha desde el origen para reflejar auth_user_id.
+      await openClients();
+      await openClient(clientId);
+    }catch(err){
+      console.error('Error inesperado al invitar:',err);
+      alert('No se ha podido confirmar el resultado del envío. Revisa Authentication antes de reintentar.');
+    }finally{
+      if(button.isConnected){button.disabled=false;button.textContent=previous;}
+    }
+  }
+
   // Vinculación supervisada: nunca se asocia un propietario por nombre automáticamente.
   async function openOwnerLink(clientId){
-    if(state.profile?.role!=='admin'||!state.profile?.active)return toast('Solo administración puede vincular propietarios.');
+    if(!isStaff())return toast('Solo Staff y Administración activos pueden vincular propietarios.');
     const customer=clients.find(c=>c.client_id===clientId);
     if(!customer)return toast('No se ha encontrado el cliente.');
 
