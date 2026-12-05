@@ -71,6 +71,8 @@
       property.ownership_type==='hipica_loan'?line('Responsable de la cesión',property.responsible_name||'No informado'):'',
       property.ownership_type==='hipica' && (regular.data||[]).length ? line('Relación contigo','Usuario habitual · propiedad de la Hípica'):''
     ].join(''):'<p class="muted">Información de propiedad no disponible.</p>';
+    const canUploadPhoto = property?.ownership_type === 'private' ||
+      property?.ownership_type === 'hipica_loan';
     const allDocs=docs.data||[];
     const photo=allDocs.find(x=>x.id===h.primary_photo_document_id)||allDocs.find(x=>x.document_type==='photo');
     const files=allDocs.filter(x=>x.document_type!=='photo');
@@ -85,6 +87,9 @@
       <h2>🐴 ${safe(h.name)}</h2>
       <section class="card">
         <div id="myHorsePhoto">${photo?'<div class="muted">Cargando foto…</div>':'<div class="muted">Sin foto disponible</div>'}</div>
+        ${canUploadPhoto ? `<label style="display:block;margin:12px 0;font-size:13px;font-weight:700">📷 Añadir o cambiar fotografía
+          <input id="myHorsePhotoUpload" type="file" accept="image/jpeg,image/png,image/webp" style="display:block;margin-top:6px" />
+        </label><p id="myHorsePhotoUploadStatus" class="muted" aria-live="polite" style="font-size:12px">Máximo 3 MB. Solo fotos JPG, PNG o WebP.</p>` : ''}
         <h3>Datos básicos</h3>
         ${line('Nombre',h.name)}
         ${propertyHtml}
@@ -114,6 +119,41 @@
     const back=document.getElementById('myHorseBack');
     if(back) back.onclick=renderMyHorse;
     content.querySelectorAll('[data-my-doc]').forEach(button=>button.onclick=()=>openDocument(files.find(x=>x.id===button.dataset.myDoc)));
+    const uploadInput = document.getElementById('myHorsePhotoUpload');
+    if (uploadInput) uploadInput.onchange = async () => {
+      const file = uploadInput.files?.[0];
+      if (!file) return;
+      const status = document.getElementById('myHorsePhotoUploadStatus');
+      if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 3_000_000 || !file.size) {
+        if (status) status.textContent = 'Selecciona una foto JPG, PNG o WebP de hasta 3 MB.';
+        uploadInput.value = '';
+        return;
+      }
+      if (!confirm('¿Sustituir la fotografía actual? La anterior se eliminará después de guardar correctamente la nueva.')) {
+        uploadInput.value = '';
+        return;
+      }
+      uploadInput.disabled = true;
+      if (status) status.textContent = 'Subiendo fotografía…';
+      try {
+        const form = new FormData();
+        form.append('horse_id',h.horse_id);
+        form.append('photo',file,file.name);
+        const {data,error} = await db.functions.invoke('upload-my-horse-photo',{body:form});
+        if (error || data?.success !== true) throw error || new Error(data?.error || 'UPLOAD_FAILED');
+        const {data:updated,error:reloadError} = await db.from('my_horses')
+          .select('*').eq('horse_id',h.horse_id).single();
+        if (reloadError) throw reloadError;
+        horses = horses.map(x => x.horse_id===h.horse_id ? updated : x);
+        if (status) status.textContent = data.cleanup_pending ? 'Foto principal actualizada. Falta completar la limpieza de la anterior.' : 'Fotografía sustituida correctamente.';
+        await renderHorse(updated);
+      } catch(error) {
+        console.error('Error subiendo fotografía:',error);
+        if (status) status.textContent = 'No se pudo subir la fotografía. No se ha cambiado la anterior.';
+      } finally {
+        if (uploadInput.isConnected) { uploadInput.disabled = false; uploadInput.value = ''; }
+      }
+    };
     if(photo) renderPhoto(photo,id);
   }
 
@@ -148,4 +188,3 @@
   };
   const timer=setInterval(()=>{if(state?.profile){install();clearInterval(timer)}},180);
 })();
-
