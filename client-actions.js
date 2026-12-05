@@ -22,7 +22,9 @@
     css.textContent = `
       .client-booking-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
       .client-booking-actions button{width:auto;margin:0;padding:10px 12px}
-      .client-booking-actions button:disabled{opacity:.55;cursor:not-allowed}
+      .client-booking-actions button:disabled{opacity:.72;cursor:not-allowed}
+      .client-booking-actions .late-modify{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;line-height:1.25}
+      .client-booking-actions .late-modify small{font-size:10px;font-weight:500;color:#68756f;text-align:center}
       .client-booking-actions .danger{border:0;border-radius:11px;background:#fde1e1;color:#8f1d1d;font-weight:800;cursor:pointer}
       .client-detail-line{margin:9px 0;line-height:1.5}
       .client-consent-person{padding:12px;border:1px solid #e5ede7;border-radius:12px;margin:10px 0}
@@ -40,7 +42,7 @@
     const canModify = hoursUntil(b.time_slots.starts_at) > CUTOFF_HOURS;
     return `<div class="client-booking-actions">
       ${canModify ? `<button class="secondary" data-client-action="modify" data-id="${safe(b.id)}" type="button">Modificar</button>`
-        : '<button class="secondary" disabled type="button">Modificar · fuera de plazo</button>'}
+        : '<button class="secondary late-modify" disabled type="button" title="Pendiente de habilitar la modificación con penalización"><span>Modificar</span><small>(Penalización por fuera de plazo)</small></button>'}
       <button class="danger" data-client-action="cancel" data-id="${safe(b.id)}" type="button">Cancelar</button>
     </div>`;
   }
