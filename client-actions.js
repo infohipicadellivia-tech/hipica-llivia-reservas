@@ -5,6 +5,8 @@
   // No activar en producción sin revisión de los cobros y recuperación de incidencias.
   const ENABLE_LATE_STRIPE = true; // Solo con Edge Function bloqueada a sk_test_; nunca usar con clave live.
   const lateKeys = new Map();
+  const GUARANTEE_URL = 'https://infohipicadellivia-tech.github.io/hipica-llivia-reservas/';
+  const WEATHER_NOTE = 'En caso de condiciones meteorológicas adversas, la Hípica podrá autorizar excepcionalmente una cancelación o modificación sin penalización, previa valoración.';
   const CONSENT_URL = 'https://infohipicadellivia-tech.github.io/hipica-llivia-reservas/';
   const labels = {
     accepted: '✅ Firmado digitalmente',
@@ -16,7 +18,7 @@
   };
   const safe = value => esc(String(value ?? ''));
   const hoursUntil = value => (new Date(value).getTime() - Date.now()) / 3600000;
-  const canManage = b => ['pending', 'confirmed'].includes(b.status) && !!b.time_slots?.starts_at && hoursUntil(b.time_slots.starts_at)>0;
+  const canManage = b => ['pending', 'pending_guarantee', 'confirmed'].includes(b.status) && !!b.time_slots?.starts_at && hoursUntil(b.time_slots.starts_at)>0;
   const isLate = b => hoursUntil(b.time_slots.starts_at) <= CUTOFF_HOURS;
   const canLateModify = b => b.status === 'confirmed' && (Boolean(b.pass_id) || ENABLE_LATE_STRIPE);
   const notify = message => typeof toast === 'function' ? toast(message) : alert(message);
@@ -44,7 +46,7 @@
   }
 
   function actionButtons(b) {
-    if (!canManage(b)) return '';
+    if (!canManage(b) || b.status === 'pending_guarantee') return '';
     const canModify = hoursUntil(b.time_slots.starts_at) > CUTOFF_HOURS;
     return `<div class="client-booking-actions">
       ${canModify ? `<button class="secondary" data-client-action="modify" data-id="${safe(b.id)}" type="button">Modificar</button>`
@@ -64,6 +66,7 @@
       <span class="status ${safe(b.status)}">${safe(statusLabel[b.status] || b.status)}</span></div>
       <div class="client-booking-actions"><button class="secondary" type="button" data-client-action="detail" data-id="${safe(b.id)}">Ver detalle</button></div>
       ${actionButtons(b)}
+      ${guaranteeNotice(b)}
     </article>`;
   }
 
@@ -75,9 +78,10 @@
   };
 
   content.addEventListener('click', event => {
-    const button = event.target.closest('[data-client-action], [data-client-sign]');
+    const button = event.target.closest('[data-client-action], [data-client-sign], [data-client-guarantee]');
     if (!button || !content.contains(button)) return;
     event.preventDefault();
+    if (button.hasAttribute('data-client-guarantee')) return registerGuarantee(button);
     if (button.hasAttribute('data-client-sign')) {
       return signConsent(button);
     }
@@ -87,6 +91,37 @@
     if (button.dataset.clientAction === 'modify') return startClientReschedule(booking);
     if (button.dataset.clientAction === 'cancel') return cancelClientBooking(booking);
   });
+
+  function guaranteeNotice(b) {
+    if (b.status !== 'pending_guarantee') return '';
+    return `<section class="notice" style="margin-top:12px;border-left:4px solid #a17a1b">
+      <strong>💳 Garantía pendiente</strong>
+      <p class="muted">La Hípica ha aceptado tu solicitud. Para confirmarla definitivamente, debes registrar la garantía mediante Stripe. No se realiza ningún cobro al registrarla.</p>
+      <button type="button" class="primary" data-client-guarantee="${safe(b.id)}">Registrar garantía</button>
+      <p class="muted" style="font-size:12px">${safe(WEATHER_NOTE)}</p>
+    </section>`;
+  }
+
+  async function registerGuarantee(button) {
+    const id = button.dataset.clientGuarantee;
+    const booking = bookingById(id);
+    if (!booking || booking.status !== 'pending_guarantee') return notify('La reserva ya no está pendiente de garantía.');
+    button.disabled = true;
+    button.textContent = 'Preparando garantía…';
+    try {
+      const { data, error } = await db.rpc('client_create_booking_guarantee_link', {
+        p_booking_id:id, p_valid_hours:48
+      });
+      if (error) throw error;
+      const result = Array.isArray(data) ? data[0] : data;
+      if (!result?.token) throw new Error('GUARANTEE_TOKEN_NOT_RETURNED');
+      window.location.assign(GUARANTEE_URL + '?guarantee=' + encodeURIComponent(result.token));
+    } catch (error) {
+      console.error('No se pudo preparar la garantía:',error);
+      notify('No se pudo abrir la garantía. Contacta con la Hípica.');
+      if (button.isConnected) {button.disabled=false;button.textContent='Registrar garantía';}
+    }
+  }
 
   async function showBookingDetail(b) {
     const slot = b.time_slots || {};
@@ -102,6 +137,7 @@
         ${b.pass_id && b.credit_cost != null ? `<div class="client-detail-line"><strong>Créditos:</strong> ${safe(b.credit_cost)}</div>` : ''}
         <p class="muted">Las cancelaciones con seis horas o menos de antelación pueden tener penalización según las condiciones de la reserva.</p>
         ${actionButtons(b)}
+        ${guaranteeNotice(b)}
       </section>
       ${b.status === 'confirmed' ? '<section class="card"><h3>📄 Consentimientos</h3><div id="clientDetailConsents" aria-live="polite">Consultando participantes…</div></section>' : ''}`;
     document.getElementById('clientDetailBack').onclick = () => setView('bookings');
@@ -343,7 +379,7 @@
     const renderId = ++homeRenderId;
     originalRenderHome();
     const upcoming = [...state.bookings]
-      .filter(b => ['pending', 'confirmed'].includes(b.status) &&
+      .filter(b => ['pending', 'pending_guarantee', 'confirmed'].includes(b.status) &&
         b.time_slots?.starts_at && new Date(b.time_slots.starts_at).getTime() > Date.now())
       .sort((a, b) => new Date(a.time_slots.starts_at) - new Date(b.time_slots.starts_at))
       .slice(0, 3);
@@ -360,6 +396,11 @@
       detailButton.addEventListener('click', () => openBookingFromHome(booking.id));
       actions.appendChild(detailButton);
       card.appendChild(actions);
+      if (booking.status === 'pending_guarantee') {
+        const box = document.createElement('div');
+        box.innerHTML = guaranteeNotice(booking);
+        card.appendChild(box);
+      }
       if (booking.status === 'confirmed') {
         const status = document.createElement('div');
         status.className = 'home-booking-consent-status';
