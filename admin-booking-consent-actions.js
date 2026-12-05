@@ -492,6 +492,28 @@
     ).join('');
   }
 
+  // El PDF digital se genera exclusivamente para aceptaciones existentes.
+  // El servidor vuelve a verificar autorización y acceso al documento.
+  async function openSignedPdf(acceptanceId, pdfWindow) {
+    const { data, error } = await db.functions.invoke(
+      'generate-consent-pdf',
+      { body: { acceptance_id: acceptanceId } }
+    );
+    if (error || !data?.signed_url) {
+      console.error('Error obteniendo PDF de consentimiento:', error, data);
+      throw new Error('No se pudo obtener el PDF firmado.');
+    }
+    const url = new URL(data.signed_url);
+    if (url.protocol !== 'https:') {
+      throw new Error('Enlace de PDF no seguro.');
+    }
+    if (pdfWindow && !pdfWindow.closed) {
+      pdfWindow.location.replace(url.href);
+    } else {
+      notify('El navegador bloqueó la ventana del PDF. Permite ventanas emergentes y vuelve a intentarlo.');
+    }
+  }
+
   /*
    * BOTONES POR ESTADO
    */
@@ -503,6 +525,17 @@
     if (!id) return '';
 
     const participantId = escapeHtml(id);
+
+    if (status === 'accepted' && item.acceptance_id) {
+      return `
+        <button
+          class="secondary"
+          type="button"
+          data-consent-action="pdf"
+          data-participant-id="${participantId}"
+        >📄 Ver PDF firmado</button>
+      `;
+    }
 
     if (status === 'identity_required') {
       return `
@@ -755,6 +788,25 @@
 
         try {
           let changed = false;
+
+          if (action === 'pdf') {
+            if (item.consent_status !== 'accepted' || !item.acceptance_id) {
+              throw new Error('Este participante no tiene un PDF digital firmado.');
+            }
+            // Abrir antes de esperar la respuesta para evitar el bloqueo del navegador.
+            const pdfWindow = window.open('', '_blank');
+            if (pdfWindow) {
+              pdfWindow.opener = null;
+              pdfWindow.document.title = 'Preparando consentimiento';
+              pdfWindow.document.body.textContent = 'Preparando PDF firmado…';
+            }
+            try {
+              await openSignedPdf(item.acceptance_id, pdfWindow);
+            } catch (pdfError) {
+              pdfWindow?.close();
+              throw pdfError;
+            }
+          }
 
           if (action === 'link') {
             changed = await linkParticipant(
