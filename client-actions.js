@@ -1,6 +1,10 @@
 (() => {
   'use strict';
   const CUTOFF_HOURS = 6;
+  // Stripe sigue cerrado hasta confirmar sk_test_ y superar pruebas de idempotencia.
+  // No activar en producción sin revisión de los cobros y recuperación de incidencias.
+  const ENABLE_LATE_STRIPE = false;
+  const lateKeys = new Map();
   const CONSENT_URL = 'https://infohipicadellivia-tech.github.io/hipica-llivia-reservas/';
   const labels = {
     accepted: '✅ Firmado digitalmente',
@@ -12,7 +16,9 @@
   };
   const safe = value => esc(String(value ?? ''));
   const hoursUntil = value => (new Date(value).getTime() - Date.now()) / 3600000;
-  const canManage = b => ['pending', 'confirmed'].includes(b.status) && !!b.time_slots?.starts_at;
+  const canManage = b => ['pending', 'confirmed'].includes(b.status) && !!b.time_slots?.starts_at && hoursUntil(b.time_slots.starts_at)>0;
+  const isLate = b => hoursUntil(b.time_slots.starts_at) <= CUTOFF_HOURS;
+  const canLateModify = b => b.status === 'confirmed' && (Boolean(b.pass_id) || ENABLE_LATE_STRIPE);
   const notify = message => typeof toast === 'function' ? toast(message) : alert(message);
   const bookingById = id => state.bookings.find(b => b.id === id);
 
@@ -42,7 +48,9 @@
     const canModify = hoursUntil(b.time_slots.starts_at) > CUTOFF_HOURS;
     return `<div class="client-booking-actions">
       ${canModify ? `<button class="secondary" data-client-action="modify" data-id="${safe(b.id)}" type="button">Modificar</button>`
-        : '<button class="secondary late-modify" disabled type="button" title="Pendiente de habilitar la modificación con penalización"><span>Modificar</span><small>(Penalización por fuera de plazo)</small></button>'}
+        : canLateModify(b)
+          ? `<button class="secondary late-modify" data-client-action="modify" data-id="${safe(b.id)}" type="button"><span>Modificar</span><small>(Penalización por fuera de plazo)</small></button>`
+          : '<div class="muted" style="font-size:11px;line-height:1.4">Modificación fuera de plazo: consulta con la Hípica.</div>'}
       <button class="danger" data-client-action="cancel" data-id="${safe(b.id)}" type="button">Cancelar</button>
     </div>`;
   }
@@ -160,7 +168,8 @@
   }
 
   async function startClientReschedule(b) {
-    if (hoursUntil(b.time_slots.starts_at) <= CUTOFF_HOURS) return notify('No se puede modificar cuando faltan seis horas o menos.');
+    if (hoursUntil(b.time_slots.starts_at) <= 0) return notify('La actividad ya ha comenzado.');
+    if (isLate(b) && !canLateModify(b)) return notify('Esta modificación requiere intervención de la Hípica.');
     const slotInfo = await db.from('time_slots').select('service_id').eq('id', b.time_slot_id).single();
     if (slotInfo.error) return notify('No se pudo identificar la actividad.');
     const availability = await db.from('slot_availability').select('*')
@@ -189,6 +198,7 @@
   async function submitClientReschedule(b, newSlotId, slots) {
     const target = slots.find(s => s.time_slot_id === newSlotId);
     if (!target) return;
+    if (isLate(b)) return submitLateReschedule(b, newSlotId, target);
     if (!confirm(`¿Cambiar la reserva a ${formatDate(target.starts_at)} a las ${formatHour(target.starts_at)}? Volverá a quedar pendiente de confirmación.`)) return;
     const { error } = await db.rpc('reschedule_booking', {
       p_booking_id: b.id, p_new_time_slot_id: newSlotId, p_admin_notes: null
@@ -205,6 +215,75 @@
     notify('Reserva modificada. Está pendiente de nueva confirmación.');
     setView('bookings');
   }
+  async function submitLateReschedule(b, newSlotId, target) {
+    if (!canLateModify(b) || !isLate(b) || hoursUntil(b.time_slots.starts_at)<=0) {
+      return notify('Esta modificación fuera de plazo no está disponible.');
+    }
+    const { data, error } = await db.rpc('quote_late_booking_reschedule', {
+      p_booking_id: b.id, p_new_time_slot_id: newSlotId
+    });
+    if (error) {
+      console.error('Error cotizando modificación:', error);
+      return notify('No se pudo calcular la penalización. La reserva no ha cambiado.');
+    }
+    const quote = Array.isArray(data) ? data[0] : data;
+    if (!quote?.is_late) return notify('Ha cambiado el plazo de la reserva. Actualiza e inténtalo de nuevo.');
+    const isPass = quote.penalty_method === 'pass';
+    const isStripe = quote.penalty_method === 'stripe';
+    if (!isPass && !isStripe) return notify('No se puede aplicar la penalización a esta reserva.');
+    if (isStripe && !ENABLE_LATE_STRIPE) {
+      return notify('La modificación con tarjeta todavía requiere validación. Contacta con la Hípica.');
+    }
+    const penalty = isPass
+      ? `${Number(quote.penalty_credits).toLocaleString('es-ES')} crédito(s) del bono`
+      : `${Number(quote.penalty_amount).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2})} €`;
+    if (!Number.isFinite(isPass ? Number(quote.penalty_credits) : Number(quote.penalty_amount)) ||
+        (isPass ? Number(quote.penalty_credits) : Number(quote.penalty_amount)) <= 0) {
+      return notify('No se ha podido determinar una penalización válida.');
+    }
+    if (!confirm(`MODIFICACIÓN FUERA DE PLAZO\n\nNuevo horario: ${formatDate(target.starts_at)} · ${formatHour(target.starts_at)}\n\nPenalización: ${penalty}.\n\n¿Aceptas expresamente esta penalización y solicitas el cambio? La reserva quedará pendiente de confirmación.`)) return;
+    const actionButton = [...content.querySelectorAll('[data-new-slot]')]
+      .find(el => el.dataset.newSlot === newSlotId);
+    if (actionButton) { actionButton.disabled=true; actionButton.textContent='Procesando…'; }
+    const key = `${b.id}:${b.time_slot_id}:${newSlotId}`;
+    if (!lateKeys.has(key)) lateKeys.set(key, crypto.randomUUID());
+    try {
+      if (isPass) {
+        const operationKey = `late_reschedule_${lateKeys.get(key).replaceAll('-','')}`;
+        const result = await db.rpc('execute_late_reschedule_with_pass', {
+          p_booking_id:b.id, p_new_time_slot_id:newSlotId,
+          p_idempotency_key:operationKey, p_confirm_penalty:true
+        });
+        if (result.error) throw result.error;
+      } else {
+        // La activación exige validar primero la clave Stripe y la recuperación de errores.
+        const result = await db.functions.invoke('late-reschedule-stripe', {
+          body: {booking_id:b.id,new_time_slot_id:newSlotId,
+            request_id:lateKeys.get(key),consent_accepted:true}
+        });
+        if (result.error || result.data?.success !== true) {
+          const e = new Error(result.data?.error || result.error?.message || 'STRIPE_REQUIRES_REVIEW');
+          if (result.data?.no_retry_charge) e.code='STRIPE_REQUIRES_REVIEW';
+          throw e;
+        }
+      }
+      lateKeys.delete(key);
+      await loadBase();
+      notify('Modificación solicitada. La penalización se ha registrado y queda pendiente de confirmación.');
+      setView('bookings');
+    } catch (err) {
+      console.error('Modificación tardía:',err);
+      const message = String(err?.message || '');
+      if (message.includes('INSUFFICIENT_CREDITS')) notify('El bono no tiene créditos suficientes. No se ha modificado la reserva.');
+      else if (message.includes('SLOT_FULL') || message.includes('SLOT_NOT_AVAILABLE') || message.includes('TIME_OVERLAP'))
+        notify('La nueva franja ya no está disponible. No se ha modificado la reserva.');
+      else if (isStripe) notify('No repitas la operación: comprueba con la Hípica si se ha registrado un cargo.');
+      else notify('No se ha podido completar la modificación. No vuelvas a intentarlo sin comprobar el estado.');
+    } finally {
+      if (actionButton?.isConnected) { actionButton.disabled=false; actionButton.textContent=`${formatDate(target.starts_at)} · ${formatHour(target.starts_at)}`; }
+    }
+  }
+
   // Mejoras de Inicio sin sustituir app.js ni duplicar la pantalla de detalle.
   const originalRenderHome = renderHome;
   let homeRenderId = 0;
