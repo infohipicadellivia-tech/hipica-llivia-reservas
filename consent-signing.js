@@ -6,6 +6,16 @@
   let initialized = false;
   const safeText = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
   const documentHtml = text => safeText(text).replace(/\n/g, '<br>');
+  // URL del aviso legal configurable, sin inventar una dirección.
+  const legalNoticeUrl = (() => {
+    const value = window.HIPICA_CONFIG?.legalNoticeUrl;
+    if (typeof value !== 'string' || !value.trim()) return '';
+    try { const u = new URL(value); return u.protocol === 'https:' ? u.href : ''; }
+    catch { return ''; }
+  })();
+  const legalNoticeHtml = () => legalNoticeUrl
+    ? `<p class="consent-legal-link"><a href="${safeText(legalNoticeUrl)}" target="_blank" rel="noopener noreferrer">📜 Consultar el aviso legal</a></p>`
+    : '<p class="consent-legal-link muted">Aviso legal: pendiente de configurar el enlace.</p>';
   const backUrl = () => {
     const url = new URL(window.location.href);
     url.searchParams.delete('consent');
@@ -118,7 +128,7 @@
     hideApplicationNavigation(); installStyles();
     content.innerHTML = `
       <section class="hero"><h2>${isMinor ? 'Autorización para participante menor' : 'Aceptación de riesgos'}</h2><div>Participante: <strong>${safeText(data.participant_name)}</strong></div></section>
-      <article class="card"><h2>${safeText(data.document_title)}</h2><div class="muted">Versión ${safeText(data.document_version)}</div><div class="consent-document-text">${documentHtml(data.document_text)}</div></article>
+      <article class="card"><h2>${safeText(data.document_title)}</h2><div class="muted">Versión ${safeText(data.document_version)}</div><div class="consent-document-text">${documentHtml(data.document_text)}</div>${legalNoticeHtml()}</article>
       <section class="card"><h3>${isMinor ? 'Datos del adulto que autoriza' : 'Datos de la persona que firma'}</h3>
       <label>Nombre y apellidos *<input id="consentSignerName" type="text" autocomplete="name" placeholder="Nombre completo"></label>
       ${isMinor ? `<label>Relación con el menor *<select id="consentSignerRole"><option value="">Selecciona una opción</option><option value="parent">Padre o madre</option><option value="guardian">Tutor/a legal</option><option value="authorized_adult">Persona adulta autorizada</option></select></label>` : '<input id="consentSignerRole" type="hidden" value="self">'}
