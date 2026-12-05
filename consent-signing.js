@@ -4,6 +4,7 @@
   if (!consentToken) return;
 
   let initialized = false;
+  let tokenMode = null;
   const safeText = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
   const documentHtml = text => safeText(text).replace(/\n/g, '<br>');
   // Aviso legal público de la Hípica de Llívia, publicado en Wix.
@@ -195,7 +196,7 @@
           return showValidation('No se pudo guardar la firma. Revisa la conexión y vuelve a intentarlo.');
         }
         submitButton.textContent = 'Registrando consentimiento…';
-        const {data: acceptanceRows, error: acceptanceError} = await db.rpc('accept_activity_liability_by_token', {
+        const {data: acceptanceRows, error: acceptanceError} = await db.rpc(tokenMode === 'correction' ? 'accept_activity_liability_correction_by_token' : 'accept_activity_liability_by_token', {
           p_token: consentToken,
           p_signer_name: signerName,
           p_signer_role: signerRole,
@@ -242,6 +243,13 @@
   }
   async function loadConsent() {
     renderLoading();
+    // Fail closed: never route a correction token through the normal acceptance RPC.
+    const modeResult = await db.rpc('get_consent_token_mode', {p_token: consentToken});
+    if (modeResult.error || !['normal','correction'].includes(modeResult.data)) {
+      console.error('No se pudo clasificar el enlace:', modeResult.error);
+      return renderUnavailable();
+    }
+    tokenMode = modeResult.data;
     const {data, error} = await db.rpc('get_consent_signing_token', {p_token: consentToken});
     if (error) { console.error('Error cargando consentimiento:', error); return renderUnavailable(); }
     const consent = Array.isArray(data) ? data[0] : data;
