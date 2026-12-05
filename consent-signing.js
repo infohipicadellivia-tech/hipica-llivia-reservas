@@ -6,16 +6,9 @@
   let initialized = false;
   const safeText = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
   const documentHtml = text => safeText(text).replace(/\n/g, '<br>');
-  // URL del aviso legal configurable, sin inventar una dirección.
-  const legalNoticeUrl = (() => {
-    const value = window.HIPICA_CONFIG?.legalNoticeUrl;
-    if (typeof value !== 'string' || !value.trim()) return '';
-    try { const u = new URL(value); return u.protocol === 'https:' ? u.href : ''; }
-    catch { return ''; }
-  })();
-  const legalNoticeHtml = () => legalNoticeUrl
-    ? `<p class="consent-legal-link"><a href="${safeText(legalNoticeUrl)}" target="_blank" rel="noopener noreferrer">📜 Consultar el aviso legal</a></p>`
-    : '<p class="consent-legal-link muted">Aviso legal: pendiente de configurar el enlace.</p>';
+  // Aviso legal público de la Hípica de Llívia, publicado en Wix.
+  const legalNoticeUrl = 'https://es.hipicadellivia.com/aviso-legal';
+  const legalNoticeHtml = () => `<p class="consent-legal-link"><a href="${safeText(legalNoticeUrl)}" target="_blank" rel="noopener noreferrer">📜 Consultar el aviso legal</a></p>`;
   const backUrl = () => {
     const url = new URL(window.location.href);
     url.searchParams.delete('consent');
