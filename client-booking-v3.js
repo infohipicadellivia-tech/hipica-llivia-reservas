@@ -972,8 +972,11 @@ if (
   const creditCost =
     (Number(flow.duration) / 60) * Number(flow.count);
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  // Comparar fechas civiles, no mediodía del bono contra medianoche de hoy.
+  // Así un bono que comienza HOY se considera vigente desde hoy.
+  const todayKey = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(new Date());
 
   flow.passes = (p.data || [])
     .filter(pass => {
@@ -987,11 +990,11 @@ if (
 
       const validFrom =
         !pass.valid_from ||
-        new Date(pass.valid_from + 'T12:00:00') <= today;
+        pass.valid_from <= todayKey;
 
       const notExpired =
         !pass.expires_at ||
-        new Date(pass.expires_at + 'T23:59:59') >= today;
+        pass.expires_at >= todayKey;
 
       return (
         compatible &&
@@ -1367,3 +1370,4 @@ if (availabilityData !== true) {
   };
 
 })();
+
