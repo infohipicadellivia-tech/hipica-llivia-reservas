@@ -496,6 +496,30 @@
    * BOTONES POR ESTADO
    */
 
+  async function viewSignedPdf(acceptanceId, popup) {
+    const { data, error } = await db.functions.invoke('generate-consent-pdf', {
+      body: { acceptance_id: acceptanceId }
+    });
+    if (error || data?.success !== true || !data?.signed_url) {
+      console.error('No se pudo generar/abrir PDF:', error, data);
+      throw new Error(data?.error || 'PDF_NOT_AVAILABLE');
+    }
+    const url = new URL(data.signed_url);
+    if (url.protocol !== 'https:') throw new Error('INVALID_PDF_URL');
+    if (popup && !popup.closed) popup.location.replace(url.href);
+    else {
+      // No exponer el enlace temporal en un servicio externo.
+      const link = document.createElement('a');
+      link.href = url.href;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.textContent = 'Abrir PDF firmado';
+      const panel = getPanel();
+      panel?.prepend(link);
+      notify('El navegador ha bloqueado la pestaña. Usa el enlace «Abrir PDF firmado».');
+    }
+  }
+
   function buildActionButtons(item) {
     const id = item.booking_participant_id;
     const status = item.consent_status;
@@ -721,7 +745,10 @@
                     : ''}
 
                   <div class="booking-consent-actions">
-                    ${buildActionButtons(item)}
+                                          ${buildActionButtons(item)}
+                      ${item.consent_status === 'accepted' && (reviews.get(item.booking_participant_id)?.acceptance_id || item.acceptance_id)
+                        ? `<button class="secondary" type="button" data-consent-pdf="${escapeHtml(item.booking_participant_id)}">📄 Ver consentimiento firmado</button>`
+                        : ''}
                     ${item.consent_status === 'accepted' && reviews.get(item.booking_participant_id)?.acceptance_id && !reviews.get(item.booking_participant_id)?.replacement_pending
                       ? `<button class="ghost" type="button" data-consent-correction="${escapeHtml(item.booking_participant_id)}">✏️ Solicitar nueva firma</button>`
                       : ''}
@@ -741,6 +768,40 @@
     /*
      * ASOCIAR ACCIONES
      */
+
+    panel.querySelectorAll('[data-consent-pdf]').forEach(button => {
+      button.onclick = async () => {
+        if (!allowed()) return;
+        const participantId = button.dataset.consentPdf;
+        const item = rows.find(row => row.booking_participant_id === participantId);
+        const acceptanceId = reviews.get(participantId)?.acceptance_id || item?.acceptance_id;
+        if (item?.consent_status !== 'accepted' || !acceptanceId) {
+          return notify('No se ha localizado una aceptación digital para este participante.');
+        }
+        button.disabled = true;
+        const previousText = button.textContent;
+        button.textContent = 'Preparando PDF…';
+        // La pestaña se abre durante el clic para evitar el bloqueo de ventanas emergentes.
+        const popup = window.open('', '_blank');
+        if (popup) {
+          popup.opener = null;
+          popup.document.title = 'Preparando PDF firmado';
+          popup.document.body.textContent = 'Preparando documento firmado…';
+        }
+        try {
+          await viewSignedPdf(acceptanceId, popup);
+        } catch (error) {
+          console.error('Error consultando consentimiento firmado:', error);
+          if (popup && !popup.closed) popup.close();
+          notify('No se pudo abrir el PDF firmado. Comprueba el documento y vuelve a intentarlo.');
+        } finally {
+          if (button.isConnected) {
+            button.disabled = false;
+            button.textContent = previousText;
+          }
+        }
+      };
+    });
 
     panel.querySelectorAll('[data-consent-correction]').forEach(button => {
       button.onclick = async () => {
