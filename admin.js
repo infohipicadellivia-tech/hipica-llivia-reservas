@@ -2707,6 +2707,71 @@ const { error } = await db.rpc(
     toast('Reserva modificada correctamente.');
     await loadBase(); await renderAdmin('confirmed');
   }
+  // Ventana temporal para copiar el enlace sin depender del portapapeles.
+  // El token no se almacena en localStorage, sessionStorage ni en la URL actual.
+  function showGuaranteeLinkDialog(url, details = {}) {
+    document.getElementById('adminGuaranteeLinkDialog')?.remove();
+    const overlay = document.createElement('div');
+    overlay.id = 'adminGuaranteeLinkDialog';
+    overlay.setAttribute('role', 'dialog');
+    overlay.setAttribute('aria-modal', 'true');
+    overlay.setAttribute('aria-label', 'Enlace de garantía');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:100001;background:rgba(18,35,28,.7);padding:16px;display:flex;align-items:center;justify-content:center';
+    const panel = document.createElement('section');
+    panel.style.cssText = 'width:min(100%,560px);max-height:90vh;overflow:auto;background:#fff;color:#24332d;border-radius:14px;padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.3)';
+    const heading = document.createElement('h2');
+    heading.textContent = '💳 Garantía pendiente';
+    heading.style.marginTop = '0';
+    const explanation = document.createElement('p');
+    explanation.textContent = 'Reserva aceptada. Copia este enlace para que el cliente registre la garantía. La reserva todavía no está confirmada definitivamente.';
+    const label = document.createElement('label');
+    label.textContent = 'Enlace de garantía';
+    label.style.cssText = 'display:block;font-weight:700;font-size:13px;margin:14px 0 6px';
+    const input = document.createElement('textarea');
+    input.readOnly = true;
+    input.value = url;
+    input.rows = 3;
+    input.setAttribute('aria-label', 'Enlace completo de garantía');
+    input.style.cssText = 'box-sizing:border-box;width:100%;overflow-wrap:anywhere;font-size:13px;padding:10px;border:1px solid #a9c1b3;border-radius:8px;resize:none';
+    input.addEventListener('focus', () => input.select());
+    const expiry = document.createElement('p');
+    expiry.style.cssText = 'font-size:12px;color:#52665b';
+    expiry.textContent = details.expiresAt
+      ? 'Caduca: ' + new Date(details.expiresAt).toLocaleString('es-ES', { timeZone: 'Europe/Madrid' })
+      : 'Enlace temporal. Comprueba su caducidad antes de enviarlo.';
+    const actions = document.createElement('div');
+    actions.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-top:14px';
+    const copy = document.createElement('button');
+    copy.type = 'button';
+    copy.className = 'primary';
+    copy.textContent = '📋 Copiar enlace';
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'secondary';
+    close.textContent = 'Cerrar';
+    const status = document.createElement('div');
+    status.setAttribute('aria-live', 'polite');
+    status.style.cssText = 'font-size:12px;margin-top:8px';
+    copy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(url);
+        status.textContent = 'Enlace copiado.';
+      } catch {
+        input.focus(); input.select();
+        status.textContent = 'Enlace seleccionado. Usa Copiar en tu dispositivo.';
+      }
+    };
+    const dismiss = () => { document.removeEventListener('keydown', onKey); overlay.remove(); };
+    const onKey = event => { if (event.key === 'Escape') dismiss(); };
+    close.onclick = dismiss;
+    document.addEventListener('keydown', onKey);
+    actions.append(copy, close);
+    panel.append(heading, explanation, label, input, expiry, actions, status);
+    overlay.appendChild(panel);
+    document.body.appendChild(overlay);
+    input.focus();
+  }
+
 async function generateGuaranteeLink(
   bookingId
 ) {
@@ -2781,49 +2846,8 @@ async function generateGuaranteeLink(
         result.no_show_amount || 0
       );
 
-    let copied = false;
-
-    try {
-      await navigator.clipboard.writeText(
-        guaranteeUrl
-      );
-
-      copied = true;
-    } catch (clipboardError) {
-      console.warn(
-        'El navegador no permitió copiar:',
-        clipboardError
-      );
-    }
-
-    alert(
-      '💳 ENLACE DE GARANTÍA GENERADO\n\n' +
-      `Importe total: ${total.toFixed(2)} €\n` +
-      `Cancelación con 6 h o menos: ${late.toFixed(2)} €\n` +
-      `No-show: ${noShow.toFixed(2)} €\n\n` +
-      'Caducidad del enlace: 48 horas.\n\n' +
-      (
-        copied
-          ? 'El enlace se ha copiado al portapapeles.'
-          : 'Copia el enlace que aparece a continuación.'
-      ) +
-      '\n\n' +
-      guaranteeUrl
-    );
-
-    if (!copied) {
-      window.prompt(
-        'Copia el enlace y envíalo al cliente:',
-        guaranteeUrl
-      );
-    }
-
-    toast(
-      copied
-        ? 'Enlace renovado y copiado.'
-        : 'Enlace renovado correctamente.'
-    );
-
+    showGuaranteeLinkDialog(guaranteeUrl, { expiresAt: result.expires_at });
+    toast('Enlace de garantía generado.');
   } catch (error) {
     console.error(
       'Error renovando garantía:',
@@ -2953,15 +2977,9 @@ const validation =
     await loadBase();
     if (approval.guarantee_required) {
       if (!approval.guarantee_url) throw new Error('GUARANTEE_URL_MISSING');
-      let copied = false;
-      try { await navigator.clipboard.writeText(approval.guarantee_url); copied = true; }
-      catch (clipboardError) { console.warn('No se pudo copiar el enlace:', clipboardError); }
-      alert('Reserva aceptada. GARANTÍA PENDIENTE.\n\n' +
-        'La reserva NO está confirmada definitivamente.\n' +
-        'El enlace de garantía caduca en 48 horas.\n\n' +
-        (copied ? 'Enlace copiado al portapapeles.\n' : '') +
-        'Debes enviarlo al cliente de forma segura. Todavía no existe envío automático.');
-      window.prompt('Copia el enlace de garantía y envíalo al cliente:', approval.guarantee_url);
+        showGuaranteeLinkDialog(approval.guarantee_url, {
+          expiresAt: approval.link_expires_at
+        });
       toast('Reserva aceptada, pendiente de tarjeta.');
       await renderAdmin('pending');
     } else {
