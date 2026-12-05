@@ -57,7 +57,8 @@
       db.from('horse_regular_users').select('horse_id').eq('horse_id',h.horse_id).limit(1)
     ]);
     if (id!==renderId || state.view!=='my-horse') return;
-    if (health.error||docs.error) {console.error(health.error||docs.error);content.innerHTML='<div class="card error">No se pudo cargar la ficha del caballo.</div>';return;}
+    if (health.error) {console.error(health.error);content.innerHTML='<div class="card error">No se pudo cargar la ficha del caballo.</div>';return;}
+    if (docs.error) console.warn('No se pudieron consultar los documentos compartidos:',docs.error);
     // La propiedad se consulta únicamente para el caballo autorizado.
     // Un error en esta consulta no bloquea pupilaje, salud ni documentos.
     if (ownership.error) console.warn('No se pudo consultar la propiedad del caballo:',ownership.error);
@@ -100,8 +101,8 @@
         ${h.boarding_status?`
           ${line('Estado',boardingStatus[h.boarding_status]||h.boarding_status)}
           ${line('Tipo de pupilaje',h.boarding_type||'No indicado')}
-          ${line('Inicio de facturación',dateLabel(h.boarding_starts_on))}
-            ${billingFuture?'<p class="muted">El contrato está activo. La facturación comenzará en la fecha indicada; no representa la fecha real de entrada del caballo.</p>':''}
+          ${line('Inicio de generación automática de cuotas',dateLabel(h.boarding_starts_on))}
+            <p class="muted" style="font-size:12px">Esta fecha corresponde a la generación automática de cuotas, no a la entrada real del caballo en la Hípica.</p>
           ${line('Finalización',dateLabel(h.boarding_ends_on))}
           ${present(h.boarding_monthly_price)?line('Cuota mensual',money(h.boarding_monthly_price)):''}
         `:'<p class="muted">No consta un contrato de pupilaje visible en esta ficha. Si el caballo está alojado, consulta con la Hípica.</p>'}
@@ -147,3 +148,4 @@
   };
   const timer=setInterval(()=>{if(state?.profile){install();clearInterval(timer)}},180);
 })();
+
