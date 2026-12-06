@@ -94,6 +94,41 @@ function renderDay(date,data){
   const consent=consentSummary(b.liabilityStatus||[],b.liabilityError);
   pieces.push(`<div class="calendar-slot calendar-booked ${capacityClass}" data-calendar-has-bookings="1" data-calendar-blocked="0"><div class="calendar-entry"><div class="calendar-slot-time">${hour(b.starts_at)}</div><div><div class="row"><strong>${escapeHtml(b.service_name||'Actividad')}</strong>${badge}</div><div class="calendar-details calendar-booking-item"><strong>${escapeHtml(b.client_name||'Cliente')}</strong> · ${hour(b.starts_at)}–${hour(b.ends_at)} · ${count} participante(s) · ${escapeHtml(b.status)}<div class="calendar-consent ${consent.type}">${escapeHtml(consent.label)}</div>${consent.names?`<div class="calendar-details">Falta: ${escapeHtml(consent.names)}</div>`:''}</div><div class="calendar-slot-actions"></div></div></div></div>`);
  }
+ // ==========================================
+// ORDENAR FRANJAS DEL CALENDARIO
+// ==========================================
+// Orden cronológico.
+// Si coinciden en hora, mostrar primero
+// la actividad con reserva real.
+
+function getSlotInfo(html) {
+  const template = document.createElement('template');
+  template.innerHTML = html.trim();
+
+  const slot = template.content.querySelector('.calendar-slot');
+
+  return {
+    time: slot?.querySelector('.calendar-slot-time')
+      ?.textContent?.trim() || '99:99',
+
+    booked: slot?.dataset.calendarHasBookings === '1'
+  };
+}
+
+pieces.sort((a, b) => {
+  const slotA = getSlotInfo(a);
+  const slotB = getSlotInfo(b);
+
+  const timeComparison =
+    slotA.time.localeCompare(slotB.time);
+
+  if (timeComparison !== 0) {
+    return timeComparison;
+  }
+
+  // A la misma hora, primero la reserva.
+  return Number(slotB.booked) - Number(slotA.booked);
+});
  const closedDay=isDayClosed(date,data),today=dateKey===key(new Date());
  return `<section class="calendar-day ${closedDay?'closed-day':''} ${today?'calendar-today':''}" data-calendar-date="${dateKey}"><div class="calendar-day-head"><h3>${DAYS[isoDay(date)]} ${date.toLocaleDateString('es-ES',{day:'numeric',month:'short'})}${closedDay?' · CERRADO':''}</h3><div class="calendar-day-actions"><span>${dayBookings.length} reserva(s)</span>${closedDay?`<button class="secondary" data-day-open="1" data-date="${dateKey}" type="button">Abrir día</button>`:`<button class="ghost" data-day-close="1" data-date="${dateKey}" data-bookings="${dayBookings.length}" type="button">Cerrar día</button>`}</div></div>${pieces.join('')||'<div class="calendar-slot calendar-free">Día cerrado o sin reglas.</div>'}</section>`;
 }
