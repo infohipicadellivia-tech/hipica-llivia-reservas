@@ -2,14 +2,14 @@
   "name": "Hípica de Llívia",
   "short_name": "Hípica Llívia",
   "description": "Reservas y gestión de la Hípica de Llívia",
-  "id": "/",
-  "start_url": "/",
-  "scope": "/",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#214d3d",
   "lang": "es",
   "icons": [
-    { "src": "/logo-hipica.png", "sizes": "any", "type": "image/png", "purpose": "any" }
+    { "src": "logo-hipica.png", "sizes": "any", "type": "image/png", "purpose": "any" }
   ]
 }
