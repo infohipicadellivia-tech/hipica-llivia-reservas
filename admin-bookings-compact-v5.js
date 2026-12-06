@@ -50,6 +50,35 @@
     card.dataset.bookingsV5 = '1';
     card.classList.add('bookings-v5-card');
     const status = header.querySelector('.status')?.textContent?.trim().toLowerCase() || '';
+    // Consultar garantía Stripe para reservas confirmadas.
+const statusElement = header.querySelector('.status');
+
+const bookingId =
+  card.querySelector('[data-action][data-id]')?.dataset.id;
+
+if (
+  statusElement &&
+  bookingId &&
+  status.includes('confirmada')
+) {
+  db.rpc(
+    'admin_get_booking_payment_guarantee',
+    { p_booking_id: bookingId }
+  ).then(({ data, error }) => {
+    if (error) {
+      console.error('Error consultando garantía:', error);
+      return;
+    }
+
+    const guarantee = Array.isArray(data)
+      ? data[0]
+      : data;
+
+    if (guarantee?.id && card.isConnected) {
+      statusElement.textContent = 'Confirmada con garantía';
+    }
+  });
+}
     if (status.includes('garantía')) card.classList.add('v5-guarantee');
     else if (status.includes('pendiente')) card.classList.add('v5-pending');
     const fields = [...meta.children].map(el => ({
