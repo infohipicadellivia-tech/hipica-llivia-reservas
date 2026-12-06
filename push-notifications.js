@@ -6,17 +6,23 @@
 (() => {
   'use strict';
   const VAPID_PUBLIC_KEY = 'BGwjKMjYwOTKKthsUZjcRMTItMMfmEWJcd2tSm5ZdF_dtKdu-BB0nnaW_etkNHOq9GvQm7OYDAW1SF_AHmFCa8o';
-  const SW_PATH = '/sw.js';
+  const SW_PATH = new URL('sw.js', document.baseURI).pathname;
   const decodeBase64Url = (s) => {
     const padded = s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4);
     const raw = atob(padded);
     return Uint8Array.from(raw, c => c.charCodeAt(0));
   };
+  let client = null;
   const getDb = () => {
-    // This app's Supabase client name must be checked in app.js/config.js.
-    const db = window.supabaseClient || window.sb || window._supabase;
-    if (!db || !db.auth || !db.from) throw new Error('Cliente Supabase no identificado. Revisar app.js/config.js antes de activar.');
-    return db;
+    if (client) return client;
+    const cfg = window.HIPICA_CONFIG;
+    if (!cfg?.supabaseUrl || !cfg?.supabasePublishableKey || !window.supabase?.createClient) {
+      throw new Error('Configuracion de Supabase no disponible.');
+    }
+    client = window.supabase.createClient(cfg.supabaseUrl, cfg.supabasePublishableKey, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+    });
+    return client;
   };
   async function currentUser(db) {
     const { data, error } = await db.auth.getUser();
@@ -27,7 +33,7 @@
     if (!window.isSecureContext || !('serviceWorker' in navigator) || !('PushManager' in window)) {
       throw new Error('Este navegador no admite Web Push en este contexto. En iPhone, instala la web en la pantalla de inicio.');
     }
-    return navigator.serviceWorker.register(SW_PATH, { scope: '/' });
+    return navigator.serviceWorker.register(SW_PATH, { scope: new URL('./', document.baseURI).pathname });
   }
   async function enable() {
     if (VAPID_PUBLIC_KEY.startsWith('PEGA_AQUI')) throw new Error('Falta configurar la clave publica VAPID.');
