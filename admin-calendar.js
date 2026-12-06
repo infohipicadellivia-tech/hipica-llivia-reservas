@@ -140,7 +140,7 @@
         <div class="calendar-slot-actions">${flexible}${mainActions}</div></div></div></div>`);
     }
     // Bookings without a matching scheduled rule remain visible.
-    const unslotted=dayBookings.filter(b=>!rules.some(r=>Math.abs(localTime(date,r.start_time.slice(0,5))-new Date(b.starts_at))<60000));
+    // Mostrar las reservas que no corresponden // a una actividad programada en la parrilla. // // Comprobamos fecha, hora y servicio. // Dos actividades diferentes a la misma hora // no deben ocultarse entre sí.  const unslotted = dayBookings.filter(b => {    return !rules.some(r => {      if (!ruleApplies(r, date, data)) {       return false;     }      const ruleTime = r.start_time.slice(0, 5);      const override = data.overrides.find(o =>       o.override_date === dateKey &&       o.start_time?.slice(0, 5) === ruleTime     );      const effectiveServiceId =       override?.service_id ||       r.preferred_service_id;      const bookingTime = hour(b.starts_at);      return (       bookingTime === ruleTime &&       b.service_id === effectiveServiceId     );    });  });
     for(const b of unslotted){
       const count=Number(b.participant_count||1),capacityClass=count>6?'occupancy-over':count>=4?'occupancy-high':'';
       const badge=count>6?'<span class="calendar-occupancy-label over">Capacidad superada</span>':count>=4?'<span class="calendar-occupancy-label high">Ocupación elevada</span>':'';
