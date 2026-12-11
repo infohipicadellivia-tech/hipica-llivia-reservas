@@ -51,10 +51,11 @@
     if (details.dataset.loaded==='1' || details.dataset.loading==='1')return;
     details.dataset.loading='1';
     try {
-      const [participantsResult,consentResult,bookingResult]=await Promise.all([
+      const [participantsResult,consentResult,bookingResult,guaranteeResult]=await Promise.all([
         db.from('booking_participants').select('id,full_name,is_minor,age,rider_level,notes').eq('booking_id',id).order('created_at'),
         db.rpc('get_booking_liability_status',{p_booking_id:id}),
-        db.from('bookings').select('id,contact_phone,customer_notes,pass_id,credit_cost').eq('id',id).single()
+        db.from('bookings').select('id,contact_phone,customer_notes,pass_id,credit_cost').eq('id',id).single(),
+        db.rpc('admin_get_booking_payment_guarantee',{p_booking_id:id})
       ]);
       if (participantsResult.error) throw participantsResult.error;
       const participants=participantsResult.data||[];
@@ -67,6 +68,19 @@
       indicator.className='home-pending-consent '+(consents===null||!consents.length?'unknown':complete?'':'warning');
       indicator.textContent=consents===null||!consents.length?'⚪ Consentimientos sin comprobar':complete?`✅ Consentimientos completos (${covered}/${effective.length})`:`🟠 Consentimientos pendientes (${covered}/${effective.length})`;
       const booking=bookingResult.error?null:bookingResult.data;
+      const guaranteeIndicator=row.querySelector('.home-pending-guarantee');
+      if(guaranteeIndicator){
+        if(guaranteeResult.error){
+          console.error('No se pudo comprobar la garantía:',guaranteeResult.error);
+          guaranteeIndicator.textContent='💳 Garantía sin comprobar';
+        }else if((guaranteeResult.data||[]).length){
+          guaranteeIndicator.textContent='💳 Garantía con tarjeta registrada';
+        }else if(booking?.pass_id){
+          guaranteeIndicator.textContent='🎟️ Reserva con bono';
+        }else{
+          guaranteeIndicator.textContent='💶 Sin garantía Stripe registrada';
+        }
+      }
       const items=consents||[];
       const peopleHtml=participants.map(p=>{
         const c=items.find(x=>x.booking_participant_id===p.id);
@@ -92,6 +106,10 @@
       // Remove previous V1 action controls if the old script is still cached.
       row.querySelectorAll('.home-pending-actions').forEach(x=>x.remove());
       const originalContainer=manage.closest('.admin-actions');
+      const guaranteeIndicator=document.createElement('div');
+      guaranteeIndicator.className='home-pending-guarantee muted';
+      guaranteeIndicator.style.cssText='font-size:12px;margin:7px 0';
+      guaranteeIndicator.textContent='💳 Comprobando modalidad de garantía…';
       const indicator=document.createElement('div');indicator.className='home-pending-consent unknown';indicator.textContent='⚪ Consentimientos: consultar detalle';
       const details=document.createElement('details');details.className='home-pending-details';details.innerHTML='<summary>Ver detalle y consentimientos</summary><p class="muted">Pulsa para consultar participantes y firmas.</p>';
       details.addEventListener('toggle',()=>{if(details.open)loadDetail(id,row,details,indicator);});
@@ -101,6 +119,7 @@
       else {actions.appendChild(makeButton('Confirmar','primary','confirm'));actions.appendChild(makeButton('Rechazar','home-pending-reject','reject'));}
       actions.querySelectorAll('[data-pending-action]').forEach(b=>b.onclick=()=>runAction(b.dataset.pendingAction,id,row));
       manage.textContent='Gestión completa';manage.classList.add('home-pending-manage');
+      row.insertBefore(guaranteeIndicator,originalContainer);
       row.insertBefore(indicator,originalContainer);
       row.insertBefore(details,originalContainer);
       row.insertBefore(actions,originalContainer);
