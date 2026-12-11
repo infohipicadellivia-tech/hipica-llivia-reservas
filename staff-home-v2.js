@@ -86,13 +86,57 @@ async function loadTodayAgenda(){
 async function loadUnifiedAlerts(){
  if(!allowed())return;const box=document.getElementById('staffHomeAlerts'),summary=document.getElementById('staffHomeAlertSummary'),timeBox=document.getElementById('adminHomeTimeAlerts');if(!box||!summary)return;const adminMode=isAdmin();
  let operationalQuery=db.from('operational_alerts').select('id,title,message,created_at,audience,status,alert_type',{count:'exact'}).eq('status','pending').or(`alert_type.is.null,alert_type.not.in.(${EXCLUDED_ALERT_TYPES.join(',')})`).order('created_at',{ascending:false}).limit(3);
- if(!adminMode)operationalQuery=operationalQuery.eq('audience','internal');const requests=[operationalQuery];if(adminMode)requests.push(db.rpc('admin_get_missing_staff_time_records'));
+ if(!adminMode)operationalQuery=operationalQuery.eq('audience','internal');const requests=[operationalQuery];if(adminMode){requests.push(db.rpc('admin_get_missing_staff_time_records'));requests.push(db.rpc('admin_get_acknowledged_staff_time_alerts'));}
  const results=await Promise.allSettled(requests);let operationalCount=0,timeCount=0,operationalOk=false,timeOk=!adminMode;const op=results[0];
  if(op.status==='fulfilled'&&!op.value.error){operationalOk=true;const response=op.value,alerts=response.data||[];operationalCount=response.count??alerts.length;if(!box.isConnected)return;
   box.innerHTML=!alerts.length?'<p class="muted">✅ No hay avisos relevantes pendientes.</p>':alerts.map(a=>`<article class="home-booking"><div class="home-booking-title">${a.audience==='internal'?'🔒':'👤'} ${safeHtml(a.title||'Aviso')}</div><div class="muted">${safeHtml(a.message||'')}</div><div class="home-booking-date" style="margin-top:7px">${formatDateTime(a.created_at)}</div><span class="status pending">Pendiente</span><div class="admin-actions"><button class="ghost" type="button" data-home-alert-read="${safeHtml(a.id)}">✓ Marcar como leído</button></div></article>`).join('');
   box.querySelectorAll('[data-home-alert-read]').forEach(button=>button.onclick=async()=>{const id=button.dataset.homeAlertRead;if(!id)return;button.disabled=true;button.textContent='Marcando…';const {error}=await db.rpc('admin_set_alert_status',{p_alert_id:id,p_status:'handled'});if(error){console.error('Error marcando aviso:',error);button.disabled=false;button.textContent='✓ Marcar como leído';return notify('No se pudo marcar el aviso.');}notify('Aviso marcado como leído.');await loadUnifiedAlerts();});
  }else{console.error('Error cargando avisos:',op.status==='fulfilled'?op.value.error:op.reason);if(box.isConnected)box.textContent='No se pudieron consultar los avisos.';}
- if(adminMode&&timeBox){const result=results[1];if(result?.status==='fulfilled'&&!result.value.error){timeOk=true;const missing=result.value.data||[];timeCount=missing.length;if(!timeBox.isConnected)return;if(!missing.length)timeBox.innerHTML='<p class="muted">✅ No hay jornadas pendientes de registrar en el periodo consultado.</p>';else{const visible=missing.slice(0,3);timeBox.innerHTML=`<div class="notice" style="margin-top:14px"><strong>🕒 ${timeCount} jornada(s) sin registrar</strong></div>${visible.map(x=>`<article class="home-booking"><div class="home-booking-title">⚠️ ${safeHtml(x.full_name||'Trabajador')}</div><div class="home-booking-date">📅 ${formatWorkDate(x.work_date)} · ${Math.round(safeNumber(x.expected_minutes))} minutos previstos</div><span class="status pending">${x.issue_type==='partial_absence'?'Permiso parcial sin registro':'Jornada sin registrar'}</span></article>`).join('')}${timeCount>visible.length?`<p class="muted">Y ${timeCount-visible.length} jornada(s) más.</p>`:''}`;const button=document.getElementById('adminHomeTimeAlertsButton');if(button)button.classList.remove('hidden');}}else{console.error('Error consultando control horario:',result?.status==='fulfilled'?result.value.error:result?.reason);if(timeBox.isConnected)timeBox.textContent='No se pudieron consultar las jornadas pendientes.';}}
+ if(adminMode&&timeBox){
+  const result=results[1], acknowledgedResult=results[2];
+  if(result?.status==='fulfilled'&&!result.value.error&&acknowledgedResult?.status==='fulfilled'&&!acknowledgedResult.value.error){
+   timeOk=true;
+   const acknowledged=new Set((acknowledgedResult.value.data||[]).map(a=>`${a.staff_user_id}|${a.work_date}|${a.issue_type}`));
+   const missing=(result.value.data||[]).filter(x=>!acknowledged.has(`${x.staff_user_id}|${x.work_date}|${x.issue_type}`));
+   timeCount=missing.length;
+   if(!timeBox.isConnected)return;
+   if(!missing.length){
+    timeBox.innerHTML='<p class="muted">✅ No hay avisos de jornadas pendientes de revisar. Las jornadas marcadas como leídas siguen pendientes de regularización.</p>';
+   }else{
+    const visible=missing.slice(0,3);
+    timeBox.innerHTML=`<div class="notice" style="margin-top:14px"><strong>🕒 ${timeCount} aviso(s) de jornada sin revisar</strong></div>${visible.map(x=>`<article class="home-booking"><div class="home-booking-title">⚠️ ${safeHtml(x.full_name||'Trabajador')}</div><div class="home-booking-date">📅 ${formatWorkDate(x.work_date)} · ${Math.round(safeNumber(x.expected_minutes))} minutos previstos</div><span class="status pending">${x.issue_type==='partial_absence'?'Permiso parcial sin registro':'Jornada sin registrar'}</span><div class="admin-actions"><button class="ghost" type="button" data-staff-time-alert-read="1" data-staff-user-id="${safeHtml(x.staff_user_id)}" data-work-date="${safeHtml(x.work_date)}" data-issue-type="${safeHtml(x.issue_type)}">✓ Marcar como leído</button></div></article>`).join('')}${timeCount>visible.length?`<p class="muted">Y ${timeCount-visible.length} aviso(s) más.</p>`:''}`;
+    timeBox.querySelectorAll('[data-staff-time-alert-read]').forEach(button=>{
+     button.onclick=async()=>{
+      if(!confirm('¿Marcar este aviso como leído? La jornada seguirá pendiente de registro.'))return;
+      button.disabled=true;
+      button.textContent='Marcando…';
+      const {error}=await db.rpc('admin_acknowledge_staff_time_alert',{
+       p_staff_user_id:button.dataset.staffUserId,
+       p_work_date:button.dataset.workDate,
+       p_issue_type:button.dataset.issueType
+      });
+      if(error){
+       console.error('Error marcando jornada como leída:',error);
+       button.disabled=false;
+       button.textContent='✓ Marcar como leído';
+       notify('No se pudo marcar la jornada como leída.');
+       return;
+      }
+      notify('Aviso marcado como leído. La jornada sigue pendiente de registro.');
+      await loadUnifiedAlerts();
+     };
+    });
+   }
+   const moreButton=document.getElementById('adminHomeTimeAlertsButton');
+   if(moreButton)moreButton.classList.toggle('hidden',!missing.length);
+  }else{
+   console.error('Error consultando jornadas o avisos leídos:',
+    result?.status==='fulfilled'?result.value.error:result?.reason,
+    acknowledgedResult?.status==='fulfilled'?acknowledgedResult.value.error:acknowledgedResult?.reason);
+   if(timeBox.isConnected)timeBox.textContent='No se pudieron consultar las jornadas pendientes o su estado de lectura.';
+  }
+ }
+
  if(!summary.isConnected)return;if(operationalOk&&timeOk){const total=operationalCount+timeCount;summary.innerHTML=total===0?'<strong>✅ Todo al día</strong><div>No hay avisos relevantes pendientes.</div>':`<strong>🔔 ${total} aviso(s) pendiente(s)</strong><div style="margin-top:6px">📩 ${operationalCount} aviso(s) operativos</div>${adminMode?`<div>🕒 ${timeCount} jornada(s) sin registrar</div>`:''}`;}else summary.innerHTML='<strong>⚠️ Consulta incompleta</strong><div>No se han podido comprobar todos los avisos.</div>';
 }
 async function loadStaffPendingBookings(){
