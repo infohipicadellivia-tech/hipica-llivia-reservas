@@ -607,6 +607,15 @@ if (b.status === 'pending') {
       >
         💳 Generar / renovar enlace
       </button>
+
+      <button
+        class="danger"
+        data-action="cancel"
+        data-id="${b.id}"
+        type="button"
+      >
+        Cancelar reserva
+      </button>
     </div>
   `;
 } else {
