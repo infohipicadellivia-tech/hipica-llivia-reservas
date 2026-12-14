@@ -134,8 +134,23 @@ jobs:
           data=(pathlib.Path(os.environ['BACKUP_DIR'])/'complete.aesgcm').read_bytes()
           credentials=urllib.parse.urlencode({'client_id':os.environ['GOOGLE_CLIENT_ID'],'client_secret':os.environ['GOOGLE_CLIENT_SECRET'],'refresh_token':os.environ['GOOGLE_REFRESH_TOKEN'],'grant_type':'refresh_token'}).encode()
           request=urllib.request.Request('https://oauth2.googleapis.com/token',data=credentials)
-          with urllib.request.urlopen(request,timeout=45) as response:
-              token=json.load(response)['access_token']
+          try:
+    with urllib.request.urlopen(request, timeout=45) as response:
+        token = json.load(response)['access_token']
+
+except urllib.error.HTTPError as e:
+    error_body = e.read().decode('utf-8', errors='replace')
+
+    try:
+        google_error = json.loads(error_body)
+
+        print('GOOGLE_OAUTH_ERROR:', google_error.get('error'))
+        print('GOOGLE_OAUTH_DESCRIPTION:', google_error.get('error_description'))
+
+    except json.JSONDecodeError:
+        print('GOOGLE_OAUTH_HTTP_STATUS:', e.code)
+
+    raise RuntimeError('No se pudo renovar el token de Google OAuth')
           headers={'Authorization':'Bearer '+token}
           name='hipica-completo-'+datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d-%H%M%S')+'-'+os.environ.get('GITHUB_RUN_ID','manual')+'.aesgcm'
           folder=os.environ['GOOGLE_DRIVE_FOLDER_ID']
