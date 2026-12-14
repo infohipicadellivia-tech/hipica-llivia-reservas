@@ -156,6 +156,17 @@ const liabilityByBooking =
     participantsByBooking[p.booking_id].push(p);
   });
 
+  // Solo consultamos presencia de garantía completada; nunca datos de tarjeta.
+  const guaranteeRes = bookingIds.length
+    ? await db.from('booking_payment_guarantees')
+        .select('booking_id')
+        .in('booking_id', bookingIds)
+        .eq('consent_accepted', true)
+        .not('stripe_payment_method_id', 'is', null)
+    : { data: [], error: null };
+  if (guaranteeRes.error) console.error('Error comprobando garantías:', guaranteeRes.error);
+  const completedGuarantees = new Set((guaranteeRes.data || []).map(g => g.booking_id));
+
   adminBookings = bookings.map(b => ({
   ...b,
 
@@ -168,7 +179,9 @@ const liabilityByBooking =
     participantsByBooking[b.id] || [],
 
   liabilityStatus:
-    liabilityByBooking[b.id] || []
+    liabilityByBooking[b.id] || [],
+  guaranteeCompleted: completedGuarantees.has(b.id),
+  guaranteeCheckFailed: Boolean(guaranteeRes.error)
 }));
 }
 
@@ -575,6 +588,14 @@ if (b.status === 'pending') {
       </button>
 
       <button
+        class="secondary"
+        data-action="confirm-exception"
+        data-id="${b.id}"
+        type="button"
+      >
+        Confirmar sin esperar garantía
+      </button>
+      <button
         class="danger"
         data-action="reject"
         data-id="${b.id}"
@@ -620,8 +641,20 @@ if (b.status === 'pending') {
       <button class="danger" data-action="cancel" data-id="${b.id}" type="button">Cancelar reserva</button>
     </div>
   `;
-} else if (b.status === 'confirmed') {
+ } else if (b.status === 'confirmed') {
+  const guaranteePending = b.guarantee_waived_for_confirmation === true && !b.guaranteeCompleted;
   actions = `
+    ${guaranteePending ? `
+      <div class="notice" style="margin-top:12px;border-left:4px solid #b7791f">
+        <strong>✅ Confirmada · 💳 Garantía pendiente</strong>
+        <div class="muted" style="margin-top:5px">La reserva está confirmada. La tarjeta todavía no consta como registrada.</div>
+      </div>
+      ${!b.guaranteeCheckFailed && !b.pass_id ? `
+        <div class="admin-actions">
+          <button class="secondary" type="button" data-action="guarantee-link" data-id="${b.id}">💳 Generar / renovar enlace (opcional)</button>
+        </div>` : ''}
+    ` : ''}
+
     <div class="admin-actions">
       <button
         class="primary"
@@ -2738,7 +2771,7 @@ const { error } = await db.rpc(
     heading.textContent = '💳 Garantía pendiente';
     heading.style.marginTop = '0';
     const explanation = document.createElement('p');
-    explanation.textContent = 'Reserva aceptada. Copia este enlace para que el cliente registre la garantía. La reserva todavía no está confirmada definitivamente.';
+    explanation.textContent = details.alreadyConfirmed ? 'Reserva ya confirmada. El enlace es opcional y permite registrar la tarjeta como garantía.' : 'Reserva aceptada. Copia este enlace para que el cliente registre la garantía. La reserva todavía no está confirmada definitivamente.';
     const label = document.createElement('label');
     label.textContent = 'Enlace de garantía';
     label.style.cssText = 'display:block;font-weight:700;font-size:13px;margin:14px 0 6px';
@@ -2861,7 +2894,7 @@ async function generateGuaranteeLink(
         result.no_show_amount || 0
       );
 
-    showGuaranteeLinkDialog(guaranteeUrl, { expiresAt: result.expires_at });
+    showGuaranteeLinkDialog(guaranteeUrl, { expiresAt: result.expires_at, alreadyConfirmed: adminBookings.find(b => b.id === bookingId)?.status === 'confirmed' });
     toast('Enlace de garantía generado.');
   } catch (error) {
     console.error(
@@ -2915,7 +2948,7 @@ async function generateGuaranteeLink(
   return;
 }
     let rpc, args, success;
-   if (action === 'confirm') {
+   if (action === 'confirm' || action === 'confirm-exception') {
   const booking = adminBookings.find(x => x.id === id);
 
   if (!booking) {
@@ -2968,6 +3001,33 @@ const validation =
 
   if (!validation.allow) return;
 
+  if (action === 'confirm-exception') {
+    if (booking.status !== 'pending') return toast('Solo se puede confirmar excepcionalmente una solicitud pendiente.');
+    if (!confirm('¿Confirmar esta reserva sin esperar a que el cliente registre la garantía?\n\nLa reserva ocupará plaza y el enlace Stripe se podrá generar después.')) return;
+    const exceptionButton = content.querySelector(`[data-action="confirm-exception"][data-id="${id}"]`);
+    if (exceptionButton) { exceptionButton.disabled = true; exceptionButton.textContent = 'Confirmando…'; }
+    try {
+      const { data, error } = await db.rpc('admin_confirm_booking_without_guarantee', {
+        p_booking_id: id,
+        p_admin_notes: validation.warning
+          ? 'Confirmada por Staff/Admin sin esperar garantía, tras advertencia de aforo o niveles.'
+          : 'Confirmada por Staff/Admin sin esperar garantía.'
+      });
+      if (error) throw error;
+      const confirmedBooking = Array.isArray(data) ? data[0] : data;
+      if (confirmedBooking?.status !== 'confirmed') throw new Error('CONFIRMATION_RESPONSE_MISSING');
+      toast('Reserva confirmada. Puedes generar el enlace de garantía posteriormente.');
+      await loadBase();
+      await renderAdmin('confirmed');
+    } catch (error) {
+      console.error('Error en confirmación excepcional:', error);
+      toast('No se pudo confirmar. Comprueba el estado de la reserva antes de reintentar.');
+      await renderAdmin('pending');
+    } finally {
+      if (exceptionButton?.isConnected) { exceptionButton.disabled = false; exceptionButton.textContent = 'Confirmar sin esperar garantía'; }
+    }
+    return;
+  }
   if (!confirm('¿Confirmar definitivamente esta reserva?')) {
     return;
   }
@@ -3608,7 +3668,7 @@ window.runAdminBookingActionFromCalendar =
       return toast('No tienes permisos para gestionar reservas.');
     }
 
-    if (!['confirm', 'reject', 'guarantee-link'].includes(action)) {
+    if (!['confirm', 'confirm-exception', 'reject', 'guarantee-link'].includes(action)) {
       return toast('Acción no permitida desde Inicio.');
     }
 
@@ -3618,10 +3678,10 @@ window.runAdminBookingActionFromCalendar =
       if (!booking) {
         return toast('La reserva ya no está disponible.');
       }
-      if (['confirm', 'reject'].includes(action) && booking.status !== 'pending') {
+      if (['confirm', 'confirm-exception', 'reject'].includes(action) && booking.status !== 'pending') {
         return toast('Esta reserva ya no está pendiente de confirmación.');
       }
-      if (action === 'guarantee-link' && booking.status !== 'pending_guarantee') {
+      if (action === 'guarantee-link' && booking.status !== 'pending_guarantee' && !(booking.status === 'confirmed' && booking.guarantee_waived_for_confirmation === true && !booking.guaranteeCompleted)) {
         return toast('Esta reserva no tiene una garantía pendiente.');
       }
 
