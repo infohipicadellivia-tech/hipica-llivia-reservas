@@ -1,6 +1,9 @@
 (() => {
   const ADMIN_ROLES = ['staff', 'admin'];
   let adminBookings = [];
+  const BOOKINGS_PAGE_SIZE = 50;
+  let bookingsPage = 0;
+  let bookingsTotal = 0;
   let adminReady = false;
   let chargeHistoryFilter = 'all';
   let chargeHistorySearch = '';
@@ -38,19 +41,26 @@ let chargeHistoryTo = '';
     nav.appendChild(button);
   }
 
-  async function loadAdminBookings() {
-  const result = await db
-    .from('bookings')
-    .select('*, time_slots(service_id,starts_at,ends_at,services(name,duration_minutes,recommended_capacity))')
-    .in(
-  'status',
-  [
-    'pending',
-    'pending_guarantee',
-    'confirmed'
-  ]
-)
-    .order('requested_at', { ascending: true });
+  async function loadAdminBookings(filter = 'pending', page = 0, bookingId = null) {
+  // Filtros en Supabase para paginar correctamente todos los estados.
+  let query = db.from('bookings')
+    .select('*, time_slots(service_id,starts_at,ends_at,services(name,duration_minutes,recommended_capacity))',
+      { count: 'exact' });
+  if (bookingId) {
+    query = query.eq('id', bookingId);
+  } else if (filter === 'pending') {
+    query = query.in('status', ['pending', 'pending_guarantee']);
+  } else if (filter === 'confirmed') {
+    query = query.eq('status', 'confirmed');
+  }
+  const safePage = Math.max(0, Math.floor(Number(page) || 0));
+  const result = bookingId
+    ? await query.limit(1)
+    : await query.order('requested_at', { ascending: false })
+        .order('id', { ascending: false })
+        .range(safePage * BOOKINGS_PAGE_SIZE,
+          (safePage + 1) * BOOKINGS_PAGE_SIZE - 1);
+  if (!bookingId) bookingsTotal = result.count ?? 0;
 
   if (result.error) throw result.error;
 
@@ -607,18 +617,10 @@ if (b.status === 'pending') {
       >
         💳 Generar / renovar enlace
       </button>
-
-      <button
-        class="danger"
-        data-action="cancel"
-        data-id="${b.id}"
-        type="button"
-      >
-        Cancelar reserva
-      </button>
+      <button class="danger" data-action="cancel" data-id="${b.id}" type="button">Cancelar reserva</button>
     </div>
   `;
-} else {
+} else if (b.status === 'confirmed') {
   actions = `
     <div class="admin-actions">
       <button
@@ -740,7 +742,8 @@ if (b.status === 'pending') {
     </article>`;
   }
 
- async function renderAdmin(filter = 'pending') {
+ async function renderAdmin(filter = 'pending', page = 0) {
+  bookingsPage = Math.max(0, Math.floor(Number(page) || 0));
   if (!isAdmin()) {
     content.innerHTML =
       '<div class="card error">No tienes permisos de administración.</div>';
@@ -752,7 +755,7 @@ if (b.status === 'pending') {
 
   try {
     const [, alertsRes, pendingChargesRes] = await Promise.all([
-      loadAdminBookings(),
+      loadAdminBookings(filter, bookingsPage),
 
       db
         .from('operational_alerts')
@@ -1027,14 +1030,9 @@ const pendingChargesHtml =
 
         <div>
           ${
-            adminBookings.filter(
-  x =>
-    x.status === 'pending' ||
-    x.status ===
-      'pending_guarantee'
-).length
+            filter === 'pending' ? bookingsTotal : 'Consulta de reservas'
           }
-          solicitudes pendientes
+          ${filter === 'pending' ? 'solicitudes pendientes' : ''}
         </div>
       </section>
 
@@ -1083,7 +1081,7 @@ ${pendingChargesHtml}
           }"
           data-filter="all"
         >
-          Todas activas
+          Todas
         </button>
       </div>
 
@@ -1096,6 +1094,11 @@ ${pendingChargesHtml}
             </div>
           `
       }
+      <div class="card" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+        <button class="secondary" type="button" id="bookingsPrev" ${bookingsPage === 0 ? 'disabled' : ''}>← Anteriores</button>
+        <span class="muted">Página ${bookingsPage + 1} · ${bookingsTotal} reservas · ${BOOKINGS_PAGE_SIZE} por página</span>
+        <button class="secondary" type="button" id="bookingsNext" ${(bookingsPage + 1) * BOOKINGS_PAGE_SIZE >= bookingsTotal ? 'disabled' : ''}>Siguientes →</button>
+      </div>
     `;
 
     content
@@ -1104,6 +1107,9 @@ ${pendingChargesHtml}
         x.onclick = () =>
           renderAdmin(x.dataset.filter);
       });
+
+    content.querySelector('#bookingsPrev')?.addEventListener('click', () => renderAdmin(filter, bookingsPage - 1));
+    content.querySelector('#bookingsNext')?.addEventListener('click', () => renderAdmin(filter, bookingsPage + 1));
 
     content
       .querySelectorAll('[data-action]')
@@ -3565,7 +3571,7 @@ window.runAdminBookingActionFromCalendar =
       del calendario puede abrirse sin haber
       entrado anteriormente en Gestión.
     */
-    await loadAdminBookings();
+    await loadAdminBookings('all', 0, bookingId);
 
     const booking =
       adminBookings.find(
@@ -3607,7 +3613,7 @@ window.runAdminBookingActionFromCalendar =
     }
 
     try {
-      await loadAdminBookings();
+      await loadAdminBookings('all', 0, bookingId);
       const booking = adminBookings.find(item => item.id === bookingId);
       if (!booking) {
         return toast('La reserva ya no está disponible.');
