@@ -26,6 +26,7 @@
       #staffHomePending .home-pending-actions button {width:auto!important;min-height:37px;margin:0!important;padding:8px 13px!important;border-radius:9px;font-size:12px;font-weight:750}
       #staffHomePending .home-pending-actions .home-pending-reject {background:#f7e6e1;color:#955247;border:1px solid #ecd0c9}
       #staffHomePending .home-pending-actions button:disabled {opacity:.55}
+      #staffHomePending .home-pending-actions button[hidden] {display:none!important}
       #staffHomePending .home-pending-manage {display:block;width:max-content;max-width:100%;margin:7px 0 0!important;padding:7px 10px!important;font-size:12px;background:#fff;color:#214d3d;border:1px solid #d7e2da;border-radius:9px}
       #staffHomePending .home-pending-detail-action {width:auto!important;min-height:33px;margin:8px 0 0!important;padding:7px 10px!important;font-size:12px}
       @media(max-width:360px){#staffHomePending .home-pending-actions{gap:7px}#staffHomePending .home-pending-actions button{padding:7px 10px!important}}
@@ -54,7 +55,7 @@
       const [participantsResult,consentResult,bookingResult]=await Promise.all([
         db.from('booking_participants').select('id,full_name,is_minor,age,rider_level,notes').eq('booking_id',id).order('created_at'),
         db.rpc('get_booking_liability_status',{p_booking_id:id}),
-        db.from('bookings').select('id,contact_phone,customer_notes,pass_id,credit_cost').eq('id',id).single()
+        db.from('bookings').select('id,contact_phone,customer_notes,pass_id,credit_cost,duration_minutes,participant_count,time_slots(service_id)').eq('id',id).single()
       ]);
       if (participantsResult.error) throw participantsResult.error;
       const participants=participantsResult.data||[];
@@ -67,6 +68,24 @@
       indicator.className='home-pending-consent '+(consents===null||!consents.length?'unknown':complete?'':'warning');
       indicator.textContent=consents===null||!consents.length?'⚪ Consentimientos sin comprobar':complete?`✅ Consentimientos completos (${covered}/${effective.length})`:`🟠 Consentimientos pendientes (${covered}/${effective.length})`;
       const booking=bookingResult.error?null:bookingResult.data;
+      const exceptionButton=row.querySelector('[data-pending-action="confirm-exception"]');
+      if(exceptionButton){
+        exceptionButton.hidden=true;
+        if(booking && !booking.pass_id && booking.time_slots?.service_id &&
+           Number.isInteger(Number(booking.duration_minutes)) && Number(booking.duration_minutes)>0 &&
+           Number.isInteger(Number(booking.participant_count)) && Number(booking.participant_count)>0){
+          const {data:ruleData,error:ruleError}=await db.rpc('get_stripe_guarantee',{
+            p_service_id:booking.time_slots.service_id,
+            p_duration_minutes:Number(booking.duration_minutes),
+            p_participant_count:Number(booking.participant_count)
+          });
+          if(ruleError)console.error('Error consultando regla de garantía:',ruleError);
+          else {
+            const rule=Array.isArray(ruleData)?ruleData[0]:ruleData;
+            exceptionButton.hidden=rule?.requires_card!==true;
+          }
+        }
+      }
       const items=consents||[];
       const peopleHtml=participants.map(p=>{
         const c=items.find(x=>x.booking_participant_id===p.id);
@@ -105,6 +124,8 @@
         actions.appendChild(makeButton('Confirmar sin esperar garantía','secondary','confirm-exception'));
         actions.appendChild(makeButton('Rechazar','home-pending-reject','reject'));
       }
+      const exceptionButton=actions.querySelector('[data-pending-action="confirm-exception"]');
+      if(exceptionButton) exceptionButton.hidden=true;
       actions.querySelectorAll('[data-pending-action]').forEach(b=>b.onclick=()=>runAction(b.dataset.pendingAction,id,row));
       manage.textContent='Gestión completa';manage.classList.add('home-pending-manage');
       row.insertBefore(indicator,originalContainer);
