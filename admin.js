@@ -42,24 +42,19 @@ let chargeHistoryTo = '';
   }
 
   async function loadAdminBookings(filter = 'pending', page = 0, bookingId = null) {
-  // Filtros en Supabase para paginar correctamente todos los estados.
-  let query = db.from('bookings')
-    .select('*, time_slots(service_id,starts_at,ends_at,services(name,duration_minutes,recommended_capacity))',
-      { count: 'exact' });
-  if (bookingId) {
-    query = query.eq('id', bookingId);
-  } else if (filter === 'pending') {
-    query = query.in('status', ['pending', 'pending_guarantee']);
-  } else if (filter === 'confirmed') {
-    query = query.eq('status', 'confirmed');
-  }
+  let query = db.from('bookings').select(
+    '*, time_slots(service_id,starts_at,ends_at,services(name,duration_minutes,recommended_capacity))',
+    { count: 'exact' }
+  );
+  if (bookingId) query = query.eq('id', bookingId);
+  else if (filter === 'pending') query = query.in('status', ['pending', 'pending_guarantee']);
+  else if (filter === 'confirmed') query = query.eq('status', 'confirmed');
   const safePage = Math.max(0, Math.floor(Number(page) || 0));
   const result = bookingId
     ? await query.limit(1)
     : await query.order('requested_at', { ascending: false })
         .order('id', { ascending: false })
-        .range(safePage * BOOKINGS_PAGE_SIZE,
-          (safePage + 1) * BOOKINGS_PAGE_SIZE - 1);
+        .range(safePage * BOOKINGS_PAGE_SIZE, (safePage + 1) * BOOKINGS_PAGE_SIZE - 1);
   if (!bookingId) bookingsTotal = result.count ?? 0;
 
   if (result.error) throw result.error;
@@ -156,17 +151,13 @@ const liabilityByBooking =
     participantsByBooking[p.booking_id].push(p);
   });
 
-  // Solo consultamos presencia de garantía completada; nunca datos de tarjeta.
   const guaranteeRes = bookingIds.length
-    ? await db.from('booking_payment_guarantees')
-        .select('booking_id')
-        .in('booking_id', bookingIds)
-        .eq('consent_accepted', true)
+    ? await db.from('booking_payment_guarantees').select('booking_id')
+        .in('booking_id', bookingIds).eq('consent_accepted', true)
         .not('stripe_payment_method_id', 'is', null)
     : { data: [], error: null };
   if (guaranteeRes.error) console.error('Error comprobando garantías:', guaranteeRes.error);
   const completedGuarantees = new Set((guaranteeRes.data || []).map(g => g.booking_id));
-
   adminBookings = bookings.map(b => ({
   ...b,
 
@@ -587,14 +578,7 @@ if (b.status === 'pending') {
         Confirmar
       </button>
 
-      <button
-        class="secondary"
-        data-action="confirm-exception"
-        data-id="${b.id}"
-        type="button"
-      >
-        Confirmar sin esperar garantía
-      </button>
+      <button class="secondary" data-action="confirm-exception" data-id="${b.id}" type="button">Confirmar sin esperar garantía</button>
       <button
         class="danger"
         data-action="reject"
@@ -638,23 +622,22 @@ if (b.status === 'pending') {
       >
         💳 Generar / renovar enlace
       </button>
+      <button class="secondary" data-action="confirm-exception" data-id="${b.id}" type="button">Confirmar sin esperar garantía</button>
       <button class="danger" data-action="cancel" data-id="${b.id}" type="button">Cancelar reserva</button>
     </div>
   `;
- } else if (b.status === 'confirmed') {
+} else if (b.status === 'confirmed') {
   const guaranteePending = b.guarantee_waived_for_confirmation === true && !b.guaranteeCompleted;
   actions = `
     ${guaranteePending ? `
       <div class="notice" style="margin-top:12px;border-left:4px solid #b7791f">
         <strong>✅ Confirmada · 💳 Garantía pendiente</strong>
-        <div class="muted" style="margin-top:5px">La reserva está confirmada. La tarjeta todavía no consta como registrada.</div>
       </div>
       ${!b.guaranteeCheckFailed && !b.pass_id ? `
         <div class="admin-actions">
           <button class="secondary" type="button" data-action="guarantee-link" data-id="${b.id}">💳 Generar / renovar enlace (opcional)</button>
         </div>` : ''}
     ` : ''}
-
     <div class="admin-actions">
       <button
         class="primary"
@@ -1121,11 +1104,7 @@ ${pendingChargesHtml}
       ${
         rows.length
           ? rows.map(adminCard).join('')
-          : `
-            <div class="card admin-empty">
-              No hay reservas en esta categoría.
-            </div>
-          `
+          : `<div class="card admin-empty">No hay reservas en esta categoría.</div>`
       }
       <div class="card" style="display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap">
         <button class="secondary" type="button" id="bookingsPrev" ${bookingsPage === 0 ? 'disabled' : ''}>← Anteriores</button>
@@ -1143,7 +1122,6 @@ ${pendingChargesHtml}
 
     content.querySelector('#bookingsPrev')?.addEventListener('click', () => renderAdmin(filter, bookingsPage - 1));
     content.querySelector('#bookingsNext')?.addEventListener('click', () => renderAdmin(filter, bookingsPage + 1));
-
     content
       .querySelectorAll('[data-action]')
       .forEach(x => {
@@ -3002,29 +2980,31 @@ const validation =
   if (!validation.allow) return;
 
   if (action === 'confirm-exception') {
-    if (booking.status !== 'pending') return toast('Solo se puede confirmar excepcionalmente una solicitud pendiente.');
-    if (!confirm('¿Confirmar esta reserva sin esperar a que el cliente registre la garantía?\n\nLa reserva ocupará plaza y el enlace Stripe se podrá generar después.')) return;
-    const exceptionButton = content.querySelector(`[data-action="confirm-exception"][data-id="${id}"]`);
-    if (exceptionButton) { exceptionButton.disabled = true; exceptionButton.textContent = 'Confirmando…'; }
+    if (!['pending', 'pending_guarantee'].includes(booking.status)) {
+      return toast('Esta reserva ya no está pendiente.');
+    }
+    if (!confirm('¿Confirmar la reserva sin esperar a que el cliente registre la tarjeta?\n\nPodrás generar el enlace Stripe después.')) return;
+    const button = content.querySelector(`[data-action="confirm-exception"][data-id="${id}"]`);
+    if (button) { button.disabled = true; button.textContent = 'Confirmando…'; }
     try {
       const { data, error } = await db.rpc('admin_confirm_booking_without_guarantee', {
         p_booking_id: id,
         p_admin_notes: validation.warning
-          ? 'Confirmada por Staff/Admin sin esperar garantía, tras advertencia de aforo o niveles.'
-          : 'Confirmada por Staff/Admin sin esperar garantía.'
+          ? 'Confirmación excepcional tras advertencia de aforo o niveles.'
+          : 'Confirmación excepcional sin esperar garantía.'
       });
       if (error) throw error;
       const confirmedBooking = Array.isArray(data) ? data[0] : data;
       if (confirmedBooking?.status !== 'confirmed') throw new Error('CONFIRMATION_RESPONSE_MISSING');
-      toast('Reserva confirmada. Puedes generar el enlace de garantía posteriormente.');
+      toast('Reserva confirmada. La garantía se puede registrar después.');
       await loadBase();
       await renderAdmin('confirmed');
     } catch (error) {
       console.error('Error en confirmación excepcional:', error);
-      toast('No se pudo confirmar. Comprueba el estado de la reserva antes de reintentar.');
+      toast('No se pudo confirmar. Comprueba el estado antes de reintentar.');
       await renderAdmin('pending');
     } finally {
-      if (exceptionButton?.isConnected) { exceptionButton.disabled = false; exceptionButton.textContent = 'Confirmar sin esperar garantía'; }
+      if (button?.isConnected) { button.disabled = false; button.textContent = 'Confirmar sin esperar garantía'; }
     }
     return;
   }
@@ -3678,7 +3658,7 @@ window.runAdminBookingActionFromCalendar =
       if (!booking) {
         return toast('La reserva ya no está disponible.');
       }
-      if (['confirm', 'confirm-exception', 'reject'].includes(action) && booking.status !== 'pending') {
+      if ((['confirm', 'reject'].includes(action) && booking.status !== 'pending') || (action === 'confirm-exception' && !['pending', 'pending_guarantee'].includes(booking.status))) {
         return toast('Esta reserva ya no está pendiente de confirmación.');
       }
       if (action === 'guarantee-link' && booking.status !== 'pending_guarantee' && !(booking.status === 'confirmed' && booking.guarantee_waived_for_confirmation === true && !booking.guaranteeCompleted)) {
