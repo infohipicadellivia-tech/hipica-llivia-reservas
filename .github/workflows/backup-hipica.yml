@@ -135,22 +135,18 @@ jobs:
           credentials=urllib.parse.urlencode({'client_id':os.environ['GOOGLE_CLIENT_ID'],'client_secret':os.environ['GOOGLE_CLIENT_SECRET'],'refresh_token':os.environ['GOOGLE_REFRESH_TOKEN'],'grant_type':'refresh_token'}).encode()
           request=urllib.request.Request('https://oauth2.googleapis.com/token',data=credentials)
           try:
-    with urllib.request.urlopen(request, timeout=45) as response:
-        token = json.load(response)['access_token']
-
-except urllib.error.HTTPError as e:
-    error_body = e.read().decode('utf-8', errors='replace')
-
-    try:
-        google_error = json.loads(error_body)
-
-        print('GOOGLE_OAUTH_ERROR:', google_error.get('error'))
-        print('GOOGLE_OAUTH_DESCRIPTION:', google_error.get('error_description'))
-
-    except json.JSONDecodeError:
-        print('GOOGLE_OAUTH_HTTP_STATUS:', e.code)
-
-    raise RuntimeError('No se pudo renovar el token de Google OAuth')
+              with urllib.request.urlopen(request,timeout=45) as response:
+                  token=json.load(response)['access_token']
+          except urllib.error.HTTPError as exc:
+              # Mostrar solo campos de error conocidos; nunca credenciales ni tokens.
+              try:
+                  body=json.loads(exc.read().decode('utf-8',errors='replace'))
+              except (ValueError,UnicodeError):
+                  body={}
+              print('GOOGLE_OAUTH_HTTP_STATUS:',exc.code)
+              print('GOOGLE_OAUTH_ERROR:',str(body.get('error','unknown'))[:100])
+              print('GOOGLE_OAUTH_DESCRIPTION:',str(body.get('error_description','not provided'))[:300])
+              raise RuntimeError('No se pudo renovar el token de Google OAuth') from None
           headers={'Authorization':'Bearer '+token}
           name='hipica-completo-'+datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d-%H%M%S')+'-'+os.environ.get('GITHUB_RUN_ID','manual')+'.aesgcm'
           folder=os.environ['GOOGLE_DRIVE_FOLDER_ID']
