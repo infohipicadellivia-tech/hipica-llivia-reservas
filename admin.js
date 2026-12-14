@@ -158,6 +158,28 @@ const liabilityByBooking =
     : { data: [], error: null };
   if (guaranteeRes.error) console.error('Error comprobando garantías:', guaranteeRes.error);
   const completedGuarantees = new Set((guaranteeRes.data || []).map(g => g.booking_id));
+  // Las reglas se calculan en Supabase. Si fallan, no mostramos
+  // la confirmación excepcional para evitar decisiones a ciegas.
+  const guaranteeRules = await Promise.all(bookings.map(async b => {
+    if (b.pass_id) return [b.id, false];
+    const serviceId = b.time_slots?.service_id;
+    const duration = Number(b.duration_minutes);
+    const count = Number(b.participant_count);
+    if (!serviceId || !Number.isInteger(duration) || duration <= 0 ||
+        !Number.isInteger(count) || count < 1) return [b.id, null];
+    const { data, error } = await db.rpc('get_stripe_guarantee', {
+      p_service_id: serviceId,
+      p_duration_minutes: duration,
+      p_participant_count: count
+    });
+    if (error) {
+      console.error('Error consultando regla de garantía:', b.id, error);
+      return [b.id, null];
+    }
+    const rule = Array.isArray(data) ? data[0] : data;
+    return [b.id, typeof rule?.requires_card === 'boolean' ? rule.requires_card : null];
+  }));
+  const requiresGuaranteeById = Object.fromEntries(guaranteeRules);
   adminBookings = bookings.map(b => ({
   ...b,
 
@@ -172,7 +194,8 @@ const liabilityByBooking =
   liabilityStatus:
     liabilityByBooking[b.id] || [],
   guaranteeCompleted: completedGuarantees.has(b.id),
-  guaranteeCheckFailed: Boolean(guaranteeRes.error)
+  guaranteeCheckFailed: Boolean(guaranteeRes.error),
+  requiresGuarantee: requiresGuaranteeById[b.id]
 }));
 }
 
@@ -578,7 +601,7 @@ if (b.status === 'pending') {
         Confirmar
       </button>
 
-      <button class="secondary" data-action="confirm-exception" data-id="${b.id}" type="button">Confirmar sin esperar garantía</button>
+      ${b.requiresGuarantee === true ? `<button class="secondary" data-action="confirm-exception" data-id="${b.id}" type="button">Confirmar sin esperar garantía</button>` : ''}
       <button
         class="danger"
         data-action="reject"
@@ -622,7 +645,7 @@ if (b.status === 'pending') {
       >
         💳 Generar / renovar enlace
       </button>
-      <button class="secondary" data-action="confirm-exception" data-id="${b.id}" type="button">Confirmar sin esperar garantía</button>
+      ${b.requiresGuarantee === true ? `<button class="secondary" data-action="confirm-exception" data-id="${b.id}" type="button">Confirmar sin esperar garantía</button>` : ''}
       <button class="danger" data-action="cancel" data-id="${b.id}" type="button">Cancelar reserva</button>
     </div>
   `;
@@ -2980,6 +3003,7 @@ const validation =
   if (!validation.allow) return;
 
   if (action === 'confirm-exception') {
+    if (booking.requiresGuarantee !== true) return toast('Esta reserva no requiere garantía o no se pudo comprobar. Utiliza Confirmar.');
     if (!['pending', 'pending_guarantee'].includes(booking.status)) {
       return toast('Esta reserva ya no está pendiente.');
     }
