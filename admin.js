@@ -151,13 +151,50 @@ const liabilityByBooking =
     participantsByBooking[p.booking_id].push(p);
   });
 
-  const guaranteeRes = bookingIds.length
-    ? await db.from('booking_payment_guarantees').select('booking_id')
-        .in('booking_id', bookingIds).eq('consent_accepted', true)
-        .not('stripe_payment_method_id', 'is', null)
-    : { data: [], error: null };
-  if (guaranteeRes.error) console.error('Error comprobando garantías:', guaranteeRes.error);
-  const completedGuarantees = new Set((guaranteeRes.data || []).map(g => g.booking_id));
+const guaranteeResults = await Promise.all(
+  bookingIds.map(async bookingId => {
+    const { data, error } = await db.rpc(
+      'admin_get_booking_payment_guarantee',
+      {
+        p_booking_id: bookingId
+      }
+    );
+
+    if (error) {
+      console.error(
+        'Error comprobando garantía:',
+        bookingId,
+        error
+      );
+
+      return {
+        bookingId,
+        completed: false,
+        error: true
+      };
+    }
+
+    return {
+      bookingId,
+      completed: Array.isArray(data)
+        ? data.length > 0
+        : Boolean(data),
+      error: false
+    };
+  })
+);
+
+const completedGuarantees = new Set(
+  guaranteeResults
+    .filter(result => result.completed)
+    .map(result => result.bookingId)
+);
+
+const guaranteeCheckFailedIds = new Set(
+  guaranteeResults
+    .filter(result => result.error)
+    .map(result => result.bookingId)
+);
   // Las reglas se calculan en Supabase. Si fallan, no mostramos
   // la confirmación excepcional para evitar decisiones a ciegas.
   const guaranteeRules = await Promise.all(bookings.map(async b => {
@@ -194,8 +231,8 @@ const liabilityByBooking =
   liabilityStatus:
     liabilityByBooking[b.id] || [],
   guaranteeCompleted: completedGuarantees.has(b.id),
-  guaranteeCheckFailed: Boolean(guaranteeRes.error),
-  requiresGuarantee: requiresGuaranteeById[b.id]
+guaranteeCheckFailed: guaranteeCheckFailedIds.has(b.id),
+requiresGuarantee: requiresGuaranteeById[b.id]
 }));
 }
 
