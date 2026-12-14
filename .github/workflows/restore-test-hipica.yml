@@ -109,6 +109,25 @@ jobs:
           docker exec hipica-restore-db pg_isready -U postgres
           docker exec hipica-restore-db psql -U postgres -d postgres \
             -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS btree_gist;"
+                   # Crear compatibilidad minima con Supabase Auth
+          # Solo en PostgreSQL temporal de pruebas.
+          docker exec -i hipica-restore-db \
+            psql -U postgres -d postgres \
+            -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE SCHEMA IF NOT EXISTS auth;
+
+          CREATE OR REPLACE FUNCTION auth.uid()
+          RETURNS uuid
+          LANGUAGE sql
+          STABLE
+          AS $$
+            SELECT NULLIF(
+              current_setting('request.jwt.claim.sub', true),
+              ''
+            )::uuid;
+          $$;
+          SQL
+
           # Pre-data and data are tested separately. Supabase-managed auth/storage
           # dependencies in post-data cannot be validated on plain PostgreSQL.
           docker run --rm --network hipica-restore-net \
