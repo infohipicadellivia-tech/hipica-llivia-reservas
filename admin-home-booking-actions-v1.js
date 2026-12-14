@@ -99,6 +99,7 @@
       const guarantee=(row.querySelector('.status')?.textContent||'').toLowerCase().includes('garantía');
       if (guarantee) {
         actions.appendChild(makeButton('Generar enlace de garantía','secondary','guarantee-link'));
+        actions.appendChild(makeButton('Confirmar sin esperar garantía','secondary','confirm-exception'));
       } else {
         actions.appendChild(makeButton('Confirmar','primary','confirm'));
         actions.appendChild(makeButton('Confirmar sin esperar garantía','secondary','confirm-exception'));
