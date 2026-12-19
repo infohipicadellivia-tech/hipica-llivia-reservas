@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-// HÍPICA DE LLÍVIA | Dashboard compartido V3.9
+// HÍPICA DE LLÍVIA | Dashboard compartido V3.10 · consulta segura de garantías
 // Agenda: grupos visibles, participantes plegados, garantía diferenciada.
 const ROLES=['staff','admin'];
 const EXCLUDED_ALERT_TYPES=['booking_confirmed','booking_created_confirmed','booking_reminder_24h'];
@@ -60,24 +60,44 @@ function bookingPaymentLabel(booking,payment,guaranteeRecorded){
  if(!payment)return {text:'Modalidad de pago sin comprobar',cls:'unknown'};
  if(payment.pass_id){const credits=Number(payment.credit_cost);return {text:Number.isFinite(credits)&&credits>0?`🎟️ Bono · ${credits.toLocaleString('es-ES')} crédito(s)`:'🎟️ Bono',cls:''};}
  if(payment.status==='pending_guarantee')return {text:'💳 Garantía pendiente',cls:'pending'};
- if(guaranteeRecorded===true)return {text:'💳 Garantía Stripe registrada',cls:''};
+ if(guaranteeRecorded===true)return {text:'💳 Registro de garantía Stripe existente (estado no verificado)',cls:''};
  if(guaranteeRecorded===null)return {text:'Modalidad de pago sin comprobar',cls:'unknown'};
  return {text:'💶 Pago en Hípica (sin confirmar cobro)',cls:''};
 }
-function bookingStatusLabel(booking,payment,guaranteed){if(booking.status==='pending_guarantee')return '🟠 Pendiente de garantía';if(booking.status==='pending')return '🟠 Pendiente de confirmación';if(booking.status==='confirmed'&&payment?.pass_id)return '✅ Confirmada';if(booking.status==='confirmed'&&guaranteed===true)return '✅ Confirmada con garantía';if(booking.status==='confirmed')return '✅ Confirmada';return safeHtml(booking.status||'Estado no disponible');}
+function bookingStatusLabel(booking,payment,guaranteed){if(booking.status==='pending_guarantee')return '🟠 Pendiente de garantía';if(booking.status==='pending')return '🟠 Pendiente de confirmación';if(booking.status==='confirmed'&&payment?.pass_id)return '✅ Confirmada';if(booking.status==='confirmed'&&guaranteed===true)return '✅ Confirmada · garantía registrada';if(booking.status==='confirmed')return '✅ Confirmada';return safeHtml(booking.status||'Estado no disponible');}
 function summarizeSession(groups){const totalParticipants=groups.reduce((s,g)=>s+g.participants,0),minorsKnown=groups.every(g=>g.minors!==null),totalMinors=minorsKnown?groups.reduce((s,g)=>s+g.minors,0):null,verified=groups.every(g=>g.covered!==null),totalCovered=verified?groups.reduce((s,g)=>s+g.covered,0):null;let status='complete',label='Consentimientos completos';if(groups.some(g=>g.status==='review')){status='review';label='Consentimientos pendientes de revisar';}else if(groups.some(g=>g.status==='unknown')){status='unknown';label='Consentimientos sin comprobar';}else if(groups.some(g=>g.status==='pending')){status='pending';label='Consentimientos pendientes';}return {totalParticipants,totalMinors,totalCovered,status,label};}
 async function loadTodayAgenda(){
  if(!allowed())return;const box=document.getElementById('staffHomeAgenda');if(!box)return;const todayKey=madridDateKey(new Date()),now=new Date(),from=new Date(now.getTime()-48*3600000),to=new Date(now.getTime()+48*3600000);
  try{
-  const {data,error}=await db.from('booking_schedule').select('*').in('status',['pending','confirmed']).gte('starts_at',from.toISOString()).lt('starts_at',to.toISOString()).order('starts_at',{ascending:true});if(error)throw error;if(!box.isConnected)return;
+  const {data,error}=await db.from('booking_schedule').select('*').in('status',['pending','pending_guarantee','confirmed']).gte('starts_at',from.toISOString()).lt('starts_at',to.toISOString()).order('starts_at',{ascending:true});if(error)throw error;if(!box.isConnected)return;
   const bookings=(data||[]).filter(b=>madridDateKey(b.starts_at)===todayKey);if(!bookings.length){box.innerHTML='<p class="muted">No hay actividades previstas para hoy.</p>';return;}
   const ids=[...new Set(bookings.map(b=>b.booking_id).filter(Boolean))];
-  const [paymentResult,guaranteeResult]=await Promise.all([db.from('bookings').select('id,pass_id,credit_cost,status').in('id',ids),db.from('booking_payment_guarantees').select('booking_id,consent_accepted,stripe_payment_method_id').in('booking_id',ids)]);
-  if(paymentResult.error)console.error('Error consultando modalidades:',paymentResult.error);if(guaranteeResult.error)console.error('Error consultando garantías:',guaranteeResult.error);
-  const payments=new Map((paymentResult.data||[]).map(x=>[x.id,x]));const guaranteed=new Set((guaranteeResult.data||[]).filter(x=>x.consent_accepted===true&&!!x.stripe_payment_method_id).map(x=>x.booking_id));const guaranteeKnown=!guaranteeResult.error;
+  // Garantías: nunca consultar booking_payment_guarantees desde el navegador.
+  // La RPC segura devuelve solo el identificador y los importes autorizados.
+  // Su existencia NO permite verificar el consentimiento ni el método de pago.
+  const [paymentResult,guaranteeResults]=await Promise.all([
+    db.from('bookings').select('id,pass_id,credit_cost,status').in('id',ids),
+    Promise.all(ids.map(async bookingId=>{
+      try {
+        const {data,error}=await db.rpc('admin_get_booking_payment_guarantee',{p_booking_id:bookingId});
+        if(error)console.error('Error consultando garantía:',bookingId,error);
+        return {bookingId,data,error};
+      } catch(error) {
+        console.error('Error consultando garantía:',bookingId,error);
+        return {bookingId,data:null,error};
+      }
+    }))
+  ]);
+  if(paymentResult.error)console.error('Error consultando modalidades:',paymentResult.error);
+  const payments=new Map((paymentResult.data||[]).map(x=>[x.id,x]));
+  // true = registro existente, false = sin registro, null = consulta fallida.
+  const guaranteeStatus=new Map(guaranteeResults.map(({bookingId,data,error})=>{
+    const row=Array.isArray(data)?data[0]:data;
+    return [bookingId,error?null:Boolean(row?.id)];
+  }));
   const [participantsResult,...consentResults]=await Promise.all([loadTodayParticipants(ids),...bookings.map(b=>loadBookingConsentStatus(b.booking_id))].map(async p=>{try{return await p;}catch(e){console.error(e);return null;}}));if(!box.isConnected)return;
   const participants=participantsResult||[];
-  const groups=bookings.map((b,i)=>{const payment=payments.get(b.booking_id),hasGuarantee=guaranteeKnown?guaranteed.has(b.booking_id):null;return {...summarizeBookingGroup(b,participants,consentResults[i]||{verified:false,rows:[]}),payment:bookingPaymentLabel(b,payment,hasGuarantee),visibleStatus:bookingStatusLabel(b,payment,hasGuarantee)};});
+  const groups=bookings.map((b,i)=>{const payment=payments.get(b.booking_id),hasGuarantee=guaranteeStatus.get(b.booking_id)??null;return {...summarizeBookingGroup(b,participants,consentResults[i]||{verified:false,rows:[]}),payment:bookingPaymentLabel(b,payment,hasGuarantee),visibleStatus:bookingStatusLabel(b,payment,hasGuarantee)};});
   const sessions=new Map();groups.forEach(g=>{const b=g.booking,serviceKey=b.service_id||b.service_name||'actividad',sessionKey=[serviceKey,b.starts_at].join('|');if(!sessions.has(sessionKey))sessions.set(sessionKey,{serviceName:b.service_name||'Actividad',startsAt:b.starts_at,duration:b.duration_minutes,groups:[]});sessions.get(sessionKey).groups.push(g);});
   box.innerHTML=[...sessions.values()].map(session=>{const summary=summarizeSession(session.groups),consentText=summary.totalCovered===null?'—':`${summary.totalCovered}/${summary.totalParticipants}`,icon=summary.status==='complete'?'🟢':summary.status==='unknown'?'⚪':'🟠';return `<article class="staff-agenda-session"><h4>${formatHour(session.startsAt)} · ${safeHtml(session.serviceName)}</h4><div class="staff-agenda-duration">${safeNumber(session.duration)?safeNumber(session.duration)+' minutos':''}</div><div class="staff-agenda-metrics"><div class="staff-agenda-metric"><strong>${summary.totalParticipants}</strong>Participantes</div><div class="staff-agenda-metric"><strong>${session.groups.length}</strong>Grupos</div><div class="staff-agenda-metric"><strong>${summary.totalMinors===null?'—':summary.totalMinors}</strong>Menores</div><div class="staff-agenda-metric"><strong>${consentText}</strong>Firmas</div></div><div class="staff-agenda-consents ${summary.status}">${icon} ${safeHtml(summary.label)}</div><div class="staff-agenda-groups">${session.groups.map(g=>`<div class="staff-agenda-group"><strong>${safeHtml(g.booking.client_name||'Cliente')}</strong><div class="muted">${safeHtml(g.visibleStatus)}</div><div class="muted">${g.participants} participante(s) · ${g.minors===null?'Menores sin comprobar':g.minors+' menor(es)'}</div><div class="staff-agenda-payment ${g.payment.cls}">${safeHtml(g.payment.text)}</div><div class="staff-agenda-consents ${g.status}">${safeHtml(g.label)}${g.covered!==null?' · '+g.covered+'/'+g.participants:''}</div>${g.participantRows.length?`<details class="staff-agenda-participants"><summary>Ver participantes (${g.participantRows.length})</summary><ul>${g.participantRows.map(p=>`<li>${safeHtml(p.full_name||'Participante')} · ${safeHtml(({none:'Sin experiencia',beginner:'Iniciación',intermediate:'Intermedio',advanced:'Avanzado'})[p.rider_level]||p.rider_level||'Nivel no informado')}${p.is_minor?` · Menor${p.age?' · '+safeNumber(p.age)+' años':''}`:''}</li>`).join('')}</ul></details>`:''}<button class="secondary" type="button" data-home-booking-detail="${safeHtml(g.booking.booking_id||'')}">Ver reserva</button></div>`).join('')}</div></article>`;}).join('');
   box.querySelectorAll('[data-home-booking-detail]').forEach(button=>button.onclick=()=>openBookingFromHome(button.dataset.homeBookingDetail));
@@ -86,57 +106,13 @@ async function loadTodayAgenda(){
 async function loadUnifiedAlerts(){
  if(!allowed())return;const box=document.getElementById('staffHomeAlerts'),summary=document.getElementById('staffHomeAlertSummary'),timeBox=document.getElementById('adminHomeTimeAlerts');if(!box||!summary)return;const adminMode=isAdmin();
  let operationalQuery=db.from('operational_alerts').select('id,title,message,created_at,audience,status,alert_type',{count:'exact'}).eq('status','pending').or(`alert_type.is.null,alert_type.not.in.(${EXCLUDED_ALERT_TYPES.join(',')})`).order('created_at',{ascending:false}).limit(3);
- if(!adminMode)operationalQuery=operationalQuery.eq('audience','internal');const requests=[operationalQuery];if(adminMode){requests.push(db.rpc('admin_get_missing_staff_time_records'));requests.push(db.rpc('admin_get_acknowledged_staff_time_alerts'));}
+ if(!adminMode)operationalQuery=operationalQuery.eq('audience','internal');const requests=[operationalQuery];if(adminMode)requests.push(db.rpc('admin_get_missing_staff_time_records'));
  const results=await Promise.allSettled(requests);let operationalCount=0,timeCount=0,operationalOk=false,timeOk=!adminMode;const op=results[0];
  if(op.status==='fulfilled'&&!op.value.error){operationalOk=true;const response=op.value,alerts=response.data||[];operationalCount=response.count??alerts.length;if(!box.isConnected)return;
   box.innerHTML=!alerts.length?'<p class="muted">✅ No hay avisos relevantes pendientes.</p>':alerts.map(a=>`<article class="home-booking"><div class="home-booking-title">${a.audience==='internal'?'🔒':'👤'} ${safeHtml(a.title||'Aviso')}</div><div class="muted">${safeHtml(a.message||'')}</div><div class="home-booking-date" style="margin-top:7px">${formatDateTime(a.created_at)}</div><span class="status pending">Pendiente</span><div class="admin-actions"><button class="ghost" type="button" data-home-alert-read="${safeHtml(a.id)}">✓ Marcar como leído</button></div></article>`).join('');
   box.querySelectorAll('[data-home-alert-read]').forEach(button=>button.onclick=async()=>{const id=button.dataset.homeAlertRead;if(!id)return;button.disabled=true;button.textContent='Marcando…';const {error}=await db.rpc('admin_set_alert_status',{p_alert_id:id,p_status:'handled'});if(error){console.error('Error marcando aviso:',error);button.disabled=false;button.textContent='✓ Marcar como leído';return notify('No se pudo marcar el aviso.');}notify('Aviso marcado como leído.');await loadUnifiedAlerts();});
  }else{console.error('Error cargando avisos:',op.status==='fulfilled'?op.value.error:op.reason);if(box.isConnected)box.textContent='No se pudieron consultar los avisos.';}
- if(adminMode&&timeBox){
-  const result=results[1], acknowledgedResult=results[2];
-  if(result?.status==='fulfilled'&&!result.value.error&&acknowledgedResult?.status==='fulfilled'&&!acknowledgedResult.value.error){
-   timeOk=true;
-   const acknowledged=new Set((acknowledgedResult.value.data||[]).map(a=>`${a.staff_user_id}|${a.work_date}|${a.issue_type}`));
-   const missing=(result.value.data||[]).filter(x=>!acknowledged.has(`${x.staff_user_id}|${x.work_date}|${x.issue_type}`));
-   timeCount=missing.length;
-   if(!timeBox.isConnected)return;
-   if(!missing.length){
-    timeBox.innerHTML='<p class="muted">✅ No hay avisos de jornadas pendientes de revisar. Las jornadas marcadas como leídas siguen pendientes de regularización.</p>';
-   }else{
-    const visible=missing.slice(0,3);
-    timeBox.innerHTML=`<div class="notice" style="margin-top:14px"><strong>🕒 ${timeCount} aviso(s) de jornada sin revisar</strong></div>${visible.map(x=>`<article class="home-booking"><div class="home-booking-title">⚠️ ${safeHtml(x.full_name||'Trabajador')}</div><div class="home-booking-date">📅 ${formatWorkDate(x.work_date)} · ${Math.round(safeNumber(x.expected_minutes))} minutos previstos</div><span class="status pending">${x.issue_type==='partial_absence'?'Permiso parcial sin registro':'Jornada sin registrar'}</span><div class="admin-actions"><button class="ghost" type="button" data-staff-time-alert-read="1" data-staff-user-id="${safeHtml(x.staff_user_id)}" data-work-date="${safeHtml(x.work_date)}" data-issue-type="${safeHtml(x.issue_type)}">✓ Marcar como leído</button></div></article>`).join('')}${timeCount>visible.length?`<p class="muted">Y ${timeCount-visible.length} aviso(s) más.</p>`:''}`;
-    timeBox.querySelectorAll('[data-staff-time-alert-read]').forEach(button=>{
-     button.onclick=async()=>{
-      if(!confirm('¿Marcar este aviso como leído? La jornada seguirá pendiente de registro.'))return;
-      button.disabled=true;
-      button.textContent='Marcando…';
-      const {error}=await db.rpc('admin_acknowledge_staff_time_alert',{
-       p_staff_user_id:button.dataset.staffUserId,
-       p_work_date:button.dataset.workDate,
-       p_issue_type:button.dataset.issueType
-      });
-      if(error){
-       console.error('Error marcando jornada como leída:',error);
-       button.disabled=false;
-       button.textContent='✓ Marcar como leído';
-       notify('No se pudo marcar la jornada como leída.');
-       return;
-      }
-      notify('Aviso marcado como leído. La jornada sigue pendiente de registro.');
-      await loadUnifiedAlerts();
-     };
-    });
-   }
-   const moreButton=document.getElementById('adminHomeTimeAlertsButton');
-   if(moreButton)moreButton.classList.toggle('hidden',!missing.length);
-  }else{
-   console.error('Error consultando jornadas o avisos leídos:',
-    result?.status==='fulfilled'?result.value.error:result?.reason,
-    acknowledgedResult?.status==='fulfilled'?acknowledgedResult.value.error:acknowledgedResult?.reason);
-   if(timeBox.isConnected)timeBox.textContent='No se pudieron consultar las jornadas pendientes o su estado de lectura.';
-  }
- }
-
+ if(adminMode&&timeBox){const result=results[1];if(result?.status==='fulfilled'&&!result.value.error){timeOk=true;const missing=result.value.data||[];timeCount=missing.length;if(!timeBox.isConnected)return;if(!missing.length)timeBox.innerHTML='<p class="muted">✅ No hay jornadas pendientes de registrar en el periodo consultado.</p>';else{const visible=missing.slice(0,3);timeBox.innerHTML=`<div class="notice" style="margin-top:14px"><strong>🕒 ${timeCount} jornada(s) sin registrar</strong></div>${visible.map(x=>`<article class="home-booking"><div class="home-booking-title">⚠️ ${safeHtml(x.full_name||'Trabajador')}</div><div class="home-booking-date">📅 ${formatWorkDate(x.work_date)} · ${Math.round(safeNumber(x.expected_minutes))} minutos previstos</div><span class="status pending">${x.issue_type==='partial_absence'?'Permiso parcial sin registro':'Jornada sin registrar'}</span></article>`).join('')}${timeCount>visible.length?`<p class="muted">Y ${timeCount-visible.length} jornada(s) más.</p>`:''}`;const button=document.getElementById('adminHomeTimeAlertsButton');if(button)button.classList.remove('hidden');}}else{console.error('Error consultando control horario:',result?.status==='fulfilled'?result.value.error:result?.reason);if(timeBox.isConnected)timeBox.textContent='No se pudieron consultar las jornadas pendientes.';}}
  if(!summary.isConnected)return;if(operationalOk&&timeOk){const total=operationalCount+timeCount;summary.innerHTML=total===0?'<strong>✅ Todo al día</strong><div>No hay avisos relevantes pendientes.</div>':`<strong>🔔 ${total} aviso(s) pendiente(s)</strong><div style="margin-top:6px">📩 ${operationalCount} aviso(s) operativos</div>${adminMode?`<div>🕒 ${timeCount} jornada(s) sin registrar</div>`:''}`;}else summary.innerHTML='<strong>⚠️ Consulta incompleta</strong><div>No se han podido comprobar todos los avisos.</div>';
 }
 async function loadStaffPendingBookings(){
