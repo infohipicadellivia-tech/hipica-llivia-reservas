@@ -1,81 +1,37 @@
 (() => {
   const LEVELS=[['none','Sin experiencia'],['beginner','Iniciación'],['intermediate','Intermedio'],['advanced','Avanzado']];
-  let flow={step:1,service:null,duration:null,count:1,participants:[],savedParticipants:[],phone:'',slots:[],slot:null,passes:[],passId:null,notes:''};
+  let flow={step:1,service:null,duration:null,count:1,participants:[],savedParticipants:[],phone:'',slots:[],slot:null,passes:[],passId:null,notes:'',unitPrice:null,priceError:null};
   const isCustomer=()=>state.profile?.role==='customer';
   const ROUTE_ID='27224e65-e695-4904-8fc4-5240fa1c2286';
-  function maxParticipants(){return flow.service?.id===ROUTE_ID?10:flow.service?.name==='Clase particular'?1:6;}
-  function reset(){flow={step:1,service:null,duration:null,count:1,participants:[],savedParticipants:[],phone:state.profile?.phone||'',slots:[],slot:null,passes:[],passId:null,notes:''}}
+  function isRoute(){return flow.service?.schedule_family==='routes';}
+  function limits(){const mode=flow.service?.booking_modality;if(mode==='ponyclub')return {min:2,max:4};if(mode==='private')return {min:1,max:3};return {min:1,max:flow.service?.id===ROUTE_ID?10:6};}
+  function maxParticipants(){return limits().max;}
+  function durationOptions(){const all=(flow.service?.service_durations||[]).map(d=>Number(d.duration_minutes)).filter(Number.isFinite).sort((a,b)=>a-b);return flow.service?.name==='Ruta privada'?all.filter(n=>n===60):all;}
+  function money(amount){return new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(amount);}
+  function totalPrice(){return Number.isFinite(flow.unitPrice)?flow.unitPrice*flow.count:null;}
+  function durationButtons(){const options=durationOptions();return isRoute()?`<div role="group" aria-label="Duración de la ruta" style="display:flex;gap:8px;flex-wrap:wrap">${options.map(n=>`<button type="button" class="${flow.duration===n?'primary':'secondary'}" data-duration="${n}" aria-pressed="${flow.duration===n}">${n===60?'1 h':n===90?'1 h 30':n===120?'2 h':n+' min'}</button>`).join('')}</div>`:`<p class="muted">Duración: ${flow.duration} minutos</p>`;}
+
+  function reset(){flow={step:1,service:null,duration:null,count:1,participants:[],savedParticipants:[],phone:state.profile?.phone||'',slots:[],slot:null,passes:[],passId:null,notes:'',unitPrice:null,priceError:null}}
   const oldRenderReserve=renderReserve;
   renderReserve=function(){if(!isCustomer())return oldRenderReserve();renderStep()};
   function renderStep(){
     if(flow.step===1){content.innerHTML=`<div class="progress">Paso 1 de 5 · Actividad</div>${state.services.map(s=>`<button class="service-card" data-s="${s.id}"><h3>${esc(s.name)}</h3><div class="muted">Edad mínima ${s.minimum_age||'-'} años</div></button>`).join('')}`;content.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>chooseService(b.dataset.s));return}
-    if(flow.step===2){content.innerHTML=`<button class="ghost" id="rBack">← Actividad</button><div class="progress">Paso 2 de 5 · Duración y participantes</div><h2>${esc(flow.service.name)}</h2><label>Duración<select id="rDuration">${flow.service.service_durations.map(d=>`<option value="${d.duration_minutes}">${d.duration_minutes===60?'1 h':d.duration_minutes===90?'1 h 30':d.duration_minutes===120?'2 h':d.duration_minutes+' min'}</option>`).join('')}</select></label><label>Nº participantes<input id="rCount" type="number" min="1" max="${maxParticipants()}" value="${flow.count}"></label>${flow.service.id===ROUTE_ID?'<p class="muted">Hasta 10 participantes si la ruta está libre; máximo 6 entre reservas compartidas. Se comprobará la disponibilidad.</p>':''}<div id="rPeople"></div><label>Teléfono de contacto *<input id="rPhone" type="tel" value="${esc(flow.phone||'')}"></label><button id="rNext" class="primary">Ver disponibilidad</button>`;$('#rBack').onclick=()=>{flow.step=1;renderStep()};$('#rCount').oninput=renderPeople;$('#rNext').onclick=loadAvailability;renderPeople();return}
+    if(flow.step===2){content.innerHTML=`<button class="ghost" id="rBack">← Actividad</button><div class="progress">Paso 2 de 5 · Participantes</div><h2>${esc(flow.service.name)}</h2>${durationButtons()}<label>Nº participantes<input id="rCount" type="number" min="${limits().min}" max="${maxParticipants()}" value="${flow.count}"></label>${flow.service.id===ROUTE_ID?'<p class="muted">Hasta 10 si la ruta está libre; máximo 6 en sesiones compartidas. Se comprobará la disponibilidad.</p>':''}<div id="rPeople"></div><label>Teléfono de contacto *<input id="rPhone" type="tel" value="${esc(flow.phone||'')}"></label><button id="rNext" class="primary">Ver disponibilidad</button>`;
+      $('#rBack').onclick=()=>{flow.step=1;renderStep()};$('#rCount').oninput=renderPeople;$('#rNext').onclick=loadAvailability;
+      content.querySelectorAll('[data-duration]').forEach(b=>b.onclick=()=>{flow.duration=Number(b.dataset.duration);renderStep()});renderPeople();return}
     if(flow.step===3){content.innerHTML=`<button class="ghost" id="rBack">← Datos</button><div class="progress">Paso 3 de 5 · Horario</div><h2>Disponibilidad</h2>${flow.slots.length?flow.slots.map(x=>`<button class="service-card" data-slot="${x.start.toISOString()}"><h3>${formatDate(x.start)} · ${formatHour(x.start)}</h3><div class="muted">${flow.duration} min</div></button>`).join(''):'<div class="card muted">No hay horarios compatibles en los próximos 60 días.</div>'}`;$('#rBack').onclick=()=>{flow.step=2;renderStep()};content.querySelectorAll('[data-slot]').forEach(b=>b.onclick=()=>chooseSlot(b.dataset.slot));return}
     if(flow.step===4){
-  const credits=Number(flow.duration)/60*flow.count;
-
-  content.innerHTML=`
-    <button class="ghost" id="rBack">← Horario</button>
-    <div class="progress">Paso 4 de 5 · Bono</div>
-    <h2>¿Cómo quieres reservar?</h2>
-
-    <button class="service-card ${!flow.passId?'selected':''}" data-pass="">
-      <h3>Actividad suelta</h3>
-      <div class="muted">No consume créditos</div>
-    </button>
-
-    ${flow.passes.map(p=>{
-      const saldo=Number(p.remaining_credits);
-      const saldoFinal=saldo-credits;
-
-      return `
-        <button class="service-card ${flow.passId===p.id?'selected':''}" data-pass="${p.id}">
-          <h3>${esc(p.name)}</h3>
-          <div><strong>Saldo de tu bono: ${saldo} créditos</strong></div>
-          <div class="muted">
-            Esta reserva consumirá ${credits} créditos ·
-            Después te quedarán ${saldoFinal} créditos
-          </div>
-        </button>
-      `;
-    }).join('')}
-
-    ${flow.passes.length ? `
-      <div class="notice" style="margin-top:16px">
-        <strong>¿Cómo se consumen los créditos?</strong>
-        <p>Los créditos se descuentan según la duración de la actividad y el número de participantes:</p>
-        <div>60 min → <strong>1 crédito por persona</strong></div>
-        <div>90 min → <strong>1,5 créditos por persona</strong></div>
-        <div>120 min → <strong>2 créditos por persona</strong></div>
-        <p class="muted" style="margin-bottom:0">
-          Ejemplo: una ruta de 90 minutos para 2 personas consume 3 créditos.
-        </p>
-      </div>
-    ` : ''}
-
-    <button id="rNext" class="primary">Continuar</button>
-  `;
-
-  $('#rBack').onclick=()=>{
-    flow.step=3;
-    renderStep();
-  };
-
-  content.querySelectorAll('[data-pass]').forEach(b=>
-    b.onclick=()=>{
-      flow.passId=b.dataset.pass||null;
-      renderStep();
+      const credits=Number(flow.duration)/60*flow.count;
+      const total=totalPrice();
+      content.innerHTML=`<button class="ghost" id="rBack">← Horario</button><div class="progress">Paso 4 de 5 · Bono</div><h2>¿Cómo quieres reservar?</h2>
+      <button class="service-card ${!flow.passId?'selected':''}" data-pass=""><h3>Actividad suelta</h3><div class="muted">${total===null?'Precio pendiente de confirmar':`Total para ${flow.count} participante(s): <strong>${money(total)}</strong>`}</div></button>
+      ${flow.passes.map(p=>{const saldo=Number(p.remaining_credits);return `<button class="service-card ${flow.passId===p.id?'selected':''}" data-pass="${p.id}"><h3>${esc(p.name)}</h3><div><strong>Saldo: ${saldo} créditos</strong></div><div class="muted">Consumirás ${credits} créditos · Te quedarán ${saldo-credits}</div></button>`}).join('')}
+      ${flow.passes.length?'<div class="notice">60 min: 1 crédito por persona · 90 min: 1,5 · 120 min: 2.</div>':''}
+      <button id="rNext" class="primary">Continuar</button>`;
+      $('#rBack').onclick=()=>{flow.step=3;renderStep()};content.querySelectorAll('[data-pass]').forEach(b=>b.onclick=()=>{flow.passId=b.dataset.pass||null;renderStep()});
+      $('#rNext').onclick=()=>{if(!flow.passId&&totalPrice()===null)return toast('No hay una tarifa confirmada para esta actividad. Contacta con la Hípica.');flow.step=5;renderStep()};return;
     }
-  );
-
-  $('#rNext').onclick=()=>{
-    flow.step=5;
-    renderStep();
-  };
-
-  return;
-}
-    const credits=flow.passId?(Number(flow.duration)/60*flow.count):0,pass=flow.passes.find(p=>p.id===flow.passId);content.innerHTML=`<button class="ghost" id="rBack">← Bono</button><div class="progress">Paso 5 de 5 · Confirmar</div><article class="card"><h2>Tu solicitud</h2><p><strong>${esc(flow.service.name)}</strong></p><p>${formatDate(flow.slot)} · ${formatHour(flow.slot)} · ${flow.duration} min</p><p>${flow.count} participante(s) · Tel. ${esc(flow.phone)}</p><p>${pass?`Bono: ${esc(pass.name)} · Esta reserva consumirá ${credits} créditos · Saldo después de realizar la actividad: ${Number(pass.remaining_credits)-credits} créditos`:'Actividad suelta · sin consumo de bono'}</p></article><label>Observaciones<textarea id="rNotes" rows="3"></textarea></label><div class="notice">   ${     flow.passId       ? 'La solicitud quedará pendiente de confirmación. El bono no se descontará hasta realizar la actividad.'       : 'La solicitud quedará pendiente de confirmación.'   }<button id="rSubmit" class="primary">Solicitar reserva</button>`;$('#rBack').onclick=()=>{flow.step=4;renderStep()};$('#rSubmit').onclick=submit;
+    const credits=flow.passId?(Number(flow.duration)/60*flow.count):0,pass=flow.passes.find(p=>p.id===flow.passId);content.innerHTML=`<button class="ghost" id="rBack">← Bono</button><div class="progress">Paso 5 de 5 · Confirmar</div><article class="card"><h2>Tu solicitud</h2><p><strong>${esc(flow.service.name)}</strong></p><p>${formatDate(flow.slot)} · ${formatHour(flow.slot)} · ${flow.duration} min</p><p>${flow.count} participante(s) · Tel. ${esc(flow.phone)}</p><p>${pass?`Bono: ${esc(pass.name)} · Esta reserva consumirá ${credits} créditos · Saldo después de realizar la actividad: ${Number(pass.remaining_credits)-credits} créditos`:`Actividad suelta · Total: ${totalPrice()===null?'Precio pendiente':money(totalPrice())}`}</p></article><label>Observaciones<textarea id="rNotes" rows="3"></textarea></label><div class="notice">   ${     flow.passId       ? 'La solicitud quedará pendiente de confirmación. El bono no se descontará hasta realizar la actividad.'       : 'La solicitud quedará pendiente de confirmación.'   }<button id="rSubmit" class="primary">Solicitar reserva</button>`;$('#rBack').onclick=()=>{flow.step=4;renderStep()};$('#rSubmit').onclick=submit;
   }
  async function chooseService(id) {
   const [
@@ -129,13 +85,14 @@
     serviceResult.data
       .duration_minutes;
 
+  flow.duration=durationOptions()[0]||flow.duration;
+  flow.count=limits().min;
   flow.step = 2;
-
   renderStep();
-} 
+}
 function renderPeople() {
   const n = Math.max(
-    1,
+    limits().min,
     Math.min(
       maxParticipants(),
       Number($('#rCount').value || 1)
@@ -401,6 +358,12 @@ function renderPeople() {
         birthInput.disabled = true;
         levelInput.disabled = true;
       };
+      // Precarga la primera ficha habitual (y fichas distintas en Poni Club).
+      const idx=Number(select.dataset.rSaved);
+      const preferred=flow.savedParticipants[idx]||null;
+      if(preferred&&(idx===0||flow.service?.booking_modality==='ponyclub')){
+        select.value=preferred.id;select.onchange();
+      }
     });
 }
   function collectPeople() {
@@ -485,10 +448,8 @@ function renderPeople() {
   );
 }
   async function loadAvailability() {
-  if(flow.count>maxParticipants() || flow.count<1)return toast('Número de participantes no permitido para esta actividad.');
-  flow.duration = Number(
-    $('#rDuration').value
-  );
+  if(flow.count>maxParticipants() || flow.count<limits().min)return toast('Número de participantes no permitido para esta actividad.');
+  flow.duration=Number(flow.duration);
 
   flow.phone =
     $('#rPhone').value.trim();
@@ -566,6 +527,7 @@ if (
     periods,
     exceptions,
     overrides,
+    serviceFamilies,
   ] = await Promise.all([
     db
       .from('schedule_rules')
@@ -607,21 +569,22 @@ if (
         end
           .toISOString()
           .slice(0, 10)
-      )
+      ),
+    db.from('services').select('id,schedule_family')
   ]);
 
   if (
     rules.error ||
     periods.error ||
     exceptions.error ||
-    overrides.error 
+    overrides.error || serviceFamilies.error
       ) {
     console.error(
       'Error cargando disponibilidad:',
       rules.error ||
         periods.error ||
         exceptions.error ||
-        overrides.error 
+        overrides.error || serviceFamilies.error
        
     );
 
@@ -630,6 +593,7 @@ if (
     );
   }
 
+  const familyById=new Map((serviceFamilies.data||[]).map(x=>[x.id,x.schedule_family]));
   flow.slots = [];
 
   // -----------------------------
@@ -735,12 +699,8 @@ if (
         override?.service_id ||
         rule.preferred_service_id;
 
-      if (
-        serviceId !==
-        flow.service.id
-      ) {
-        continue;
-      }
+      if(override){if(serviceId!==flow.service.id)continue;}
+      else if(serviceId!==flow.service.id && familyById.get(serviceId)!==flow.service.schedule_family)continue;
 
       // -----------------------------
       // Excepciones de calendario
@@ -969,6 +929,18 @@ if (
     return toast('No se pudieron cargar tus bonos.');
   }
 
+  const priceResult=await db.rpc('get_web_booking_price',{
+    p_service_id:flow.service.id,
+    p_duration_minutes:Number(flow.duration),
+    p_participant_count:Number(flow.count)
+  });
+  flow.unitPrice=null;flow.priceError=null;
+  if(priceResult.error){console.error('Tarifas:',priceResult.error);flow.priceError=priceResult.error.message;}
+  else {
+    const quote=Array.isArray(priceResult.data)?priceResult.data[0]:priceResult.data;
+    const price=Number(quote?.price_per_person);
+    if(quote&&quote.currency==='EUR'&&Number.isFinite(price)&&price>=0)flow.unitPrice=price;
+  }
   const creditCost =
     (Number(flow.duration) / 60) * Number(flow.count);
 
@@ -1160,6 +1132,7 @@ if (availabilityData !== true) {
       Si hay bono seleccionado no necesitamos Stripe.
     */
     if (!flow.passId) {
+      if(totalPrice()===null)throw new Error('PRICE_NOT_AVAILABLE');
       if (
         !window.HipicaStripeGuarantee ||
         typeof window.HipicaStripeGuarantee.prepare !==
@@ -1274,7 +1247,8 @@ if (availabilityData !== true) {
       el formulario de Stripe, no mostramos
       un error técnico.
     */
-    if (
+    if(message==='PRICE_NOT_AVAILABLE'){toast('No hay una tarifa confirmada para esta actividad. Contacta con la Hípica.');}
+    else if (
       message ===
       'STRIPE_GUARANTEE_CANCELLED'
     ) {
