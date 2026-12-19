@@ -9,7 +9,7 @@
   function durationOptions(){const all=(flow.service?.service_durations||[]).map(d=>Number(d.duration_minutes)).filter(Number.isFinite).sort((a,b)=>a-b);return flow.service?.name==='Ruta privada'?all.filter(n=>n===60):all;}
   function money(amount){return new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(amount);}
   function totalPrice(){return Number.isFinite(flow.unitPrice)?flow.unitPrice*flow.count:null;}
-  function durationButtons(){const options=durationOptions();return isRoute()?`<div role="group" aria-label="Duración de la ruta" style="display:flex;gap:8px;flex-wrap:wrap">${options.map(n=>`<button type="button" class="${flow.duration===n?'primary':'secondary'}" data-duration="${n}" aria-pressed="${flow.duration===n}">${n===60?'1 h':n===90?'1 h 30':n===120?'2 h':n+' min'}</button>`).join('')}</div>`:`<p class="muted">Duración: ${flow.duration} minutos</p>`;}
+  function durationButtons(){const options=durationOptions();return isRoute()?`<div role="group" aria-label="Duración de la ruta" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">${options.map(n=>`<button type="button" class="${flow.duration===n?'primary':'secondary'}" data-duration="${n}" aria-pressed="${flow.duration===n}" style="width:100%;min-width:0;min-height:48px;margin:0;padding:10px 4px">${n===60?'1 h':n===90?'1 h 30':n===120?'2 h':n+' min'}</button>`).join('')}</div>`:`<p class="muted">Duración: ${flow.duration} minutos</p>`;}
 
   function reset(){flow={step:1,service:null,duration:null,count:1,participants:[],savedParticipants:[],phone:state.profile?.phone||'',slots:[],slot:null,passes:[],passId:null,notes:'',unitPrice:null,priceError:null}}
   const oldRenderReserve=renderReserve;
