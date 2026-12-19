@@ -1,6 +1,6 @@
 (() => {
   const LEVELS=[['none','Sin experiencia'],['beginner','Iniciación'],['intermediate','Intermedio'],['advanced','Avanzado']];
-  let services=[],customers=[],passes=[],calendarContext=null;
+  let services=[],customers=[],passes=[],calendarContext=null,savedParticipants=[];
   const isStaff=()=>state.profile&&['staff','admin'].includes(state.profile.role);
 
   function install(){
@@ -46,7 +46,7 @@
     $('#pbBack').onclick=()=>prefill&&typeof window.reopenAdminCalendar==='function'?window.reopenAdminCalendar(prefill.calendarMode||'today'):setView('admin');
     $('#existingTab').onclick=()=>toggleCustomerMode(false);$('#newTab').onclick=()=>toggleCustomerMode(true);
     $('#createCustomer').onclick=createCustomer;$('#pbCustomer').onchange=customerChanged;
-    $('#pbService').onchange=serviceChanged;$('#pbCount').oninput=participants;$('#pbCreate').onclick=createBooking;
+    $('#pbService').onchange=serviceChanged;$('#pbCount').oninput=participants;$('#pbDate').onchange=()=>{for(const x of document.querySelectorAll('[data-p-birth]'))x.dispatchEvent(new Event('change'));};$('#pbCreate').onclick=createBooking;
     participants();
 
     if(prefill){
@@ -81,11 +81,17 @@
   }
 
   async function customerChanged(e){
-    const c=customers.find(x=>x.id===e.target.value);$('#pbPhone').value=c?.phone||'';prefillFirstParticipant(c?.full_name||'');passes=[];
+    const c=customers.find(x=>x.id===e.target.value);$('#pbPhone').value=c?.phone||'';passes=[];savedParticipants=[];$('#pbParticipants').innerHTML='';participants();
     if(!c){$('#pbPass').innerHTML='<option value="">Sin bono</option>';return;}
     const r=await db.from('passes').select('*,pass_services(service_id)').eq('client_id',c.id).eq('status','active');
-    if(r.error){console.error(r.error);$('#pbPass').innerHTML='<option value="">Sin bono</option>';return;}
+    if(r.error){console.error(r.error);$('#pbPass').innerHTML='<option value="">Sin bono</option>';}
     passes=r.data||[];refreshPassOptions();
+    const selectedId=c.id;
+    const people=await db.rpc('admin_get_customer_participants',{p_client_id:selectedId});
+    if($('#pbCustomer')?.value!==selectedId)return;
+    if(people.error){console.error('No se pudieron cargar participantes:',people.error);toast('No se pudieron cargar participantes habituales.');return;}
+    savedParticipants=people.data||[];
+    participants();
   }
 
   function serviceChanged(e){
@@ -157,10 +163,86 @@
   }
 }
 
+  function limitsForService(){
+    const selected=services.find(x=>x.id===$('#pbService')?.value);
+    if(selected?.name==='Poni Club')return {min:2,max:4,minorOnly:true};
+    if(selected?.booking_modality==='private')return {min:1,max:3,minorOnly:false};
+    return {min:1,max:20,minorOnly:false};
+  }
   function participants(){
-    const n=Math.max(1,Math.min(20,Number($('#pbCount')?.value||1))),box=$('#pbParticipants');if(!box)return;
-    box.innerHTML=Array.from({length:n},(_,i)=>`<div class="card"><h3>Participante ${i+1}</h3><label>Nombre *<input data-p-name="${i}"></label><label><input style="width:auto" type="checkbox" data-p-minor="${i}"> Menor</label><label>Edad si es menor<input type="number" min="1" max="17" data-p-age="${i}"></label><label>Nivel<select data-p-level="${i}">${LEVELS.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label></div>`).join('');
-    const selected=customers.find(x=>x.id===$('#pbCustomer')?.value);if(selected)prefillFirstParticipant(selected.full_name);
+    const box=$('#pbParticipants');if(!box)return;
+    const limits=limitsForService(),input=$('#pbCount');
+    input.min=String(limits.min);input.max=String(limits.max);
+    let n=Number(input.value);
+    if(!Number.isInteger(n))n=limits.min;
+    n=Math.max(limits.min,Math.min(limits.max,n));input.value=String(n);
+    const previous=Array.from(box.querySelectorAll('[data-p-name]')).map((_,i)=>({
+      id:box.querySelector(`[data-p-saved="${i}"]`)?.value||'',
+      name:box.querySelector(`[data-p-name="${i}"]`)?.value||'',
+      minor:box.querySelector(`[data-p-minor="${i}"]`)?.checked||false,
+      birth:box.querySelector(`[data-p-birth="${i}"]`)?.value||'',
+      age:box.querySelector(`[data-p-age="${i}"]`)?.value||'',
+      level:box.querySelector(`[data-p-level="${i}"]`)?.value||'none'
+    }));
+    const options=savedParticipants.map(p=>`<option value="${esc(p.id)}">${esc(p.full_name)}</option>`).join('');
+    box.innerHTML=Array.from({length:n},(_,i)=>`<div class="card"><h3>Participante ${i+1}</h3>
+      <label>Participante habitual<select data-p-saved="${i}"><option value="">+ Nuevo participante</option>${options}</select></label>
+      <label>Nombre *<input data-p-name="${i}"></label>
+      <label><input style="width:auto" type="checkbox" data-p-minor="${i}" ${limits.minorOnly?'checked disabled':''}> Menor</label>
+      <label>Fecha de nacimiento del menor<input type="date" data-p-birth="${i}"></label>
+      <label>Edad (calculada para la actividad)<input type="number" min="0" max="120" data-p-age="${i}" readonly></label>
+      <label>Nivel<select data-p-level="${i}">${LEVELS.map(([v,l])=>`<option value="${v}">${l}</option>`).join('')}</select></label>
+      <button class="secondary" type="button" data-p-save="${i}">Guardar como participante habitual</button></div>`).join('');
+    for(let i=0;i<n;i++){
+      const saved=box.querySelector(`[data-p-saved="${i}"]`),name=box.querySelector(`[data-p-name="${i}"]`),minor=box.querySelector(`[data-p-minor="${i}"]`),birth=box.querySelector(`[data-p-birth="${i}"]`),age=box.querySelector(`[data-p-age="${i}"]`),level=box.querySelector(`[data-p-level="${i}"]`);
+      const refreshAge=()=>{const calculated=minor.checked&&birth.value?ageAtDate(birth.value,$('#pbDate')?.value):null;age.value=calculated===null?'':String(calculated);birth.disabled=!minor.checked||Boolean(saved.value);};
+      const selectSaved=()=>{
+        const person=savedParticipants.find(p=>p.id===saved.value);
+        if(person){name.value=person.full_name||'';minor.checked=Boolean(person.is_minor);birth.value=person.birth_date||'';level.value=person.rider_level||'none';}
+        else if(saved.value===''){name.value='';minor.checked=limits.minorOnly;birth.value='';level.value='none';}
+        name.disabled=Boolean(person);minor.disabled=Boolean(person)||limits.minorOnly;level.disabled=Boolean(person);
+        refreshAge();
+      };
+      saved.onchange=selectSaved;minor.onchange=refreshAge;birth.onchange=refreshAge;
+      box.querySelector(`[data-p-save="${i}"]`).onclick=()=>saveHabitualParticipant(i);
+      const old=previous[i];
+      if(old){saved.value=old.id; if(old.id)selectSaved();else{name.value=old.name;minor.checked=limits.minorOnly||old.minor;birth.value=old.birth;level.value=old.level;refreshAge();}}
+      else refreshAge();
+    }
+    if(!previous.length&&!limits.minorOnly){const c=customers.find(x=>x.id===$('#pbCustomer')?.value);if(c)prefillFirstParticipant(c.full_name);}
+  }
+  async function saveHabitualParticipant(index){
+    const customerId=$('#pbCustomer')?.value;
+    const existingId=document.querySelector(`[data-p-saved="${index}"]`)?.value||null;
+    const fullName=document.querySelector(`[data-p-name="${index}"]`)?.value.trim();
+    const birthDate=document.querySelector(`[data-p-birth="${index}"]`)?.value||null;
+    const isMinor=document.querySelector(`[data-p-minor="${index}"]`)?.checked||false;
+    const level=document.querySelector(`[data-p-level="${index}"]`)?.value||'none';
+    if(!customerId||!fullName)return toast('Selecciona un cliente e indica el nombre.');
+    if(isMinor&&!birthDate)return toast('La fecha de nacimiento es obligatoria para menores.');
+    if(existingId)return toast('El participante ya tiene ficha habitual. Para modificarla, utiliza la ficha de cliente.');
+    if(!confirm(`¿Crear la ficha habitual de ${fullName} para el cliente seleccionado?`))return;
+    const button=document.querySelector(`[data-p-save="${index}"]`);button.disabled=true;
+    const {data,error}=await db.rpc('admin_upsert_customer_participant',{
+      p_client_id:customerId,p_participant_id:null,p_full_name:fullName,
+      p_birth_date:birthDate,p_is_minor:isMinor,p_rider_level:level,p_notes:null
+    });
+    button.disabled=false;
+    if(error){console.error('Error guardando participante habitual:',error);return toast('No se pudo crear la ficha habitual.');}
+    const saved=Array.isArray(data)?data[0]:data;
+    if(!saved?.id)return toast('La función no devolvió el identificador del participante.');
+    savedParticipants.push(saved);
+    const dropdown=document.querySelector(`[data-p-saved="${index}"]`);
+    const all=Array.from(document.querySelectorAll('[data-p-saved]'));
+    for(const el of all){const opt=document.createElement('option');opt.value=saved.id;opt.textContent=saved.full_name;el.appendChild(opt);}
+    dropdown.value=saved.id;dropdown.dispatchEvent(new Event('change'));
+    toast('Participante habitual creado.');
+  }
+  function ageAtDate(birthDate,activityDate){
+    const b=birthDate?.split('-').map(Number),d=activityDate?.split('-').map(Number);
+    if(!b||b.length!==3||!d||d.length!==3||!d[0])return null;
+    const age=d[0]-b[0]-(d[1]<b[1]||(d[1]===b[1]&&d[2]<b[2])?1:0);
+    return age>=0&&age<=120?age:null;
   }
 
  async function createBooking() {
@@ -204,42 +286,21 @@
     );
   }
 
-  const participants =
-    Array.from(
-      { length: count },
-      (_, index) => ({
-        full_name:
-          document
-            .querySelector(
-              `[data-p-name="${index}"]`
-            )
-            .value
-            .trim(),
-
-        is_minor:
-          document
-            .querySelector(
-              `[data-p-minor="${index}"]`
-            )
-            .checked,
-
-        age:
-          document
-            .querySelector(
-              `[data-p-age="${index}"]`
-            )
-            .value || null,
-
-        rider_level:
-          document
-            .querySelector(
-              `[data-p-level="${index}"]`
-            )
-            .value,
-
-        notes: null,
-      })
-    );
+  const limits=limitsForService();
+  if(!Number.isInteger(count)||count<limits.min||count>limits.max)return toast(`Esta actividad admite entre ${limits.min} y ${limits.max} participantes.`);
+  const participants=Array.from({length:count},(_,index)=>{
+    const id=document.querySelector(`[data-p-saved="${index}"]`)?.value||null;
+    const birth=document.querySelector(`[data-p-birth="${index}"]`)?.value||null;
+    const minor=document.querySelector(`[data-p-minor="${index}"]`).checked;
+    const age=minor?ageAtDate(birth,date):null;
+    return {customer_participant_id:id,full_name:document.querySelector(`[data-p-name="${index}"]`).value.trim(),
+      is_minor:minor,birth_date:birth,age,rider_level:document.querySelector(`[data-p-level="${index}"]`).value,notes:null};
+  });
+  const ids=participants.map(p=>p.customer_participant_id).filter(Boolean);
+  if(new Set(ids).size!==ids.length)return toast('No puedes seleccionar dos veces el mismo participante habitual.');
+  if(participants.some(p=>p.is_minor&&(!p.birth_date||p.age===null)))return toast('Indica una fecha de nacimiento válida para cada menor.');
+  if(limits.minorOnly&&participants.some(p=>!p.is_minor||p.age<4||p.age>7))return toast('Poni Club requiere niños de 4 a 7 años el día de la actividad.');
+  if(limits.minorOnly&&participants.some(p=>!p.customer_participant_id))return toast('Antes de reservar Poni Club, guarda la ficha habitual de cada niño.');
 
   if (
     participants.some(
@@ -394,28 +455,25 @@
     }
   }
 
-  /*
-    Comprobar capacidad.
-  */
-  if (
-    typeof window
-      .checkAdminCapacityBeforeCreate ===
-    'function'
-  ) {
-   const capacityCheck =
-  await window.checkAdminCapacityBeforeCreate(
-    service,
-    startAt.toISOString(),
-    duration,
-    count,
-    participants.map(
-      item => item.rider_level
-    )
-  );
-
-    if (!capacityCheck.allow) {
-      return;
-    }
+  // La validación decisiva de capacidad y exclusividad se realiza en V2.
+  // El diálogo previo es solo informativo; no sustituye la comprobación del servidor.
+  let allowCapacityException=false,capacityExceptionReason=null;
+  let previewData=null;
+  if(typeof window.checkAdminCapacityBeforeCreate==='function'){
+    const preview=await window.checkAdminCapacityBeforeCreate(service,startAt.toISOString(),duration,count,participants.map(p=>p.rider_level));
+    if(!preview.allow)return;
+    previewData=preview.data||null;
+  }else return toast('No se ha cargado la comprobación administrativa de aforo.');
+  const selectedServiceForCapacity=services.find(s=>s.id===service);
+  const isNormal=selectedServiceForCapacity?.booking_modality==='normal';
+  const current=Number(previewData?.current||0);
+  const recommended=Number(previewData?.capacity||selectedServiceForCapacity?.recommended_capacity||0);
+  const isNormalRoute=selectedServiceForCapacity?.name==='Paseo a caballo';
+  const limit=isNormalRoute&&current===0?10:recommended;
+  if(isNormal&&limit>0&&current+count>limit){
+    capacityExceptionReason=prompt('Se supera el aforo permitido. Motivo obligatorio de la excepción:')?.trim()||null;
+    if(!capacityExceptionReason)return toast('Debes indicar el motivo de la excepción.');
+    allowCapacityException=true;
   }
 
   const selectedCustomer =
@@ -437,7 +495,7 @@
     data: createdBookingData,
     error: createError,
   } = await db.rpc(
-    'admin_create_booking',
+    'admin_create_booking_v2',
     {
       p_customer_id:
         customer,
@@ -470,6 +528,8 @@
 
       p_booking_source:
         source,
+      p_allow_capacity_exception:allowCapacityException,
+      p_capacity_exception_reason:capacityExceptionReason,
     }
   );
 
@@ -552,16 +612,7 @@ return toast(
     !pass &&
     guaranteeCalculation
       ?.requires_card === true;
-   console.log(
-  'STRIPE PHONE GUARANTEE',
-  {
-    pass,
-    guaranteeCalculation,
-    requiresGuarantee,
-    bookingId,
-    createdBookingData
-  }
-);
+
 
   let guaranteeUrl = null;
 
