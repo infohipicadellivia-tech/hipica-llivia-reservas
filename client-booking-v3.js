@@ -108,7 +108,7 @@ function renderPeople() {
   const box = $('#rPeople');
 
   const savedOptions =
-    flow.savedParticipants
+    (flow.service?.booking_modality==='ponyclub'?flow.savedParticipants.filter(p=>p.is_minor&&p.birth_date):flow.savedParticipants)
       .map(person => `
         <option value="${person.id}">
           ${esc(person.full_name)}
@@ -153,6 +153,7 @@ function renderPeople() {
               data-r-name="${i}"
               value="${
                 i === 0 &&
+                flow.service?.booking_modality!=='ponyclub' &&
                 !flow.savedParticipants.length
                   ? esc(
                       state.profile
@@ -168,6 +169,7 @@ function renderPeople() {
               style="width:auto"
               type="checkbox"
               data-r-minor="${i}"
+              ${flow.service?.booking_modality==='ponyclub'?'checked disabled':''}
             >
             Menor
           </label>
@@ -235,6 +237,10 @@ function renderPeople() {
         }
       };
 
+      if (flow.service?.booking_modality === 'ponyclub') {
+        minorInput.checked = true;
+        minorInput.disabled = true;
+      }
       minorInput.onchange();
     });
 
@@ -291,19 +297,25 @@ function renderPeople() {
         */
         if (!person) {
           nameInput.value = '';
-          minorInput.checked = false;
+          minorInput.checked = flow.service?.booking_modality==='ponyclub';
           birthInput.value = '';
           ageInput.value = '';
           levelInput.value = 'none';
 
           nameInput.disabled = false;
-          minorInput.disabled = false;
-          birthInput.disabled = true;
+          minorInput.disabled = flow.service?.booking_modality==='ponyclub';
+          birthInput.disabled = flow.service?.booking_modality!=='ponyclub';
           levelInput.disabled = false;
 
           return;
         }
 
+        if (flow.service?.booking_modality === 'ponyclub' &&
+            (!person.is_minor || !person.birth_date)) {
+          select.value = '';
+          select.onchange();
+          return;
+        }
         nameInput.value =
           person.full_name || '';
 
@@ -866,7 +878,9 @@ if (
   flow.slot = new Date(iso);
   const date=activityDate();
   flow.participants=flow.participants.map(p=>({...p,age:p.is_minor&&p.birth_date?ageOn(p.birth_date,date):null}));
-  if(flow.service.booking_modality==='ponyclub'&&flow.participants.some(p=>!p.is_minor||!p.customer_participant_id))return toast('Poni Club requiere fichas habituales de niños para todos los participantes.');
+  if(flow.service.booking_modality==='ponyclub'&&flow.participants.some(p=>!p.is_minor||!p.birth_date||!p.full_name))return toast('Indica el nombre y fecha de nacimiento de cada niño.');
+  const savedIds=flow.participants.map(p=>p.customer_participant_id).filter(Boolean);
+  if(new Set(savedIds).size!==savedIds.length)return toast('No puedes seleccionar dos veces al mismo participante.');
   if(flow.participants.some(p=>p.is_minor&&(p.age===null||p.age<Number(flow.service.minimum_age||0)||(flow.service.maximum_age!=null&&p.age>Number(flow.service.maximum_age)))))return toast('Algún participante no cumple las edades permitidas en la fecha seleccionada.');
 
   const c = await db
@@ -975,64 +989,42 @@ async function submit() {
 btn.textContent =
   'Preparando participantes…';
 
-for (
-  const participant of
-    flow.participants
-) {
-  if (
-    participant
-      .customer_participant_id
-  ) {
-    continue;
+const normalizeName = value => String(value||'').normalize('NFD')
+  .replace(/[\u0300-\u036f]/g,'').trim().replace(/\s+/g,' ').toLowerCase();
+const {data:existingRows,error:existingError}=await db.rpc('get_my_customer_participants');
+if(existingError)throw new Error('PARTICIPANTS_LOOKUP_FAILED');
+const known=[...(existingRows||[])];
+const selectedIds=new Set();
+for(const participant of flow.participants){
+  if(flow.service?.booking_modality==='ponyclub'){
+    if(!participant.is_minor||!participant.birth_date||participant.age===null||participant.age<4||participant.age>7)
+      throw new Error('PONYCLUB_AGE_NOT_ALLOWED');
   }
-
-  const {
-    data: savedParticipant,
-    error: saveParticipantError
-  } = await db.rpc(
-    'upsert_my_customer_participant',
-    {
-      p_participant_id:
-        null,
-
-      p_full_name:
-        participant.full_name,
-
-      p_birth_date:
-        participant.birth_date,
-
-      p_is_minor:
-        participant.is_minor,
-
-      p_rider_level:
-        participant.rider_level,
-
-      p_notes:
-        participant.notes
+  if(!participant.customer_participant_id){
+    const matches=known.filter(p=>normalizeName(p.full_name)===normalizeName(participant.full_name));
+    const exact=matches.filter(p=>p.birth_date===participant.birth_date&&Boolean(p.is_minor)===Boolean(participant.is_minor));
+    if(exact.length===1){
+      participant.customer_participant_id=exact[0].id;
+    }else if(exact.length>1||matches.some(p=>!p.birth_date||!participant.birth_date)){
+      throw new Error('PARTICIPANT_IDENTITY_REVIEW_REQUIRED');
+    }else{
+      const {data,error}=await db.rpc('upsert_my_customer_participant',{
+        p_participant_id:null,p_full_name:participant.full_name,p_birth_date:participant.birth_date,
+        p_is_minor:participant.is_minor,p_rider_level:participant.rider_level,p_notes:participant.notes
+      });
+      if(error){
+        if(error.message?.includes('PARTICIPANT_ALREADY_EXISTS'))throw new Error('PARTICIPANT_IDENTITY_REVIEW_REQUIRED');
+        console.error('Error creando participante:',error);
+        throw new Error('PARTICIPANT_CREATE_FAILED');
+      }
+      const created=Array.isArray(data)?data[0]:data;
+      if(!created?.id)throw new Error('PARTICIPANT_CREATE_FAILED');
+      participant.customer_participant_id=created.id;
+      known.push(created);
     }
-  );
-
-  if (saveParticipantError) {
-    console.error(
-      'Error creando participante habitual:',
-      saveParticipantError
-    );
-
-    throw new Error(
-      saveParticipantError.message ||
-      'PARTICIPANT_CREATE_FAILED'
-    );
   }
-
-  if (!savedParticipant?.id) {
-    throw new Error(
-      'PARTICIPANT_CREATE_FAILED'
-    );
-  }
-
-  participant
-    .customer_participant_id =
-      savedParticipant.id;
+  if(selectedIds.has(participant.customer_participant_id))throw new Error('DUPLICATE_PARTICIPANT');
+  selectedIds.add(participant.customer_participant_id);
 }
     /*
   Validación final de disponibilidad antes
@@ -1202,7 +1194,12 @@ if (availabilityData !== true) {
       el formulario de Stripe, no mostramos
       un error técnico.
     */
-    if(message==='PRICE_NOT_AVAILABLE'){toast('No hay una tarifa confirmada. Contacta con la Hípica.');}
+    if(message==='PARTICIPANTS_LOOKUP_FAILED'){toast('No se pudieron comprobar las fichas de participantes. Inténtalo de nuevo.');}
+    else if(message==='PARTICIPANT_IDENTITY_REVIEW_REQUIRED'){toast('Ya existe una ficha con datos similares. Revísala en tu perfil antes de continuar.');}
+    else if(message==='DUPLICATE_PARTICIPANT'){toast('No puedes seleccionar dos veces al mismo niño.');}
+    else if(message==='PONYCLUB_AGE_NOT_ALLOWED'){toast('Poni Club admite niños de 4 a 7 años en la fecha de la actividad.');}
+    else if(message==='PARTICIPANT_CREATE_FAILED'){toast('No se pudo guardar la ficha del participante. La reserva no se ha enviado.');}
+    else if(message==='PRICE_NOT_AVAILABLE'){toast('No hay una tarifa confirmada. Contacta con la Hípica.');}
     else if (
       message ===
       'STRIPE_GUARANTEE_CANCELLED'
