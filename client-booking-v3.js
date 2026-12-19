@@ -4,32 +4,35 @@
   const isCustomer=()=>state.profile?.role==='customer';
   const ROUTE_ID='27224e65-e695-4904-8fc4-5240fa1c2286';
   function isRoute(){return flow.service?.schedule_family==='routes';}
-  function limits(){const mode=flow.service?.booking_modality;if(mode==='ponyclub')return {min:2,max:4};if(mode==='private')return {min:1,max:3};return {min:1,max:flow.service?.id===ROUTE_ID?10:6};}
+  function limits(){const m=flow.service?.booking_modality;if(m==='ponyclub')return {min:2,max:4};if(m==='private')return {min:1,max:3};return {min:1,max:flow.service?.id===ROUTE_ID?10:6};}
   function maxParticipants(){return limits().max;}
-  function durationOptions(){const all=(flow.service?.service_durations||[]).map(d=>Number(d.duration_minutes)).filter(Number.isFinite).sort((a,b)=>a-b);return flow.service?.name==='Ruta privada'?all.filter(n=>n===60):all;}
-  function money(amount){return new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(amount);}
+  function durationOptions(){const a=(flow.service?.service_durations||[]).map(d=>Number(d.duration_minutes)).filter(Number.isFinite).sort((a,b)=>a-b);return flow.service?.name==='Ruta privada'?a.filter(n=>n===60):a;}
+  function money(n){return new Intl.NumberFormat('es-ES',{style:'currency',currency:'EUR'}).format(n);}
   function totalPrice(){return Number.isFinite(flow.unitPrice)?flow.unitPrice*flow.count:null;}
   function durationButtons(){const options=durationOptions();return isRoute()?`<div role="group" aria-label="Duración de la ruta" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">${options.map(n=>`<button type="button" class="${flow.duration===n?'primary':'secondary'}" data-duration="${n}" aria-pressed="${flow.duration===n}" style="width:100%;min-width:0;min-height:48px;margin:0;padding:10px 4px">${n===60?'1 h':n===90?'1 h 30':n===120?'2 h':n+' min'}</button>`).join('')}</div>`:`<p class="muted">Duración: ${flow.duration} minutos</p>`;}
+  function ageOn(birth,date){if(!/^\d{4}-\d{2}-\d{2}$/.test(birth||'')||!/^\d{4}-\d{2}-\d{2}$/.test(date||''))return null;const [y,m,d]=birth.split('-').map(Number),[Y,M,D]=date.split('-').map(Number);const a=Y-y-(M<m||(M===m&&D<d)?1:0);return a>=0&&a<=120?a:null;}
+  function activityDate(){return flow.slot?new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'}).format(flow.slot):null;}
 
   function reset(){flow={step:1,service:null,duration:null,count:1,participants:[],savedParticipants:[],phone:state.profile?.phone||'',slots:[],slot:null,passes:[],passId:null,notes:'',unitPrice:null,priceError:null}}
   const oldRenderReserve=renderReserve;
   renderReserve=function(){if(!isCustomer())return oldRenderReserve();renderStep()};
   function renderStep(){
-    if(flow.step===1){content.innerHTML=`<div class="progress">Paso 1 de 5 · Actividad</div>${state.services.map(s=>`<button class="service-card" data-s="${s.id}"><h3>${esc(s.name)}</h3><div class="muted">Edad mínima ${s.minimum_age||'-'} años</div></button>`).join('')}`;content.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>chooseService(b.dataset.s));return}
-    if(flow.step===2){content.innerHTML=`<button class="ghost" id="rBack">← Actividad</button><div class="progress">Paso 2 de 5 · Participantes</div><h2>${esc(flow.service.name)}</h2>${durationButtons()}<label>Nº participantes<input id="rCount" type="number" min="${limits().min}" max="${maxParticipants()}" value="${flow.count}"></label>${flow.service.id===ROUTE_ID?'<p class="muted" style="font-size:12px;line-height:1.4;margin-top:4px">Para rutas de más de 10 personas, contacta con nosotros.</p>':''}<div id="rPeople"></div><label>Teléfono de contacto *<input id="rPhone" type="tel" value="${esc(flow.phone||'')}"></label><button id="rNext" class="primary">Ver disponibilidad</button>`;
+    if(flow.step===1){
+      const order=['Clase de equitación','Clase particular','Paseo a caballo','Ruta privada','Poni Club'];
+      const ages={'Clase de equitación':'7-65 años','Clase particular':'7-65 años','Paseo a caballo':'8-65 años','Ruta privada':'8-65 años','Poni Club':'4-7 años'};
+      const items=[...(state.services||[])].sort((a,b)=>(order.indexOf(a.name)<0?99:order.indexOf(a.name))-(order.indexOf(b.name)<0?99:order.indexOf(b.name)));
+      content.innerHTML=`<div class="progress">Paso 1 de 5 · Actividad</div>${items.map(x=>`<button type="button" class="service-card" data-s="${x.id}" style="padding:10px 14px;min-height:0;margin-bottom:7px;width:100%;text-align:left"><h3 style="margin:0 0 3px;font-size:16px">${esc(x.name)}</h3><div class="muted" style="font-size:12px">Edades permitidas: ${ages[x.name]||'Consultar'}</div></button>`).join('')}`;
+      content.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>chooseService(b.dataset.s));return;
+    }
+    if(flow.step===2){content.innerHTML=`<button class="ghost" id="rBack">← Actividad</button><div class="progress">Paso 2 de 5 · Participantes</div><h2>${esc(flow.service.name)}</h2>${durationButtons()}<label>Nº participantes<input id="rCount" type="number" min="${limits().min}" max="${limits().max}" value="${flow.count}"></label>${flow.service.id===ROUTE_ID?'<p class="muted" style="font-size:12px;line-height:1.4;margin-top:4px">Para rutas de más de 10 personas, contacta con nosotros.</p>':''}<div id="rPeople"></div><label>Teléfono de contacto *<input id="rPhone" type="tel" value="${esc(flow.phone||'')}"></label><button id="rNext" class="primary">Ver disponibilidad</button>`;
       $('#rBack').onclick=()=>{flow.step=1;renderStep()};$('#rCount').oninput=renderPeople;$('#rNext').onclick=loadAvailability;
-      content.querySelectorAll('[data-duration]').forEach(b=>b.onclick=()=>{flow.duration=Number(b.dataset.duration);renderStep()});renderPeople();return}
-    if(flow.step===3){content.innerHTML=`<button class="ghost" id="rBack">← Datos</button><div class="progress">Paso 3 de 5 · Horario</div><h2>Disponibilidad</h2>${flow.slots.length?flow.slots.map(x=>`<button class="service-card" data-slot="${x.start.toISOString()}"><h3>${formatDate(x.start)} · ${formatHour(x.start)}</h3><div class="muted">${flow.duration} min</div></button>`).join(''):'<div class="card muted">No hay horarios compatibles en los próximos 60 días.</div>'}`;$('#rBack').onclick=()=>{flow.step=2;renderStep()};content.querySelectorAll('[data-slot]').forEach(b=>b.onclick=()=>chooseSlot(b.dataset.slot));return}
+      content.querySelectorAll('[data-duration]').forEach(b=>b.onclick=()=>{flow.duration=Number(b.dataset.duration);renderStep()});renderPeople();return;
+    }
+    if(flow.step===3){content.innerHTML=`<button class="ghost" id="rBack">← Datos</button><div class="progress">Paso 3 de 5 · Horario</div><h2>Disponibilidad</h2><div class="notice" style="font-size:12px;line-height:1.5;margin:10px 0 16px;padding:10px 12px">¿No encuentras un horario que te encaje? ¡Contacta con nosotros! Intentaremos encontrar una opción para ti. 🐴</div>${flow.slots.length?flow.slots.map(x=>`<button class="service-card" data-slot="${x.start.toISOString()}"><h3>${formatDate(x.start)} · ${formatHour(x.start)}</h3><div class="muted">${flow.duration} min</div></button>`).join(''):'<div class="card muted">No hay horarios compatibles en los próximos 60 días.</div>'}`;$('#rBack').onclick=()=>{flow.step=2;renderStep()};content.querySelectorAll('[data-slot]').forEach(b=>b.onclick=()=>chooseSlot(b.dataset.slot));return}
     if(flow.step===4){
-      const credits=Number(flow.duration)/60*flow.count;
-      const total=totalPrice();
-      content.innerHTML=`<button class="ghost" id="rBack">← Horario</button><div class="progress">Paso 4 de 5 · Bono</div><h2>¿Cómo quieres reservar?</h2>
-      <button class="service-card ${!flow.passId?'selected':''}" data-pass=""><h3>Actividad suelta</h3><div class="muted">${total===null?'Precio pendiente de confirmar':`Total para ${flow.count} participante(s): <strong>${money(total)}</strong>`}</div></button>
-      ${flow.passes.map(p=>{const saldo=Number(p.remaining_credits);return `<button class="service-card ${flow.passId===p.id?'selected':''}" data-pass="${p.id}"><h3>${esc(p.name)}</h3><div><strong>Saldo: ${saldo} créditos</strong></div><div class="muted">Consumirás ${credits} créditos · Te quedarán ${saldo-credits}</div></button>`}).join('')}
-      ${flow.passes.length?'<div class="notice">60 min: 1 crédito por persona · 90 min: 1,5 · 120 min: 2.</div>':''}
-      <button id="rNext" class="primary">Continuar</button>`;
-      $('#rBack').onclick=()=>{flow.step=3;renderStep()};content.querySelectorAll('[data-pass]').forEach(b=>b.onclick=()=>{flow.passId=b.dataset.pass||null;renderStep()});
-      $('#rNext').onclick=()=>{if(!flow.passId&&totalPrice()===null)return toast('No hay una tarifa confirmada para esta actividad. Contacta con la Hípica.');flow.step=5;renderStep()};return;
+      const credits=Number(flow.duration)/60*flow.count,total=totalPrice();
+      content.innerHTML=`<button class="ghost" id="rBack">← Horario</button><div class="progress">Paso 4 de 5 · Bono</div><h2>¿Cómo quieres reservar?</h2><button class="service-card ${!flow.passId?'selected':''}" data-pass=""><h3>Actividad suelta</h3><div class="muted">${total===null?'Precio pendiente de confirmar':`Total para ${flow.count} participante(s): <strong>${money(total)}</strong>`}</div></button>${flow.passes.map(p=>{const saldo=Number(p.remaining_credits);return `<button class="service-card ${flow.passId===p.id?'selected':''}" data-pass="${p.id}"><h3>${esc(p.name)}</h3><div><strong>Saldo: ${saldo} créditos</strong></div><div class="muted">Consumirás ${credits} créditos · Te quedarán ${saldo-credits}</div></button>`}).join('')}${flow.passes.length?'<div class="notice">60 min: 1 crédito por persona · 90 min: 1,5 · 120 min: 2.</div>':''}<button id="rNext" class="primary">Continuar</button>`;
+      $('#rBack').onclick=()=>{flow.step=3;renderStep()};content.querySelectorAll('[data-pass]').forEach(b=>b.onclick=()=>{flow.passId=b.dataset.pass||null;renderStep()});$('#rNext').onclick=()=>{if(!flow.passId&&totalPrice()===null)return toast('No hay una tarifa confirmada. Contacta con la Hípica.');flow.step=5;renderStep()};return;
     }
     const credits=flow.passId?(Number(flow.duration)/60*flow.count):0,pass=flow.passes.find(p=>p.id===flow.passId);content.innerHTML=`<button class="ghost" id="rBack">← Bono</button><div class="progress">Paso 5 de 5 · Confirmar</div><article class="card"><h2>Tu solicitud</h2><p><strong>${esc(flow.service.name)}</strong></p><p>${formatDate(flow.slot)} · ${formatHour(flow.slot)} · ${flow.duration} min</p><p>${flow.count} participante(s) · Tel. ${esc(flow.phone)}</p><p>${pass?`Bono: ${esc(pass.name)} · Esta reserva consumirá ${credits} créditos · Saldo después de realizar la actividad: ${Number(pass.remaining_credits)-credits} créditos`:`Actividad suelta · Total: ${totalPrice()===null?'Precio pendiente':money(totalPrice())}`}</p></article><label>Observaciones<textarea id="rNotes" rows="3"></textarea></label><div class="notice">   ${     flow.passId       ? 'La solicitud quedará pendiente de confirmación. El bono no se descontará hasta realizar la actividad.'       : 'La solicitud quedará pendiente de confirmación.'   }<button id="rSubmit" class="primary">Solicitar reserva</button>`;$('#rBack').onclick=()=>{flow.step=4;renderStep()};$('#rSubmit').onclick=submit;
   }
@@ -358,12 +361,11 @@ function renderPeople() {
         birthInput.disabled = true;
         levelInput.disabled = true;
       };
-      // Precarga la primera ficha habitual (y fichas distintas en Poni Club).
-      const idx=Number(select.dataset.rSaved);
-      const preferred=flow.savedParticipants[idx]||null;
-      if(preferred&&(idx===0||flow.service?.booking_modality==='ponyclub')){
-        select.value=preferred.id;select.onchange();
-      }
+      const index=Number(select.dataset.rSaved);
+      const mode=flow.service?.booking_modality;
+      const eligible=mode==='ponyclub'?flow.savedParticipants.filter(p=>p.is_minor===true&&Boolean(p.birth_date)):flow.savedParticipants;
+      const candidate=eligible[index]||null;
+      if(candidate&&(index===0||mode==='ponyclub')){select.value=candidate.id;select.onchange();}
     });
 }
   function collectPeople() {
@@ -385,39 +387,7 @@ function renderPeople() {
           `[data-r-minor="${i}"]`
         ).checked;
 
-      let age = null;
-
-      if (
-        isMinor &&
-        birthDate
-      ) {
-        const birth =
-          new Date(
-            birthDate + 'T12:00:00'
-          );
-
-        const today =
-          new Date();
-
-        age =
-          today.getFullYear() -
-          birth.getFullYear();
-
-        const birthdayPassed =
-          today.getMonth() >
-            birth.getMonth() ||
-          (
-            today.getMonth() ===
-              birth.getMonth() &&
-            today.getDate() >=
-              birth.getDate()
-          );
-
-        if (!birthdayPassed) {
-          age -= 1;
-        }
-      }
-
+      const age=isMinor&&birthDate?ageOn(birthDate,activityDate()||new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())):null;
       return {
         customer_participant_id:
           savedId,
@@ -492,20 +462,7 @@ if (
   );
 }
 
-  if (
-    flow.participants.some(
-      participant =>
-        participant.is_minor &&
-        Number(participant.age) <
-          Number(
-            flow.service.minimum_age || 0
-          )
-    )
-  ) {
-    return toast(
-      `Edad mínima: ${flow.service.minimum_age} años.`
-    );
-  }
+  // La edad se valida al elegir fecha/hora, no con la edad de hoy.
 
   // -----------------------------
   // Periodo de búsqueda
@@ -700,7 +657,7 @@ if (
         rule.preferred_service_id;
 
       if(override){if(serviceId!==flow.service.id)continue;}
-      else if(serviceId!==flow.service.id && familyById.get(serviceId)!==flow.service.schedule_family)continue;
+      else if(serviceId!==flow.service.id&&familyById.get(serviceId)!==flow.service.schedule_family)continue;
 
       // -----------------------------
       // Excepciones de calendario
@@ -907,6 +864,10 @@ if (
 
   async function chooseSlot(iso) {
   flow.slot = new Date(iso);
+  const date=activityDate();
+  flow.participants=flow.participants.map(p=>({...p,age:p.is_minor&&p.birth_date?ageOn(p.birth_date,date):null}));
+  if(flow.service.booking_modality==='ponyclub'&&flow.participants.some(p=>!p.is_minor||!p.customer_participant_id))return toast('Poni Club requiere fichas habituales de niños para todos los participantes.');
+  if(flow.participants.some(p=>p.is_minor&&(p.age===null||p.age<Number(flow.service.minimum_age||0)||(flow.service.maximum_age!=null&&p.age>Number(flow.service.maximum_age)))))return toast('Algún participante no cumple las edades permitidas en la fecha seleccionada.');
 
   const c = await db
     .from('customers')
@@ -929,18 +890,12 @@ if (
     return toast('No se pudieron cargar tus bonos.');
   }
 
-  const priceResult=await db.rpc('get_web_booking_price',{
-    p_service_id:flow.service.id,
-    p_duration_minutes:Number(flow.duration),
-    p_participant_count:Number(flow.count)
+  const quoteResult=await db.rpc('get_web_booking_price',{
+    p_service_id:flow.service.id,p_duration_minutes:Number(flow.duration),p_participant_count:Number(flow.count)
   });
   flow.unitPrice=null;flow.priceError=null;
-  if(priceResult.error){console.error('Tarifas:',priceResult.error);flow.priceError=priceResult.error.message;}
-  else {
-    const quote=Array.isArray(priceResult.data)?priceResult.data[0]:priceResult.data;
-    const price=Number(quote?.price_per_person);
-    if(quote&&quote.currency==='EUR'&&Number.isFinite(price)&&price>=0)flow.unitPrice=price;
-  }
+  if(quoteResult.error){console.error('Tarifas:',quoteResult.error);flow.priceError=quoteResult.error.message;}
+  else {const q=Array.isArray(quoteResult.data)?quoteResult.data[0]:quoteResult.data;const n=Number(q?.price_per_person);if(q?.currency==='EUR'&&Number.isFinite(n)&&n>=0)flow.unitPrice=n;}
   const creditCost =
     (Number(flow.duration) / 60) * Number(flow.count);
 
@@ -1247,7 +1202,7 @@ if (availabilityData !== true) {
       el formulario de Stripe, no mostramos
       un error técnico.
     */
-    if(message==='PRICE_NOT_AVAILABLE'){toast('No hay una tarifa confirmada para esta actividad. Contacta con la Hípica.');}
+    if(message==='PRICE_NOT_AVAILABLE'){toast('No hay una tarifa confirmada. Contacta con la Hípica.');}
     else if (
       message ===
       'STRIPE_GUARANTEE_CANCELLED'
