@@ -74,6 +74,36 @@
     }
 
     const rows = data || [];
+    // Consultamos solicitudes existentes antes de ofrecer acciones que escriben datos.
+    const acceptanceIds = [...new Set(rows.map(x => x.acceptance_id).filter(Boolean))];
+    let correctionReadOk = true;
+    const pendingByAcceptance = new Map();
+    if (acceptanceIds.length) {
+      const pendingResult = await db.rpc('admin_get_pending_consent_corrections', {p_client_id: clientId});
+      if (pendingResult.error) {
+        correctionReadOk = false;
+        console.error('No se pudieron consultar las correcciones:', pendingResult.error);
+      } else {
+        (pendingResult.data || []).forEach(request =>
+          pendingByAcceptance.set(request.acceptance_id, request));
+      }
+    }
+    const correctionButton = item => {
+      if (!item.acceptance_id || item.consent_status !== 'valid') return '';
+      if (!correctionReadOk) return `<p class="muted">No se pudo consultar el estado de corrección. Recarga antes de gestionarla.</p>`;
+      const pending = pendingByAcceptance.get(item.acceptance_id);
+      if (pending) return `
+        <div class="notice" style="margin-top:12px;background:#fff4d6;color:#6e5019">
+          ⏳ Corrección pendiente de nueva firma. La aceptación original todavía no está sustituida.
+          <div class="muted" style="margin-top:4px">Motivo: ${esc(pending.reason || '')}</div>
+        </div>
+        <button class="secondary" type="button" data-consent-correction-link="${esc(pending.request_id)}" style="width:100%;margin-top:8px">
+          🔗 Generar nuevo enlace de corrección
+        </button>`;
+      return `<button class="ghost" type="button" data-consent-correction-request="${esc(item.acceptance_id)}" style="width:100%;margin-top:8px">
+        ✏️ Solicitar corrección
+      </button>`;
+    };
 
     const validCount =
       rows.filter(
@@ -302,6 +332,7 @@
                           >
                             📄 Ver PDF firmado
                           </button>
+                          ${correctionButton(item)}
                         `
                        : `
   <div
@@ -378,6 +409,68 @@
               .consentPdf
           );
       });
+    content.querySelectorAll('[data-consent-correction-request]').forEach(button => {
+      button.onclick = async () => {
+        if (!isStaff() || !correctionReadOk) return;
+        const acceptanceId = button.dataset.consentCorrectionRequest;
+        const reasonInput = window.prompt(
+          'Motivo de la corrección (10 a 1000 caracteres):\n\n' +
+          'Ejemplo: El firmante registró únicamente su nombre, sin apellido.'
+        );
+        if (reasonInput === null) return;
+        const reason = reasonInput.trim();
+        if (reason.length < 10 || reason.length > 1000) {
+          return toast('El motivo debe tener entre 10 y 1000 caracteres.');
+        }
+        if (!window.confirm('¿Registrar esta solicitud de corrección?\n\n' +
+          'La firma anterior se conservará y no quedará sustituida hasta recibir una nueva firma.')) return;
+        button.disabled = true;
+        button.textContent = 'Solicitando corrección…';
+        try {
+          // Comprobación fresca para evitar duplicados si otro usuario actuó antes.
+          const existing = await db.rpc('admin_get_pending_consent_corrections', {p_client_id: clientId});
+          if (existing.error) throw existing.error;
+          if ((existing.data || []).some(r => r.acceptance_id === acceptanceId)) {
+            toast('Ya existe una solicitud pendiente.');
+            return await openCustomerConsents(clientId);
+          }
+          const { data: requestId, error } = await db.rpc('admin_request_consent_correction', {
+            p_acceptance_id: acceptanceId, p_reason: reason
+          });
+          if (error) {
+            if (error.code === '23505') {
+              toast('Ya existe una solicitud pendiente para esta firma.');
+              return await openCustomerConsents(clientId);
+            }
+            throw error;
+          }
+          if (!requestId) throw new Error('REQUEST_ID_MISSING');
+          toast('Solicitud registrada. Vamos a generar el enlace de corrección.');
+          await createCorrectionLink(requestId);
+          await openCustomerConsents(clientId);
+        } catch (error) {
+          console.error('Error solicitando corrección:', error);
+          toast('No se pudo completar la solicitud. Revisa el estado antes de repetirla.');
+          await openCustomerConsents(clientId);
+        } finally {
+          if (button.isConnected) {
+            button.disabled = false;
+            button.textContent = '✏️ Solicitar corrección';
+          }
+        }
+      };
+    });
+    content.querySelectorAll('[data-consent-correction-link]').forEach(button => {
+      button.onclick = async () => {
+        if (!isStaff() || !correctionReadOk) return;
+        if (!confirm('Se revocará cualquier enlace de corrección anterior sin utilizar. ¿Generar uno nuevo?')) return;
+        button.disabled = true;
+        const original = button.textContent;
+        button.textContent = 'Generando enlace…';
+        try { await createCorrectionLink(button.dataset.consentCorrectionLink); }
+        finally { if (button.isConnected) { button.disabled = false; button.textContent = original; } }
+      };
+    });
     content
   .querySelectorAll(
     '[data-client-consent-link]'
@@ -574,6 +667,33 @@
       );
     };
   });
+  }
+
+  async function createCorrectionLink(requestId) {
+    try {
+      const { data, error } = await db.rpc('admin_create_consent_correction_token', {
+        p_request_id: requestId, p_valid_hours: 72
+      });
+      if (error) throw error;
+      const result = Array.isArray(data) ? data[0] : data;
+      if (!result?.token) throw new Error('CORRECTION_TOKEN_MISSING');
+      const url = new URL(window.location.pathname, window.location.origin);
+      url.searchParams.set('consent', result.token);
+      let copied = false;
+      try { await navigator.clipboard.writeText(url.href); copied = true; }
+      catch (clipboardError) { console.warn('No se pudo copiar:', clipboardError); }
+      alert('Enlace de corrección generado para ' + (result.participant_name || 'participante') +
+        '.\nVersión: ' + (result.document_version || '-') +
+        '.\nCaduca: ' + new Date(result.expires_at).toLocaleString('es-ES') +
+        '.\n' + (copied ? 'Enlace copiado al portapapeles.' : 'Copia el enlace en la siguiente ventana.') +
+        '\nNo se envía automáticamente al cliente.');
+      window.prompt('Copia y conserva el enlace de corrección:', url.href);
+      return true;
+    } catch (error) {
+      console.error('Error generando enlace de corrección:', error);
+      toast('La solicitud puede estar pendiente, pero no se generó el enlace. Recarga la ficha y utiliza «Generar nuevo enlace de corrección».');
+      return false;
+    }
   }
 
   async function openConsentPdf(
