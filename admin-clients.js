@@ -86,7 +86,20 @@
       <div class="card"><label>Crear bono<select id="productSelect">${(products.data||[]).map(p=>`<option value="${p.code}">${esc(p.name)} · ${p.price} €</option>`).join('')}</select></label><label>Caducidad opcional<input id="passExpiry" type="date"></label><button id="issuePass" class="primary" type="button">Crear bono</button></div>
       ${(passes.data||[]).map(p=>`<article class="card"><div class="row"><div><h3>${esc(p.name)}</h3><div class="muted">${p.purchase_price!=null?Number(p.purchase_price)+' € · ':''}${esc(p.status)}</div></div><div class="metric">${Number(p.remaining_credits)}</div></div><div class="muted">de ${Number(p.initial_credits)} créditos${p.expires_at?' · caduca '+new Date(p.expires_at+'T12:00:00').toLocaleDateString('es-ES'):''}</div><div class="admin-actions"><button class="secondary" data-adjust="${p.id}" data-delta="1" type="button">+1 crédito</button><button class="ghost" data-adjust="${p.id}" data-delta="-1" type="button">-1 crédito</button><button class="ghost" data-moves="${p.id}" type="button">Movimientos</button></div></article>`).join('')||'<div class="card muted">Sin bonos.</div>'}
       <h2>Últimas reservas</h2>${(bookings.data||[]).map(b=>`<div class="card row"><div><strong>${esc(b.service_name)}</strong><div class="muted">${formatDate(b.starts_at)} · ${formatHour(b.starts_at)} · ${b.participant_count||1} persona(s)</div></div><span class="status ${b.status}">${esc(b.status)}</span></div>`).join('')||'<div class="card muted">Sin reservas.</div>'}`;
+// Abrir siempre la ficha del cliente desde arriba.
+requestAnimationFrame(() => {
+  window.scrollTo({
+    top: 0,
+    left: 0,
+    behavior: 'instant'
+  });
 
+  if (document.scrollingElement) {
+    document.scrollingElement.scrollTop = 0;
+  }
+
+  content.scrollTop = 0;
+});
     $('#clientBack').onclick=()=>renderList();
     $('#editClient').onclick=()=>window.openAdminCustomerEditor?window.openAdminCustomerEditor(id):toast('No se ha cargado el módulo de edición de clientes.');
     $('#contactPrefs').onclick=()=>window.openCustomerContactPreferences?window.openCustomerContactPreferences(id):toast('No se ha cargado Preferencias de contacto.');
