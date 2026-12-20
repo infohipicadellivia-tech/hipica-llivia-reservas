@@ -73,6 +73,7 @@
     ].join(''):'<p class="muted">Información de propiedad no disponible.</p>';
     // La RPC verifica ademas la titularidad mediante auth.uid() y horses.client_id.
     const canAddHealth = property?.ownership_type === 'private';
+    const canUploadDocuments = property?.ownership_type === 'private';
     const canUploadPhoto = property?.ownership_type === 'private' ||
       property?.ownership_type === 'hipica_loan';
     const allDocs=docs.data||[];
@@ -138,6 +139,24 @@
       </section>` : ''}
       ${(health.data||[]).map(e=>`<article class="card"><strong>${safe(healthLabel[e.event_type]||e.event_type)}</strong><div class="muted">${safe(dateLabel(e.event_date))}${e.next_due_date?' · Próxima: '+safe(dateLabel(e.next_due_date)):''}</div>${e.professional?`<p><strong>Profesional:</strong> ${safe(e.professional)}</p>`:''}${e.description?`<p>${safe(e.description)}</p>`:''}${e.notes?`<p class="muted">${safe(e.notes)}</p>`:''}</article>`).join('')||'<div class="card muted">No hay información de salud compartida.</div>'}
       <h2>📎 Documentos</h2>
+      ${canUploadDocuments ? `<section class="card">
+        <button type="button" id="myHorseAddDocument" class="secondary" aria-expanded="false" aria-controls="myHorseDocumentForm">＋ Subir documento</button>
+        <form id="myHorseDocumentForm" class="hidden" style="margin-top:14px">
+          <label>Tipo de documento *
+            <select name="document_type" required>
+              ${Object.entries(docLabel).filter(([type])=>type!=='photo').map(([type,label])=>`<option value="${type}">${safe(label)}</option>`).join('')}
+            </select>
+          </label>
+          <label>Archivo *<input type="file" name="document" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" required></label>
+          <label>Observaciones (opcional)<textarea name="notes" rows="2" maxlength="2000"></textarea></label>
+          <p class="muted" style="font-size:12px">PDF, JPG, PNG o WebP. Máximo 10 MB. El documento quedará visible para ti y para Administración.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="submit" id="myHorseSaveDocument" class="primary">Subir documento</button>
+            <button type="button" id="myHorseCancelDocument" class="ghost">Cancelar</button>
+          </div>
+          <p id="myHorseDocumentStatus" class="muted" aria-live="polite" style="font-size:12px"></p>
+        </form>
+      </section>` : ''}
       ${files.map(x=>`<article class="card row"><div><strong>${safe(x.original_name)}</strong><div class="muted">${safe(docLabel[x.document_type]||x.document_type)}</div></div><button class="secondary" type="button" data-my-doc="${safe(x.id)}">Ver</button></article>`).join('')||'<div class="card muted">No hay documentos compartidos.</div>'}`;
     const back=document.getElementById('myHorseBack');
     if(back) back.onclick=renderMyHorse;
@@ -195,6 +214,55 @@
           status.textContent=error.message?.includes('HORSE_NOT_OWNED')||error.message?.includes('ACCESS_DENIED')
             ? 'No tienes permiso para registrar la salud de este caballo.'
             : 'No se pudo guardar el registro. No se ha añadido al historial.';
+        }finally{
+          if(button.isConnected)button.disabled=false;
+        }
+      };
+    }
+    const documentToggle=content.querySelector('#myHorseAddDocument');
+    const documentForm=content.querySelector('#myHorseDocumentForm');
+    if(documentToggle && documentForm){
+      const closeDocumentForm=()=>{
+        documentForm.classList.add('hidden');
+        documentToggle.setAttribute('aria-expanded','false');
+      };
+      documentToggle.onclick=()=>{
+        const opening=documentForm.classList.contains('hidden');
+        documentForm.classList.toggle('hidden',!opening);
+        documentToggle.setAttribute('aria-expanded',String(opening));
+        if(opening)documentForm.elements.namedItem('document_type').focus();
+      };
+      content.querySelector('#myHorseCancelDocument').onclick=closeDocumentForm;
+      documentForm.onsubmit=async event=>{
+        event.preventDefault();
+        if(!documentForm.reportValidity())return;
+        const fields=documentForm.elements;
+        const file=fields.namedItem('document').files?.[0];
+        const kind=fields.namedItem('document_type').value;
+        const notes=fields.namedItem('notes').value.trim();
+        const status=documentForm.querySelector('#myHorseDocumentStatus');
+        const button=documentForm.querySelector('#myHorseSaveDocument');
+        const formats=['application/pdf','image/jpeg','image/png','image/webp'];
+        const kinds=['passport','vaccine','veterinary_report','insurance','authorization','other'];
+        if(!file||file.size<16||file.size>10_000_000||!formats.includes(file.type)||!kinds.includes(kind)){
+          status.textContent='Selecciona un PDF o imagen válida de hasta 10 MB.';
+          return;
+        }
+        button.disabled=true;
+        status.textContent='Subiendo documento…';
+        try{
+          const form=new FormData();
+          form.append('horse_id',h.horse_id);
+          form.append('document_type',kind);
+          form.append('document',file,file.name);
+          if(notes)form.append('notes',notes);
+          const {data,error}=await db.functions.invoke('upload-my-horse-document',{body:form});
+          if(error||data?.success!==true)throw error||new Error(data?.error||'DOCUMENT_UPLOAD_FAILED');
+          status.textContent='Documento subido correctamente.';
+          await renderHorse(h);
+        }catch(error){
+          console.error('Error subiendo documento del caballo:',error);
+          status.textContent='No se pudo subir el documento. Comprueba el archivo y vuelve a intentarlo.';
         }finally{
           if(button.isConnected)button.disabled=false;
         }
