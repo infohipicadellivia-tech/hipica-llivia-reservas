@@ -71,6 +71,8 @@
       property.ownership_type==='hipica_loan'?line('Responsable de la cesión',property.responsible_name||'No informado'):'',
       property.ownership_type==='hipica' && (regular.data||[]).length ? line('Relación contigo','Usuario habitual · propiedad de la Hípica'):''
     ].join(''):'<p class="muted">Información de propiedad no disponible.</p>';
+    // La RPC verifica ademas la titularidad mediante auth.uid() y horses.client_id.
+    const canAddHealth = property?.ownership_type === 'private';
     const canUploadPhoto = property?.ownership_type === 'private' ||
       property?.ownership_type === 'hipica_loan';
     const allDocs=docs.data||[];
@@ -113,12 +115,91 @@
         `:'<p class="muted">No consta un contrato de pupilaje visible en esta ficha. Si el caballo está alojado, consulta con la Hípica.</p>'}
       </section>
       <h2>🩺 Salud y cuidados</h2>
-      ${(health.data||[]).map(e=>`<article class="card"><strong>${safe(healthLabel[e.event_type]||e.event_type)}</strong><div class="muted">${safe(dateLabel(e.event_date))}${e.next_due_date?' · Próxima: '+safe(dateLabel(e.next_due_date)):''}</div>${e.description?`<p>${safe(e.description)}</p>`:''}${e.notes?`<p class="muted">${safe(e.notes)}</p>`:''}</article>`).join('')||'<div class="card muted">No hay información de salud compartida.</div>'}
+      ${canAddHealth ? `<section class="card">
+        <button type="button" class="secondary" id="myHorseAddHealth" aria-expanded="false" aria-controls="myHorseHealthForm">＋ Añadir registro de salud</button>
+        <form id="myHorseHealthForm" class="hidden" style="margin-top:14px">
+          <label>Tipo de actuación *
+            <select name="event_type" required>
+              ${Object.entries(healthLabel).map(([key,label])=>`<option value="${key}">${safe(label)}</option>`).join('')}
+            </select>
+          </label>
+          <label>Fecha de realización *<input name="event_date" type="date" required></label>
+          <label>Próxima fecha prevista (opcional)<input name="next_due_date" type="date"></label>
+          <label>Profesional (opcional)<input name="professional" type="text" maxlength="200" autocomplete="off"></label>
+          <label>Descripción (opcional)<textarea name="description" rows="2" maxlength="2000"></textarea></label>
+          <label>Observaciones (opcional)<textarea name="notes" rows="2" maxlength="2000"></textarea></label>
+          <p class="muted" style="font-size:12px">El registro quedará visible para ti y para Administración. No genera ningún cargo.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="submit" class="primary" id="myHorseSaveHealth">Guardar registro</button>
+            <button type="button" class="ghost" id="myHorseCancelHealth">Cancelar</button>
+          </div>
+          <p id="myHorseHealthStatus" class="muted" aria-live="polite" style="font-size:12px"></p>
+        </form>
+      </section>` : ''}
+      ${(health.data||[]).map(e=>`<article class="card"><strong>${safe(healthLabel[e.event_type]||e.event_type)}</strong><div class="muted">${safe(dateLabel(e.event_date))}${e.next_due_date?' · Próxima: '+safe(dateLabel(e.next_due_date)):''}</div>${e.professional?`<p><strong>Profesional:</strong> ${safe(e.professional)}</p>`:''}${e.description?`<p>${safe(e.description)}</p>`:''}${e.notes?`<p class="muted">${safe(e.notes)}</p>`:''}</article>`).join('')||'<div class="card muted">No hay información de salud compartida.</div>'}
       <h2>📎 Documentos</h2>
       ${files.map(x=>`<article class="card row"><div><strong>${safe(x.original_name)}</strong><div class="muted">${safe(docLabel[x.document_type]||x.document_type)}</div></div><button class="secondary" type="button" data-my-doc="${safe(x.id)}">Ver</button></article>`).join('')||'<div class="card muted">No hay documentos compartidos.</div>'}`;
     const back=document.getElementById('myHorseBack');
     if(back) back.onclick=renderMyHorse;
     content.querySelectorAll('[data-my-doc]').forEach(button=>button.onclick=()=>openDocument(files.find(x=>x.id===button.dataset.myDoc)));
+    const healthToggle=content.querySelector('#myHorseAddHealth');
+    const healthForm=content.querySelector('#myHorseHealthForm');
+    if(healthToggle && healthForm){
+      const closeForm=()=>{
+        healthForm.classList.add('hidden');
+        healthToggle.setAttribute('aria-expanded','false');
+      };
+      healthToggle.onclick=()=>{
+        const opening=healthForm.classList.contains('hidden');
+        healthForm.classList.toggle('hidden',!opening);
+        healthToggle.setAttribute('aria-expanded',String(opening));
+        if(opening){
+          const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Madrid'}).format(new Date());
+          healthForm.elements.namedItem('event_date').value=today;
+          healthForm.elements.namedItem('event_type').focus();
+        }
+      };
+      content.querySelector('#myHorseCancelHealth').onclick=closeForm;
+      healthForm.onsubmit=async event=>{
+        event.preventDefault();
+        if(!healthForm.reportValidity())return;
+        const fields=healthForm.elements;
+        const get=name=>fields.namedItem(name).value.trim();
+        const eventDate=get('event_date'),nextDueDate=get('next_due_date');
+        const status=healthForm.querySelector('#myHorseHealthStatus');
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)){
+          status.textContent='Indica una fecha de realización válida.';return;
+        }
+        if(nextDueDate && nextDueDate<eventDate){
+          status.textContent='La próxima fecha no puede ser anterior a la actuación.';return;
+        }
+        const button=healthForm.querySelector('#myHorseSaveHealth');
+        button.disabled=true;
+        status.textContent='Guardando registro…';
+        try{
+          const {data,error}=await db.rpc('customer_add_horse_health_event',{
+            p_horse_id:h.horse_id,
+            p_event_type:get('event_type'),
+            p_event_date:eventDate,
+            p_next_due_date:nextDueDate||null,
+            p_professional:get('professional')||null,
+            p_description:get('description')||null,
+            p_notes:get('notes')||null
+          });
+          if(error)throw error;
+          if(!data)throw new Error('EVENT_ID_MISSING');
+          status.textContent='Registro guardado correctamente.';
+          await renderHorse(h);
+        }catch(error){
+          console.error('Error registrando salud del caballo:',error);
+          status.textContent=error.message?.includes('HORSE_NOT_OWNED')||error.message?.includes('ACCESS_DENIED')
+            ? 'No tienes permiso para registrar la salud de este caballo.'
+            : 'No se pudo guardar el registro. No se ha añadido al historial.';
+        }finally{
+          if(button.isConnected)button.disabled=false;
+        }
+      };
+    }
     const uploadInput = document.getElementById('myHorsePhotoUpload');
     if (uploadInput) uploadInput.onchange = async () => {
       const file = uploadInput.files?.[0];
