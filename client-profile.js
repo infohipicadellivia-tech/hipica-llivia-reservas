@@ -41,6 +41,81 @@
     client = r.data;
   }
 
+  function validParticipantDate(value, isMinor) {
+    if (!value) return !isMinor;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const [y,m,d] = value.split('-').map(Number);
+    const parsed = new Date(Date.UTC(y,m-1,d));
+    if (parsed.getUTCFullYear() !== y || parsed.getUTCMonth() !== m-1 || parsed.getUTCDate() !== d) return false;
+    const today = new Date();
+    const now = new Date(Date.UTC(today.getFullYear(),today.getMonth(),today.getDate()));
+    if (parsed > now) return false;
+    const eighteen = new Date(Date.UTC(y+18,m-1,d));
+    return isMinor ? eighteen > now : eighteen <= now;
+  }
+
+  async function loadMyParticipants() {
+    const { data, error } = await db.rpc('get_my_customer_participants_for_edit');
+    if (error) throw error;
+    return Array.isArray(data) ? data : [];
+  }
+
+  async function renderMyParticipants() {
+    const panel = document.getElementById('cpParticipantsList');
+    if (!panel) return;
+    panel.textContent = 'Cargando participantes…';
+    try {
+      const participants = await loadMyParticipants();
+      if (!panel.isConnected) return;
+      panel.innerHTML = participants.length ? participants.map(p => `
+        <article class="card" style="margin:10px 0;padding:12px">
+          <h4 style="margin:0 0 8px">${esc(p.full_name)}</h4>
+          <p class="muted">${p.is_minor ? 'Menor' : 'Adulto'}</p>
+          <label>Nombre y apellidos
+            <input type="text" maxlength="120" data-participant-name="${esc(p.id)}" value="${esc(p.full_name)}" autocomplete="off">
+          </label>
+          <label>Fecha de nacimiento
+            <input type="date" data-participant-birth="${esc(p.id)}" value="${esc(p.birth_date || '')}">
+          </label>
+          <button type="button" class="secondary" data-save-participant="${esc(p.id)}">Guardar participante</button>
+        </article>`).join('') : '<p class="muted">No tienes participantes habituales registrados.</p>';
+      panel.querySelectorAll('[data-save-participant]').forEach(button => {
+        button.addEventListener('click', async () => {
+          const participant = participants.find(p => p.id === button.dataset.saveParticipant);
+          if (!participant) return;
+          const name = panel.querySelector(`[data-participant-name="${participant.id}"]`).value.trim().replace(/\s+/g,' ');
+          const birth = panel.querySelector(`[data-participant-birth="${participant.id}"]`).value || null;
+          if (name.length > 120 || name.split(' ').length < 2) return toast('Indica nombre y al menos un apellido.');
+          if (!validParticipantDate(birth, participant.is_minor)) return toast('Revisa la fecha de nacimiento y la condición de menor o adulto.');
+          if (name === participant.full_name && birth === (participant.birth_date || null)) return toast('No hay cambios que guardar.');
+          if (!confirm('¿Confirmas la corrección? Las firmas anteriores se conservarán y pueden requerir subsanación.')) return;
+          button.disabled = true;
+          const previous = button.textContent;
+          button.textContent = 'Guardando…';
+          try {
+            const { error } = await db.rpc('update_customer_participant', {
+              p_participant_id: participant.id,
+              p_full_name: name,
+              p_birth_date: birth,
+              p_reason: null
+            });
+            if (error) throw error;
+            toast('Participante actualizado. Revisa si su consentimiento requiere corrección.');
+            await renderMyParticipants();
+          } catch (error) {
+            console.error('No se pudo actualizar participante:', error);
+            toast('No se pudo guardar. Comprueba permisos y datos.');
+          } finally {
+            if (button.isConnected) { button.disabled = false; button.textContent = previous; }
+          }
+        });
+      });
+    } catch (error) {
+      console.error('Error cargando participantes:', error);
+      if (panel.isConnected) panel.innerHTML = '<p class="error">No se pudieron cargar los participantes. Comprueba que está instalada la función de lectura.</p>';
+    }
+  }
+
   async function renderProfile() {
     content.innerHTML =
       '<div class="card muted">Cargando perfil…</div>';
@@ -155,6 +230,15 @@
         </button>
       </section>
     `;
+
+    const participantsSection = document.createElement('section');
+    participantsSection.className = 'card';
+    participantsSection.innerHTML = `
+      <h3>🐴 Mis participantes</h3>
+      <p class="muted">Puedes corregir los datos de los participantes habituales vinculados a tu cuenta. Los consentimientos ya firmados no cambian.</p>
+      <div id="cpParticipantsList" aria-live="polite">Cargando participantes…</div>`;
+    content.appendChild(participantsSection);
+    renderMyParticipants();
 
     // Añadimos esta sección fuera del template anterior
     // para no volver a romper el HTML del perfil.
