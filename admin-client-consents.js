@@ -74,7 +74,6 @@
     }
 
     const rows = data || [];
-    // Consultamos solicitudes existentes antes de ofrecer acciones que escriben datos.
     const acceptanceIds = [...new Set(rows.map(x => x.acceptance_id).filter(Boolean))];
     let correctionReadOk = true;
     const pendingByAcceptance = new Map();
@@ -84,25 +83,20 @@
         correctionReadOk = false;
         console.error('No se pudieron consultar las correcciones:', pendingResult.error);
       } else {
-        (pendingResult.data || []).forEach(request =>
-          pendingByAcceptance.set(request.acceptance_id, request));
+        (pendingResult.data || []).forEach(request => pendingByAcceptance.set(request.acceptance_id, request));
       }
     }
     const correctionButton = item => {
       if (!item.acceptance_id || item.consent_status !== 'valid') return '';
-      if (!correctionReadOk) return `<p class="muted">No se pudo consultar el estado de corrección. Recarga antes de gestionarla.</p>`;
+      if (!correctionReadOk) return '<p class="muted">No se pudo consultar el estado de corrección. Recarga antes de gestionarla.</p>';
       const pending = pendingByAcceptance.get(item.acceptance_id);
       if (pending) return `
         <div class="notice" style="margin-top:12px;background:#fff4d6;color:#6e5019">
           ⏳ Corrección pendiente de nueva firma. La aceptación original todavía no está sustituida.
           <div class="muted" style="margin-top:4px">Motivo: ${esc(pending.reason || '')}</div>
         </div>
-        <button class="secondary" type="button" data-consent-correction-link="${esc(pending.request_id)}" style="width:100%;margin-top:8px">
-          🔗 Generar nuevo enlace de corrección
-        </button>`;
-      return `<button class="ghost" type="button" data-consent-correction-request="${esc(item.acceptance_id)}" style="width:100%;margin-top:8px">
-        ✏️ Solicitar corrección
-      </button>`;
+        <button class="secondary" type="button" data-consent-correction-link="${esc(pending.request_id)}" style="width:100%;margin-top:8px">🔗 Generar nuevo enlace de corrección</button>`;
+      return `<button class="ghost" type="button" data-consent-correction-request="${esc(item.acceptance_id)}" style="width:100%;margin-top:8px">✏️ Solicitar corrección</button>`;
     };
 
     const validCount =
@@ -375,6 +369,12 @@
   </div>
 `
                     }
+                    <button class="secondary" type="button"
+                      data-consent-history="${esc(item.customer_participant_id || '')}"
+                      data-consent-history-name="${esc(item.participant_name || 'Participante')}"
+                      style="width:100%;margin-top:10px">
+                      📚 Ver histórico de consentimientos
+                    </button>
                   </article>
                 `)
                 .join('')
@@ -409,25 +409,25 @@
               .consentPdf
           );
       });
+    content.querySelectorAll('[data-consent-history]').forEach(button => {
+      button.onclick = () => openParticipantHistory(
+        clientId, button.dataset.consentHistory, button.dataset.consentHistoryName
+      );
+    });
     content.querySelectorAll('[data-consent-correction-request]').forEach(button => {
       button.onclick = async () => {
         if (!isStaff() || !correctionReadOk) return;
         const acceptanceId = button.dataset.consentCorrectionRequest;
-        const reasonInput = window.prompt(
-          'Motivo de la corrección (10 a 1000 caracteres):\n\n' +
-          'Ejemplo: El firmante registró únicamente su nombre, sin apellido.'
-        );
+        const reasonInput = window.prompt('Motivo de la corrección (10 a 1000 caracteres):\n\n' +
+          'Ejemplo: El firmante registró únicamente su nombre, sin apellido.');
         if (reasonInput === null) return;
         const reason = reasonInput.trim();
-        if (reason.length < 10 || reason.length > 1000) {
-          return toast('El motivo debe tener entre 10 y 1000 caracteres.');
-        }
+        if (reason.length < 10 || reason.length > 1000) return toast('El motivo debe tener entre 10 y 1000 caracteres.');
         if (!window.confirm('¿Registrar esta solicitud de corrección?\n\n' +
           'La firma anterior se conservará y no quedará sustituida hasta recibir una nueva firma.')) return;
         button.disabled = true;
         button.textContent = 'Solicitando corrección…';
         try {
-          // Comprobación fresca para evitar duplicados si otro usuario actuó antes.
           const existing = await db.rpc('admin_get_pending_consent_corrections', {p_client_id: clientId});
           if (existing.error) throw existing.error;
           if ((existing.data || []).some(r => r.acceptance_id === acceptanceId)) {
@@ -453,10 +453,7 @@
           toast('No se pudo completar la solicitud. Revisa el estado antes de repetirla.');
           await openCustomerConsents(clientId);
         } finally {
-          if (button.isConnected) {
-            button.disabled = false;
-            button.textContent = '✏️ Solicitar corrección';
-          }
+          if (button.isConnected) { button.disabled = false; button.textContent = '✏️ Solicitar corrección'; }
         }
       };
     });
@@ -694,6 +691,80 @@
       toast('La solicitud puede estar pendiente, pero no se generó el enlace. Recarga la ficha y utiliza «Generar nuevo enlace de corrección».');
       return false;
     }
+  }
+
+  function historyStatusLabel(row) {
+    const labels = {
+      revoked: '⛔ Revocado', replaced: '📚 Sustituido',
+      correction_pending: '⏳ Corrección pendiente', accepted: '📄 Registrada (vigencia no verificada)',
+      unknown: '⚪ Sin clasificar'
+    };
+    return labels[row.consent_status] || labels.unknown;
+  }
+
+  function historyDate(value) {
+    if (!value) return '-';
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? '-' : d.toLocaleString('es-ES', {
+      dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Madrid'
+    });
+  }
+
+  async function openParticipantHistory(clientId, participantId, participantName) {
+    if (!isStaff()) return toast('No tienes permisos de administración.');
+    if (!participantId) return toast('No se ha identificado al participante.');
+    content.innerHTML = '<div class="card muted">Cargando histórico de consentimientos…</div>';
+    const { data, error } = await db.rpc('admin_get_participant_consent_history', {
+      p_customer_participant_id: participantId
+    });
+    if (error) {
+      console.error('Error consultando histórico:', error);
+      content.innerHTML = `<button id="consentHistoryBack" class="ghost" type="button">← Volver a consentimientos</button>
+        <div class="card error">No se pudo consultar el histórico.</div>`;
+    } else {
+      const rows = Array.isArray(data) ? data : [];
+      content.innerHTML = `
+        <button id="consentHistoryBack" class="ghost" type="button">← Volver a consentimientos</button>
+        <section class="hero"><h2>📚 Histórico de consentimientos</h2>
+          <div>${esc(participantName || 'Participante')} · ${rows.length} aceptación(es)</div>
+        </section>
+        <p class="muted">Consulta de las firmas registradas. Las aceptaciones y PDF históricos no se modifican.</p>
+        ${rows.map(row => `
+          <article class="card" style="border-left:5px solid ${row.consent_status === 'accepted' ? '#176b3a' : '#a18a61'};margin-bottom:12px">
+            <div class="row"><strong>Versión ${esc(row.document_version || '-')}</strong>
+              <span>${historyStatusLabel(row)}</span></div>
+            <p class="muted">Firmado: ${historyDate(row.accepted_at)}</p>
+            <div><strong>Participante al firmar:</strong> ${row.participant_name_snapshot ? esc(row.participant_name_snapshot) : '⚪ No consta nombre histórico verificado'}</div>
+            ${row.participant_birth_date ? `<div><strong>Nacimiento:</strong> ${esc(row.participant_birth_date)}</div>` : ''}
+            <div><strong>Firmante:</strong> ${esc(row.signer_name || '-')} · ${esc(roleLabels[row.signer_role] || row.signer_role || '-')}</div>
+            <div><strong>Tipo de aceptación:</strong> ${esc(row.acceptance_method || '-')}</div>
+            <div><strong>Riesgos:</strong> ${row.explicit_acceptance === true ? '✅ Aceptados' : '⚪ No consta'}</div>
+            <div><strong>Privacidad:</strong> ${historyDecision(row.privacy_acknowledged, row.document_version)}</div>
+            <div><strong>Comercial:</strong> ${historyDecision(row.marketing_consent, row.document_version)}</div>
+            <div><strong>Imagen:</strong> ${historyDecision(row.image_consent, row.document_version)}</div>
+            ${row.replaced_at ? `<p class="muted">Sustituida: ${historyDate(row.replaced_at)}</p>` : ''}
+            ${row.revoked_at ? `<p class="muted">Revocada: ${historyDate(row.revoked_at)}</p>` : ''}
+            ${row.replacement_reason ? `<p><strong>Motivo de sustitución:</strong> ${esc(row.replacement_reason)}</p>` : ''}
+            ${row.correction_status === 'pending' ? `<p class="notice">⏳ Solicitud de corrección pendiente${row.correction_reason ? ': ' + esc(row.correction_reason) : ''}</p>` : ''}
+            <div class="admin-actions" style="margin-top:10px">
+              ${row.pdf_available ? `<button class="secondary" type="button" data-history-pdf="${esc(row.acceptance_id)}">📄 Ver PDF original</button>` : '<span class="muted">PDF no disponible</span>'}
+            </div>
+          </article>
+        `).join('') || '<div class="card muted">No hay aceptaciones registradas.</div>'}`;
+    }
+    $('#pageTitle').textContent = 'Histórico de consentimientos';
+    $('#consentHistoryBack').onclick = () => openCustomerConsents(clientId);
+    content.querySelectorAll('[data-history-pdf]').forEach(button => {
+      button.onclick = () => openConsentPdf(button, button.dataset.historyPdf);
+    });
+    window.scrollTo(0, 0);
+    content.scrollTop = 0;
+  }
+
+  function historyDecision(value, version) {
+    if (value === true) return '✅ Sí';
+    if (value === false) return '⛔ No';
+    return Number.parseFloat(version || '0') >= 1.1 ? '⚪ No consta' : 'No incluido en esta versión';
   }
 
   async function openConsentPdf(
