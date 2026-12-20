@@ -23,6 +23,10 @@ const db = window.supabase.createClient(
 const $ = selector => document.querySelector(selector);
 const content = $('#content');
 
+// Un enlace de firma puede abrirse sin cuenta. La navegacion normal no debe
+// sobrescribir el formulario ni obligar a iniciar sesion.
+const isConsentLink = new URLSearchParams(window.location.search).has('consent');
+
 let state = {
   user: null,
   profile: null,
@@ -146,6 +150,8 @@ async function loadBase() {
 }
 
 function setView(view) {
+  // El formulario publico de firma es prioritario mientras este presente el token.
+  if (isConsentLink) return;
   state.view = view;
 
   document
@@ -1161,7 +1167,9 @@ async function enter(session) {
       ? requestedView
       : 'home';
 
-  setView(initialView);
+  if (!isConsentLink) {
+    setView(initialView);
+  }
 }
 $('#showRegisterBtn').onclick = () => {
   $('#loginForm').classList.add('hidden');
@@ -1256,5 +1264,9 @@ document
 
   if (session) {
     await enter(session);
+  } else if (isConsentLink) {
+    // La firma por token no exige iniciar sesion. La RPC valida el enlace.
+    $('#loginView').classList.add('hidden');
+    $('#privateView').classList.remove('hidden');
   }
 })();
