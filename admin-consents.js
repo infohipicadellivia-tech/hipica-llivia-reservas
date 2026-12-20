@@ -8,6 +8,9 @@
   let currentFrom = '';
   let currentTo = '';
   let currentStatus = '';
+  let pendingCorrections = new Map();
+  let correctionLookupFailed = false;
+  let consentLoadSequence = 0;
 
   const isAdmin = () =>
     !!state.profile &&
@@ -171,6 +174,7 @@ function installConsentSearchButton() {
         todayKey();
     }
 
+    const loadSequence = ++consentLoadSequence;
     content.innerHTML = `
       <div class="card muted">
         Cargando consentimientos…
@@ -225,12 +229,35 @@ function installConsentSearchButton() {
       return;
     }
 
-    const rows =
-      data || [];
-
-    renderConsentSearch(
-      rows
-    );
+    const rows = data || [];
+    // Consultar correcciones por cliente, sin modificar admin_search_consents.
+    // La RPC aplica el control de permisos del personal autorizado.
+    const clientIds = [...new Set(rows.map(row => row.client_id).filter(Boolean))];
+    const corrections = new Map();
+    let lookupFailed = false;
+    for (let i = 0; i < clientIds.length; i += 8) {
+      const batch = clientIds.slice(i, i + 8);
+      const results = await Promise.all(batch.map(clientId =>
+        db.rpc('admin_get_pending_consent_corrections', { p_client_id: clientId })
+      ));
+      if (loadSequence !== consentLoadSequence) return;
+      results.forEach((result, index) => {
+        if (result.error) {
+          console.error('Error consultando correcciones del cliente:', batch[index], result.error);
+          lookupFailed = true;
+          return;
+        }
+        (result.data || []).forEach(request => {
+          if (request.acceptance_id && request.request_id) {
+            corrections.set(request.acceptance_id, request);
+          }
+        });
+      });
+    }
+    if (loadSequence !== consentLoadSequence) return;
+    pendingCorrections = corrections;
+    correctionLookupFailed = lookupFailed;
+    renderConsentSearch(rows);
   }
 
   function renderConsentSearch(
@@ -262,6 +289,9 @@ function installConsentSearchButton() {
           'accepted_paper'
       ).length;
 
+    const correctionCount = rows.filter(row =>
+      row.acceptance_id && pendingCorrections.has(row.acceptance_id)
+    ).length;
     const absentCount =
       rows.filter(
         row =>
@@ -318,6 +348,14 @@ function installConsentSearchButton() {
         </div>
       </div>
 
+      ${correctionLookupFailed ? `
+        <div class="card error" role="alert">
+          No se pudieron comprobar todas las correcciones pendientes.
+          Recarga antes de gestionar enlaces. Los consentimientos siguen visibles.
+        </div>` : correctionCount ? `
+        <div class="card" style="border-left:5px solid #c48122;background:#fff9ee">
+          ⏳ ${correctionCount} consentimiento(s) con corrección pendiente de nueva firma.
+        </div>` : ''}
       <section class="card">
         <label>
           🔎 Cliente o participante
@@ -752,6 +790,21 @@ function installConsentSearchButton() {
             : ''
         }
 
+        ${item.acceptance_id && pendingCorrections.has(item.acceptance_id) ? (() => {
+          const request = pendingCorrections.get(item.acceptance_id);
+          return `
+            <div class="notice" style="margin-top:12px;padding:12px;border-left:4px solid #c48122;background:#fff9ee;color:#6e5019">
+              <strong>⏳ Corrección pendiente de nueva firma</strong>
+              <div style="margin-top:6px">Motivo: ${esc(request.reason || 'No informado')}</div>
+              <div class="muted" style="margin-top:4px">
+                Solicitada: ${request.requested_at ? new Date(request.requested_at).toLocaleString('es-ES') : '-'}
+              </div>
+              <p style="margin:7px 0 0;font-size:12px">La firma original aún no está sustituida.</p>
+              <button class="secondary" type="button" data-consent-correction-link="${esc(request.request_id)}" style="margin-top:9px">
+                🔗 Generar nuevo enlace de corrección
+              </button>
+            </div>`;
+        })() : ''}
         <div
           class="admin-actions"
           style="margin-top:12px"
@@ -857,6 +910,43 @@ function installConsentSearchButton() {
   }
 
 function bindConsentResultActions() {
+  content.querySelectorAll('[data-consent-correction-link]').forEach(button => {
+    button.onclick = async () => {
+      if (!isAdmin() || correctionLookupFailed) return;
+      if (!confirm('Se revocará cualquier enlace de corrección anterior sin utilizar. ¿Generar uno nuevo?')) return;
+      const previousText = button.textContent;
+      button.disabled = true;
+      button.textContent = 'Generando enlace…';
+      try {
+        const { data, error } = await db.rpc('admin_create_consent_correction_token', {
+          p_request_id: button.dataset.consentCorrectionLink,
+          p_valid_hours: 72
+        });
+        if (error) throw error;
+        const result = Array.isArray(data) ? data[0] : data;
+        if (!result?.token) throw new Error('CORRECTION_TOKEN_MISSING');
+        const url = new URL(window.location.pathname, window.location.origin);
+        url.searchParams.set('consent', result.token);
+        let copied = false;
+        try { await navigator.clipboard.writeText(url.href); copied = true; }
+        catch (copyError) { console.warn('No se pudo copiar el enlace:', copyError); }
+        alert('Enlace de corrección generado para ' + (result.participant_name || 'participante') +
+          '\nVersión: ' + (result.document_version || '-') +
+          '\nCaducidad: ' + (result.expires_at ? new Date(result.expires_at).toLocaleString('es-ES') : '72 horas') +
+          '\n' + (copied ? 'Copiado al portapapeles.' : 'Cópialo en la siguiente ventana.') +
+          '\nEl enlace NO se envía automáticamente al cliente.');
+        window.prompt('Copia el enlace de corrección:', url.href);
+      } catch (error) {
+        console.error('Error generando enlace de corrección:', error);
+        toast('No se pudo generar el enlace. La solicitud pendiente se conserva.');
+      } finally {
+        if (button.isConnected) {
+          button.disabled = false;
+          button.textContent = previousText;
+        }
+      }
+    };
+  });
 
   /*
     ========================================
