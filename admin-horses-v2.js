@@ -173,6 +173,9 @@ async function openHorse(horseId,fromInventory=returnToInventory){
  <h2>📎 Documentos</h2><section class="card"><label>Tipo<select id="horseDocType">${Object.entries(docLabels).map(([v,l])=>`<option value="${e(v)}">${e(l)}</option>`).join('')}</select></label><label>Archivo<input id="horseDocFile" type="file" accept="image/jpeg,image/png,image/webp,application/pdf"></label><label>Nota opcional<input id="horseDocNote"></label><label><input id="horseDocVisible" type="checkbox" style="width:auto"> Visible para propietario</label><button id="uploadHorseDoc" class="primary" type="button">Subir documento</button></section>
  ${documents.map(x=>`<article class="card"><div class="row"><div><strong>${e(x.original_name)}</strong><div class="muted">${e(docLabels[x.document_type]||x.document_type)} · ${(Number(x.size_bytes)/1024/1024).toFixed(2)} MB · ${date(x.created_at)}</div></div><span>${x.visible_to_customer?'👤':'🔒'}</span></div>${x.notes?`<p>${e(x.notes)}</p>`:''}<div class="admin-actions"><button class="secondary" type="button" data-hdoc-view="${e(x.id)}">Ver</button><button class="danger" type="button" data-hdoc-delete="${e(x.id)}">Eliminar</button></div></article>`).join('')||'<div class="card muted">Sin documentos.</div>'}`;
  $h('#chargeDate').value=today;
+ if (typeof window.setBoardingDocumentHorse === 'function') {
+  window.setBoardingDocumentHorse(horseId);
+}
  $h('#horseDetailBack').onclick=()=>fromInventory?openAllHorses():openHorses(horseClientId);
  $h('#editHorseData').onclick=()=>renderEditHorse(horse);
  if(isAdmin())bindBoardingActions(horse,boardingContract,history);
