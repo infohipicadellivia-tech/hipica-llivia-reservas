@@ -8,9 +8,9 @@
   let currentFrom = '';
   let currentTo = '';
   let currentStatus = '';
+  let historySearchText = '';
   let pendingCorrections = new Map();
   let correctionLookupFailed = false;
-  let loadSeq = 0;
 
   const isAdmin = () =>
     !!state.profile &&
@@ -174,7 +174,6 @@ function installConsentSearchButton() {
         todayKey();
     }
 
-    const seq = ++loadSeq;
     content.innerHTML = `
       <div class="card muted">
         Cargando consentimientos…
@@ -230,21 +229,17 @@ function installConsentSearchButton() {
     }
 
     const rows = data || [];
-    const ids = [...new Set(rows.map(r => r.client_id).filter(Boolean))];
-    const pending = new Map();
-    let failed = false;
-    for (let i = 0; i < ids.length; i += 8) {
-      const batch = ids.slice(i,i+8);
-      const results = await Promise.all(batch.map(id => db.rpc('admin_get_pending_consent_corrections',{p_client_id:id})));
-      if (seq !== loadSeq) return;
-      results.forEach(r => {
-        if (r.error) { console.error('Error consultando correcciones:',r.error); failed=true; }
-        else (r.data||[]).forEach(x => pending.set(x.acceptance_id,x));
-      });
+    pendingCorrections = new Map();
+    correctionLookupFailed = false;
+    const clients = [...new Set(rows.map(r => r.client_id).filter(Boolean))];
+    for (let i=0;i<clients.length;i+=8) {
+      const results = await Promise.all(clients.slice(i,i+8).map(id =>
+        db.rpc('admin_get_pending_consent_corrections',{p_client_id:id})));
+      for (const result of results) {
+        if (result.error) { correctionLookupFailed=true; console.error(result.error); }
+        else (result.data||[]).forEach(r => pendingCorrections.set(r.acceptance_id,r));
+      }
     }
-    if (seq !== loadSeq) return;
-    pendingCorrections = pending;
-    correctionLookupFailed = failed;
     renderConsentSearch(rows);
   }
 
@@ -333,9 +328,9 @@ function installConsentSearchButton() {
         </div>
       </div>
 
-      <section class="card" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-        <button id="consentAllHistory" class="secondary" type="button">📚 Todas las firmas históricas</button>
-        <p class="muted" style="margin:0">Consulta global de firmas, incluidas las que no aparecen en reservas filtradas.</p>
+      <section class="card">
+        <button id="allConsentHistory" class="secondary" type="button">📚 Todas las firmas históricas</button>
+        <p class="muted">Incluye firmas sin reserva visible y versiones anteriores.</p>
       </section>
       ${correctionLookupFailed ? '<div class="card error">No se pudieron comprobar todas las correcciones pendientes.</div>' : ''}
       <section class="card">
@@ -519,7 +514,7 @@ function installConsentSearchButton() {
         await openAdminConsents();
       };
 
-    document.getElementById('consentAllHistory').onclick = () => openAllConsentHistory(0);
+    document.getElementById('allConsentHistory').onclick = () => openAllHistory(0);
     bindConsentResultActions();
   }
 
@@ -776,8 +771,9 @@ function installConsentSearchButton() {
         ${item.acceptance_id && pendingCorrections.has(item.acceptance_id) ? (() => {
           const request = pendingCorrections.get(item.acceptance_id);
           return `<div class="notice" style="margin-top:12px;padding:12px;background:#fff9ee">
-            ⏳ Corrección pendiente. Motivo: ${esc(request.reason || '')}
-            <button class="secondary" type="button" data-consent-correction-link="${esc(request.request_id)}">🔗 Generar nuevo enlace de corrección</button></div>`;
+            ⏳ Corrección pendiente de nueva firma. Motivo: ${esc(request.reason || '')}
+            <button class="secondary" type="button" data-consent-correction-link="${esc(request.request_id)}">🔗 Generar nuevo enlace de corrección</button>
+          </div>`;
         })() : ''}
         <div
           class="admin-actions"
@@ -879,26 +875,43 @@ function installConsentSearchButton() {
               : ''
           }
         </div>
-        ${item.customer_participant_id ? `<button class="secondary" type="button"
-          data-consent-participant-history="${esc(item.customer_participant_id)}"
-          data-consent-participant-name="${esc(item.participant_name || 'Participante')}"
-          style="margin-top:10px;width:100%">📚 Ver histórico y revocaciones</button>` : ''}
+        ${item.customer_participant_id ? `<button class="secondary" type="button" data-participant-history="${esc(item.customer_participant_id)}" data-participant-name="${esc(item.participant_name || 'Participante')}">📚 Ver histórico</button>` : ''}
       </article>
     `;
   }
 
 function bindConsentResultActions() {
-  content.querySelectorAll('[data-consent-participant-history]').forEach(b => {
-    b.onclick = () => openParticipantHistory(b.dataset.consentParticipantHistory, b.dataset.consentParticipantName, () => openAdminConsents());
-  });
-  content.querySelectorAll('[data-consent-correction-link]').forEach(b => {
-    b.onclick = async () => {
+  content.querySelectorAll('[data-consent-correction-link]').forEach(button => {
+    button.onclick = async () => {
       if (!isAdmin() || correctionLookupFailed) return;
-      if (!confirm('Se revocará cualquier enlace anterior de corrección sin utilizar. ¿Continuar?')) return;
-      b.disabled = true;
-      try { await createCorrectionLink(b.dataset.consentCorrectionLink); }
-      finally { if (b.isConnected) b.disabled = false; }
+      if (!confirm('Se revocará cualquier enlace anterior de corrección sin utilizar. ¿Generar uno nuevo?')) return;
+      button.disabled = true;
+      const previous = button.textContent;
+      button.textContent = 'Generando enlace…';
+      try {
+        const {data,error} = await db.rpc('admin_create_consent_correction_token', {
+          p_request_id:button.dataset.consentCorrectionLink,p_valid_hours:72
+        });
+        if(error) throw error;
+        const result=Array.isArray(data)?data[0]:data;
+        if(!result?.token)throw new Error('CORRECTION_TOKEN_MISSING');
+        const url=new URL(window.location.pathname,window.location.origin);
+        url.searchParams.set('consent',result.token);
+        let copied=false;
+        try{await navigator.clipboard.writeText(url.href);copied=true;}
+        catch(e){console.warn('No se pudo copiar:',e);}
+        alert('Enlace de corrección generado para '+(result.participant_name||'participante')+
+          '\nVersión: '+(result.document_version||'-')+
+          '\nCaduca: '+dateLabel(result.expires_at)+
+          '\n'+(copied?'Enlace copiado.':'Copia el enlace en la siguiente ventana.')+
+          '\nNo se envía automáticamente al cliente.');
+        prompt('Copia el enlace de corrección:',url.href);
+      }catch(error){console.error(error);toast('No se pudo generar el enlace. La solicitud pendiente se conserva.');}
+      finally{if(button.isConnected){button.disabled=false;button.textContent=previous;}}
     };
+  });
+  content.querySelectorAll('[data-participant-history]').forEach(b => {
+    b.onclick=()=>openHistory(b.dataset.participantHistory,b.dataset.participantName,()=>openAdminConsents());
   });
 
   /*
@@ -1759,136 +1772,138 @@ content
   desde otros módulos administrativos.
 */
 
-  // Historial global, con paginación en el servidor. No depende de las reservas visibles.
-  async function openAllConsentHistory(offset = 0) {
-    if (!isAdmin()) return toast('No tienes permisos.');
-    content.innerHTML = '<div class="card muted">Cargando todas las firmas…</div>';
-    const {data,error} = await db.rpc('admin_list_consent_history_participants', {
-      p_limit: 50, p_offset: offset
-    });
-    if (error) {
-      console.error('Error cargando histórico global:',error);
-      content.innerHTML = `<button id="allConsentBack" class="ghost" type="button">← Volver a Consentimientos</button>
-        <div class="card error">No se pudo cargar el histórico global. Comprueba que está instalada la función SQL.</div>`;
-    } else {
-      const rows = data || [];
-      content.innerHTML = `<button id="allConsentBack" class="ghost" type="button">← Volver a Consentimientos</button>
-        <section class="hero"><h2>📚 Histórico global de consentimientos</h2><div>Participantes con aceptaciones registradas</div></section>
-        ${rows.map(r => `<article class="card"><h3>${esc(r.participant_name || 'Participante')}</h3>
-          <div class="muted">Cliente: ${esc(r.client_name || '-')} · ${r.acceptance_count} firma(s)</div>
-          <button class="secondary" type="button" data-global-history="${esc(r.customer_participant_id)}"
-            data-global-name="${esc(r.participant_name || 'Participante')}">📚 Ver todas las firmas</button></article>`).join('') || '<div class="card muted">No hay registros.</div>'}
-        <div class="admin-actions">
-          ${offset > 0 ? '<button id="historyPrevious" class="secondary" type="button">← Anteriores</button>' : ''}
-          ${rows.length === 50 ? '<button id="historyNext" class="secondary" type="button">Siguientes →</button>' : ''}
-        </div>`;
-      content.querySelectorAll('[data-global-history]').forEach(b => {
-        b.onclick = () => openParticipantHistory(b.dataset.globalHistory, b.dataset.globalName, () => openAllConsentHistory(offset));
-      });
-      document.getElementById('historyPrevious')?.addEventListener('click', () => openAllConsentHistory(Math.max(0,offset-50)));
-      document.getElementById('historyNext')?.addEventListener('click', () => openAllConsentHistory(offset+50));
-    }
-    document.getElementById('allConsentBack').onclick = () => openAdminConsents();
-    document.getElementById('pageTitle').textContent = 'Histórico global';
-    window.scrollTo(0,0);
-  }
-
-  const consentDate = v => {
+  const dateLabel = v => {
     if (!v) return '-';
-    const d = new Date(v);
-    return Number.isNaN(d.getTime()) ? '-' : d.toLocaleString('es-ES',{timeZone:'Europe/Madrid',dateStyle:'short',timeStyle:'short'});
+    const d=new Date(v);
+    return Number.isNaN(d.getTime()) ? '-' : d.toLocaleString('es-ES',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Madrid'});
   };
-  const historyStatus = s => ({revoked:'⛔ Revocado',replaced:'📚 Sustituido',
-    correction_pending:'⏳ Corrección pendiente',accepted:'📄 Registrado (vigencia no verificada)'}[s] || '⚪ Sin clasificar');
+  const statusLabel = s => ({revoked:'⛔ Revocado',replaced:'📚 Sustituido',
+    correction_pending:'⏳ Corrección pendiente',accepted:'📄 Registrado'}[s] || '⚪ Sin clasificar');
 
-  async function openParticipantHistory(id,name,back) {
-    if (!isAdmin()) return;
-    content.innerHTML = '<div class="card muted">Cargando histórico…</div>';
-    const {data,error} = await db.rpc('admin_get_participant_consent_history',{p_customer_participant_id:id});
-    if (error) {
-      console.error('Error consultando histórico:',error);
-      content.innerHTML = '<button id="historyBack" class="ghost" type="button">← Volver</button><div class="card error">No se pudo cargar el histórico.</div>';
+  async function openAllHistory(offset=0) {
+    if (!isAdmin()) return toast('No tienes permisos.');
+    content.innerHTML='<div class="card muted">Cargando histórico global…</div>';
+    const {data,error}=await db.rpc('admin_search_consent_history_participants',{p_search:historySearchText || null,p_limit:50,p_offset:offset});
+    if(error) {
+      console.error(error);
+      content.innerHTML='<button id="allBack" class="ghost" type="button">← Volver</button><div class="card error">No se pudo cargar el histórico global.</div>';
     } else {
-      const rows = data || [];
-      content.innerHTML = `<button id="historyBack" class="ghost" type="button">← Volver</button>
-        <section class="hero"><h2>📚 Histórico de consentimientos</h2><div>${esc(name || 'Participante')}</div></section>
-        ${rows.map(r => `<article class="card" style="margin-bottom:12px">
-          <div class="row"><strong>Versión ${esc(r.document_version || '-')}</strong><strong>${historyStatus(r.consent_status)}</strong></div>
-          <p class="muted">Firma: ${consentDate(r.accepted_at)}</p>
-          <div><strong>Nombre al firmar:</strong> ${r.participant_name_snapshot ? esc(r.participant_name_snapshot) : '⚪ No consta nombre histórico verificado'}</div>
-          <div><strong>Firmante:</strong> ${esc(r.signer_name || '-')}</div>
-          <div><strong>Riesgos:</strong> ${r.explicit_acceptance ? '✅ Sí' : '⚪ No consta'}</div>
-          <div><strong>Privacidad:</strong> ${decisionLabel(r.privacy_acknowledged,r.document_version)}</div>
-          <div><strong>Comercial:</strong> ${decisionLabel(r.marketing_consent,r.document_version)}</div>
-          <div><strong>Imagen:</strong> ${decisionLabel(r.image_consent,r.document_version)}</div>
-          ${r.replaced_at ? `<p class="muted">Sustituido: ${consentDate(r.replaced_at)}</p>` : ''}
-          ${r.revoked_at ? `<p class="muted">Revocado: ${consentDate(r.revoked_at)}</p>` : ''}
-          ${r.replacement_reason ? `<p><strong>Motivo de sustitución:</strong> ${esc(r.replacement_reason)}</p>` : ''}
-          ${r.correction_status === 'pending' ? `<p class="notice">⏳ Corrección pendiente: ${esc(r.correction_reason || '')}</p>` : ''}
-          <div class="admin-actions">
-            ${r.pdf_available ? `<button class="secondary" type="button" data-history-pdf="${esc(r.acceptance_id)}">📄 Ver PDF original</button>` : '<span class="muted">PDF no disponible</span>'}
-            ${['accepted','correction_pending'].includes(r.consent_status) && !r.revoked_at && !r.replaced_at
-              ? `<button class="danger" type="button" data-history-revoke="${esc(r.acceptance_id)}">⛔ Revocar consentimiento</button>` : ''}
-          </div></article>`).join('') || '<div class="card muted">No hay aceptaciones.</div>'}`;
-      content.querySelectorAll('[data-history-pdf]').forEach(b => {
-        b.onclick = () => openHistoryPdf(b,b.dataset.historyPdf);
+      const rows=data||[];
+      content.innerHTML=`<button id="allBack" class="ghost" type="button">← Volver a Consentimientos</button>
+        <section class="hero"><h2>📚 Histórico global</h2></section>
+        <section class="card">
+          <label>🔎 Buscar en todo el histórico por cliente o participante
+            <input id="historySearchText" type="search" maxlength="120" placeholder="Nombre del cliente o participante" value="${esc(historySearchText)}">
+          </label>
+          <div class="admin-actions" style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+            <button id="historySearchApply" class="primary" type="button">Buscar</button>
+            <button id="historySearchClear" class="ghost" type="button">Limpiar</button>
+          </div>
+        </section>
+        ${rows.map(r=>`<article class="card"><h3>${esc(r.participant_name||'Participante')}</h3>
+          <div class="muted">Cliente: ${esc(r.client_name||'-')} · ${r.acceptance_count} firma(s)</div>
+          <button class="secondary" type="button" data-all-participant="${esc(r.customer_participant_id)}" data-all-name="${esc(r.participant_name||'Participante')}">📚 Ver todas las firmas</button>
+          </article>`).join('') || '<div class="card muted">Sin aceptaciones.</div>'}
+        <div class="admin-actions">${offset>0?'<button id="historyPrev" type="button">← Anteriores</button>':''}
+          ${rows.length===50?'<button id="historyNext" type="button">Siguientes →</button>':''}</div>`;
+      document.getElementById('historySearchApply').onclick=()=>{
+        historySearchText=document.getElementById('historySearchText').value.trim();
+        openAllHistory(0);
+      };
+      document.getElementById('historySearchText').addEventListener('keydown',e=>{
+        if(e.key==='Enter'){e.preventDefault();document.getElementById('historySearchApply').click();}
       });
-      content.querySelectorAll('[data-history-revoke]').forEach(b => {
-        b.onclick = () => revokeHistoryConsent(b,id,name,back);
+      document.getElementById('historySearchClear').onclick=()=>{
+        historySearchText='';openAllHistory(0);
+      };
+      content.querySelectorAll('[data-all-participant]').forEach(b=>{
+        b.onclick=()=>openHistory(b.dataset.allParticipant,b.dataset.allName,()=>openAllHistory(offset));
       });
+      document.getElementById('historyPrev')?.addEventListener('click',()=>openAllHistory(Math.max(0,offset-50)));
+      document.getElementById('historyNext')?.addEventListener('click',()=>openAllHistory(offset+50));
     }
-    document.getElementById('historyBack').onclick = back;
-    document.getElementById('pageTitle').textContent = 'Histórico de consentimientos';
+    document.getElementById('allBack').onclick=()=>openAdminConsents();
+    document.getElementById('pageTitle').textContent='Histórico global';
+  }
+
+  async function openHistory(id,name,back) {
+    if (!isAdmin()) return;
+    content.innerHTML='<div class="card muted">Comprobando firmas y vigencia…</div>';
+    const {data,error}=await db.rpc('admin_get_participant_consent_history',{p_customer_participant_id:id});
+    if(error) {
+      console.error(error);
+      content.innerHTML='<button id="historyBack" class="ghost" type="button">← Volver</button><div class="card error">No se pudo cargar el histórico.</div>';
+    } else {
+      const rows=data||[];
+      // Each validity is computed by the existing server-side rule. Fail closed on any error.
+      const checks=await Promise.all(rows.map(r=>db.rpc('is_consent_acceptance_valid',{p_acceptance_id:r.acceptance_id})));
+      const validity=new Map(rows.map((r,i)=>[r.acceptance_id,
+        !checks[i].error && checks[i].data === true]));
+      checks.forEach((result,i)=>{if(result.error)console.error('Vigencia no verificable:',rows[i].acceptance_id,result.error);});
+      content.innerHTML=`<button id="historyBack" class="ghost" type="button">← Volver</button>
+        <section class="hero"><h2>📚 Histórico de consentimientos</h2><div>${esc(name||'Participante')}</div></section>
+        ${rows.map(r=>{
+          const valid=validity.get(r.acceptance_id)===true;
+          const checkFailed=checks[rows.indexOf(r)]?.error;
+          return `<article class="card" style="margin-bottom:12px;border-left:5px solid ${valid?'#176b3a':'#a18a61'}">
+            <div class="row"><strong>Versión ${esc(r.document_version||'-')}</strong>
+              <strong>${r.revoked_at?'⛔ Revocado':r.replaced_at?'📚 Sustituido':valid?'✅ Vigente':checkFailed?'⚠️ Vigencia sin comprobar':'📚 Histórico (no vigente)'}</strong></div>
+            <p class="muted">Firma: ${dateLabel(r.accepted_at)}</p>
+            <div><strong>Nombre al firmar:</strong> ${r.participant_name_snapshot?esc(r.participant_name_snapshot):'⚪ No consta nombre histórico verificado'}</div>
+            <div><strong>Firmante:</strong> ${esc(r.signer_name||'-')}</div>
+            <div><strong>Riesgos:</strong> ${r.explicit_acceptance?'✅ Sí':'⚪ No consta'}</div>
+            <div><strong>Privacidad:</strong> ${decisionLabel(r.privacy_acknowledged,r.document_version)}</div>
+            <div><strong>Comercial:</strong> ${decisionLabel(r.marketing_consent,r.document_version)}</div>
+            <div><strong>Imagen:</strong> ${decisionLabel(r.image_consent,r.document_version)}</div>
+            ${r.replaced_at?`<p class="muted">Sustituido: ${dateLabel(r.replaced_at)}</p>`:''}
+            ${r.revoked_at?`<p class="muted">Revocado: ${dateLabel(r.revoked_at)}</p>`:''}
+            ${r.replacement_reason?`<p><strong>Motivo de sustitución:</strong> ${esc(r.replacement_reason)}</p>`:''}
+            ${r.correction_status==='pending'?`<p class="notice">⏳ Corrección pendiente: ${esc(r.correction_reason||'')}</p>`:''}
+            <div class="admin-actions">
+              ${r.pdf_available?`<button class="secondary" type="button" data-history-pdf="${esc(r.acceptance_id)}">📄 Ver PDF original</button>`:'<span class="muted">PDF no disponible</span>'}
+              ${valid && !r.revoked_at && !r.replaced_at?`<button class="danger" type="button" data-history-revoke="${esc(r.acceptance_id)}">⛔ Revocar consentimiento</button>`:''}
+            </div></article>`;
+        }).join('')||'<div class="card muted">Sin aceptaciones.</div>'}`;
+      content.querySelectorAll('[data-history-pdf]').forEach(b=>b.onclick=()=>openHistoryPdf(b,b.dataset.historyPdf));
+      content.querySelectorAll('[data-history-revoke]').forEach(b=>b.onclick=()=>revokeHistory(b,id,name,back));
+    }
+    document.getElementById('historyBack').onclick=back;
+    document.getElementById('pageTitle').textContent='Histórico de consentimientos';
     window.scrollTo(0,0);
   }
 
-  async function revokeHistoryConsent(button,id,name,back) {
-    if (!isAdmin()) return;
-    const reasonInput = prompt('Motivo de revocación (10 a 1000 caracteres):');
-    if (reasonInput === null) return;
-    const reason = reasonInput.trim();
-    if (reason.length < 10 || reason.length > 1000) return toast('El motivo debe tener entre 10 y 1000 caracteres.');
-    if (!confirm('¿Confirmas la REVOCACIÓN? La firma dejará de ser válida. El PDF y el histórico se conservarán.')) return;
-    button.disabled = true;
-    button.textContent = 'Revocando…';
+  async function revokeHistory(button,id,name,back) {
+    if(!isAdmin())return;
+    const acceptanceId=button.dataset.historyRevoke;
+    const input=prompt('Motivo de revocación (10 a 1000 caracteres):');
+    if(input===null)return;
+    const reason=input.trim();
+    if(reason.length<10||reason.length>1000)return toast('El motivo debe tener entre 10 y 1000 caracteres.');
+    if(!confirm('¿Confirmas la REVOCACIÓN? La firma dejará de ser válida. Se conservarán el PDF y el histórico.'))return;
+    button.disabled=true;
     try {
-      const {data,error} = await db.rpc('admin_revoke_consent_acceptance',{
-        p_acceptance_id:button.dataset.historyRevoke,p_reason:reason
-      });
-      if (error) throw error;
-      if (data !== true) throw new Error('REVOCATION_NOT_CONFIRMED');
+      // Re-check immediately before the mutation. The RPC must enforce permissions too.
+      const check=await db.rpc('is_consent_acceptance_valid',{p_acceptance_id:acceptanceId});
+      if(check.error||check.data!==true)throw new Error('CONSENT_NOT_VALID');
+      const {data,error}=await db.rpc('admin_revoke_consent_acceptance',{p_acceptance_id:acceptanceId,p_reason:reason});
+      if(error)throw error;
+      if(data!==true)throw new Error('REVOCATION_NOT_CONFIRMED');
       toast('Consentimiento revocado.');
-      await openParticipantHistory(id,name,back);
-    } catch(e) {
-      console.error('Error revocando:',e);
-      toast('No se pudo revocar. Comprueba el estado antes de repetirlo.');
-    } finally { if (button.isConnected) {button.disabled=false;button.textContent='⛔ Revocar consentimiento';} }
+      await openHistory(id,name,back);
+    }catch(e){console.error(e);toast('No se pudo revocar. Comprueba el estado antes de repetirlo.');}
+    finally{if(button.isConnected)button.disabled=false;}
   }
 
   async function openHistoryPdf(button,acceptanceId) {
-    const tab = window.open('','_blank');
-    button.disabled = true;
+    const tab=window.open('','_blank');
+    button.disabled=true;
     try {
-      const {data,error} = await db.functions.invoke('generate-consent-pdf',{body:{acceptance_id:acceptanceId}});
-      if (error || data?.success !== true || !data.signed_url) throw error || new Error(data?.error || 'PDF_UNAVAILABLE');
-      if (tab) tab.location.href = data.signed_url;
-      else window.location.href = data.signed_url;
-    } catch(e) {
-      tab?.close();
-      console.error('Error abriendo PDF:',e);
-      toast('No se pudo abrir el PDF original.');
-    } finally { if (button.isConnected) button.disabled = false; }
-  }
-
-  async function createCorrectionLink(requestId) {
-    const {data,error} = await db.rpc('admin_create_consent_correction_token',{p_request_id:requestId,p_valid_hours:72});
-    if (error) {console.error(error);toast('No se pudo generar el enlace.');return;}
-    const row = Array.isArray(data) ? data[0] : data;
-    if (!row?.token) return toast('No se recibió el token.');
-    const url = new URL(window.location.pathname,window.location.origin);
-    url.searchParams.set('consent',row.token);
-    try {await navigator.clipboard.writeText(url.href);} catch(e) {console.warn(e);}
-    prompt('Copia el enlace de corrección (no se envía automáticamente):',url.href);
+      const {data,error}=await db.functions.invoke('generate-consent-pdf',{body:{acceptance_id:acceptanceId}});
+      if(error||data?.success!==true||!data.signed_url)throw error||new Error(data?.error||'PDF_UNAVAILABLE');
+      if(tab)tab.location.href=data.signed_url;
+      else window.location.href=data.signed_url;
+    }catch(e){tab?.close();console.error(e);toast('No se pudo abrir el PDF original.');}
+    finally{if(button.isConnected)button.disabled=false;}
   }
 
 window.openAdminConsents =
