@@ -1,5 +1,5 @@
 /* Hípica de Llívia | Documentos de pupilaje.
-   Consulta, edición del anexo en borradores y visualización segura de PDF.
+   Consulta, versiones, edición del anexo y PDF de borrador.
    Solo Administración. No firma ni modifica contratos económicos. */
 (() => {
   'use strict';
@@ -25,6 +25,8 @@
     button.addEventListener('click', () => showDocuments(lastHorseId));
     actions.appendChild(button);
   }
+
+  const editable = d => d.status === 'draft' && !d.draft_pdf_path && !d.signed_pdf_path && !d.company_authorized_at && !d.owner_signed_at;
 
   async function showDocuments(horseId) {
     if (!admin() || !horseId) return;
@@ -56,12 +58,19 @@
       }
       docs = result.data || [];
     }
+    const latestByContract = new Map();
+    for (const d of docs) {
+      const old = latestByContract.get(d.boarding_contract_id);
+      if (!old || d.version > old.version) latestByContract.set(d.boarding_contract_id, d);
+    }
+    const lockedContracts = new Set(docs.filter(d => ['pending_signature','signed'].includes(d.status) || d.company_authorized_at || d.owner_signed_at).map(d => d.boarding_contract_id));
     target.innerHTML = `<button id="boardingDocsBack" class="ghost" type="button">← Volver al caballo</button>
       <section class="hero"><h2>📄 Contratos de pupilaje</h2><div>${esc(horse.data?.name || 'Caballo')}</div></section>
-      <p class="muted">Puedes editar las condiciones particulares mientras el documento sea un borrador sin PDF. Los documentos no se pueden firmar ni enviar desde aquí.</p>
+      <p class="muted">Edita el anexo mientras el borrador no tenga PDF. Para modificar un borrador con PDF, crea una nueva versión. Los documentos no se pueden firmar ni enviar desde aquí.</p>
       ${docs.map(d => {
         const s = d.contract_snapshot || {};
-        const editable = d.status === 'draft' && !d.draft_pdf_path && !d.signed_pdf_path && !d.company_authorized_at && !d.owner_signed_at;
+        const isLatest = latestByContract.get(d.boarding_contract_id)?.id === d.id;
+        const canVersion = isLatest && d.status === 'draft' && !!d.draft_pdf_path && !d.signed_pdf_path && !d.company_authorized_at && !d.owner_signed_at && !lockedContracts.has(d.boarding_contract_id);
         return `<article class="card" data-document-card="${esc(d.id)}">
           <div class="row"><strong>Versión ${esc(d.version)}</strong><span class="status">${esc(statusLabels[d.status] || d.status)}</span></div>
           <p><strong>Propietario:</strong> ${esc(s.owner?.name || 'Pendiente')}</p>
@@ -72,7 +81,9 @@
           <p><strong>Observaciones:</strong> ${esc(s.special_needs || 'Pendiente de completar')}</p>
           <p class="muted">PDF borrador: ${d.draft_pdf_path ? 'Registrado' : 'No generado'} · PDF firmado: ${d.signed_pdf_path ? 'Registrado' : 'No firmado'}</p>
           ${d.draft_pdf_path ? `<button class="secondary" type="button" data-view-boarding-pdf="${esc(d.id)}">📄 Ver PDF</button>` : ''}
-          ${editable ? `<button type="button" class="secondary" data-edit-document="${esc(d.id)}">✏️ Editar anexo</button>` : ''}
+          ${editable(d) ? `<button type="button" class="secondary" data-edit-document="${esc(d.id)}">✏️ Editar anexo</button>` : ''}
+          ${editable(d) && isLatest ? `<button type="button" class="secondary" data-generate-boarding-pdf="${esc(d.id)}">📄 Generar PDF borrador</button>` : ''}
+          ${canVersion ? `<button type="button" class="secondary" data-new-boarding-version="${esc(d.id)}">＋ Crear nueva versión</button>` : ''}
           <div data-editor-host="${esc(d.id)}"></div>
         </article>`;
       }).join('') || '<div class="card muted">Todavía no hay documentos de pupilaje.</div>'}`;
@@ -81,56 +92,84 @@
     const title = $('pageTitle');
     if (title) title.textContent = 'Contratos de pupilaje';
 
-    // Los botones se vinculan por UUID exacto, no por nombre de propietario.
+    async function openPdf(record, button, generating) {
+      if (!admin() || serial !== viewSerial) return;
+      const originalText = button.textContent;
+      button.disabled = true;
+      button.textContent = generating ? 'Generando PDF…' : 'Abriendo PDF…';
+      const preview = window.open('about:blank', '_blank');
+      if (preview) {
+        preview.opener = null;
+        preview.document.title = 'Preparando contrato…';
+        preview.document.body.textContent = 'Preparando enlace privado del contrato…';
+      }
+      try {
+        const {data, error} = await db.functions.invoke('generate-boarding-contract-pdf-draft', {body:{document_id:record.id}});
+        if (error || !data?.success || !data?.signed_url || (!generating && data.pdf_path !== record.draft_pdf_path)) {
+          throw error || new Error(data?.error || 'PDF_NOT_AVAILABLE');
+        }
+        if (serial !== viewSerial || !admin()) { if (preview && !preview.closed) preview.close(); return; }
+        if (preview && !preview.closed) {
+          preview.location.replace(data.signed_url);
+        } else {
+          const link = document.createElement('a');
+          link.href = data.signed_url;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.textContent = 'Abrir PDF del contrato';
+          const card = button.closest('article');
+          if (card) card.appendChild(link);
+          alert('El navegador ha bloqueado la pestaña. Pulsa «Abrir PDF del contrato».');
+        }
+        if (generating) await showDocuments(horseId);
+      } catch (error) {
+        if (preview && !preview.closed) preview.close();
+        console.error('Error con PDF de pupilaje:', error);
+        alert('No se pudo ' + (generating ? 'generar' : 'abrir') + ' el PDF. Revisa la sesión y los registros de la Edge Function.');
+      } finally {
+        if (button.isConnected) {
+          button.disabled = false;
+          button.textContent = originalText;
+        }
+      }
+    }
+
     target.querySelectorAll('[data-view-boarding-pdf]').forEach(button => {
+      button.addEventListener('click', () => {
+        const record = docs.find(d => d.id === button.dataset.viewBoardingPdf);
+        if (record?.draft_pdf_path) openPdf(record, button, false);
+      });
+    });
+    target.querySelectorAll('[data-generate-boarding-pdf]').forEach(button => {
+      button.addEventListener('click', () => {
+        const record = docs.find(d => d.id === button.dataset.generateBoardingPdf);
+        if (!record || !editable(record) || latestByContract.get(record.boarding_contract_id)?.id !== record.id) return;
+        if (!confirm(`¿Generar el PDF de la versión ${record.version}? Después no podrás editar su anexo; para cambiarlo tendrás que crear otra versión.`)) return;
+        openPdf(record, button, true);
+      });
+    });
+    target.querySelectorAll('[data-new-boarding-version]').forEach(button => {
       button.addEventListener('click', async () => {
         if (!admin() || serial !== viewSerial) return;
-        const record = docs.find(d => d.id === button.dataset.viewBoardingPdf);
-        if (!record?.draft_pdf_path) return;
+        const record = docs.find(d => d.id === button.dataset.newBoardingVersion);
+        if (!record || latestByContract.get(record.boarding_contract_id)?.id !== record.id || lockedContracts.has(record.boarding_contract_id)) return;
+        if (!confirm(`¿Crear una nueva versión editable a partir de la versión ${record.version}? El PDF anterior se conservará.`)) return;
         const originalText = button.textContent;
         button.disabled = true;
-        button.textContent = 'Abriendo PDF…';
-        // Abrir la pestaña durante el gesto del usuario para evitar el bloqueo de popups.
-        const preview = window.open('about:blank', '_blank');
-        if (preview) {
-          preview.opener = null;
-          preview.document.title = 'Abriendo contrato…';
-          preview.document.body.textContent = 'Preparando enlace privado del contrato…';
-        }
+        button.textContent = 'Creando versión…';
         try {
-          const {data, error} = await db.functions.invoke('generate-boarding-contract-pdf-draft', {
-            body: {document_id: record.id}
-          });
-          if (error || !data?.success || !data?.signed_url || data.pdf_path !== record.draft_pdf_path) {
-            throw error || new Error(data?.error || 'PDF_NOT_AVAILABLE');
-          }
-          if (serial !== viewSerial || !admin()) { if (preview && !preview.closed) preview.close(); return; }
-          if (preview && !preview.closed) {
-            preview.location.replace(data.signed_url);
-          } else {
-            // Fallback cuando el navegador bloquea ventanas emergentes.
-            const link = document.createElement('a');
-            link.href = data.signed_url;
-            link.target = '_blank';
-            link.rel = 'noopener noreferrer';
-            link.textContent = 'Abrir PDF del contrato';
-            const card = button.closest('article');
-            if (card) card.appendChild(link);
-            alert('El navegador ha bloqueado la pestaña. Pulsa «Abrir PDF del contrato».');
-          }
+          const {data, error} = await db.rpc('admin_create_boarding_document_version', {p_document_id:record.id});
+          if (error || !data) throw error || new Error('VERSION_NOT_CREATED');
+          if (serial !== viewSerial) return;
+          await showDocuments(horseId);
         } catch (error) {
-          if (preview && !preview.closed) preview.close();
-          console.error('Error abriendo contrato:', error);
-          alert('No se pudo abrir el PDF del contrato. Comprueba tu sesión y vuelve a intentarlo.');
+          console.error('Error creando versión de pupilaje:', error);
+          alert('No se pudo crear la nueva versión. Comprueba que sea la última y que no haya una versión autorizada.');
         } finally {
-          if (button.isConnected) {
-            button.disabled = false;
-            button.textContent = originalText;
-          }
+          if (button.isConnected) {button.disabled = false; button.textContent = originalText;}
         }
       });
     });
-
     target.querySelectorAll('[data-edit-document]').forEach(button => {
       button.addEventListener('click', () => {
         const record = docs.find(d => d.id === button.dataset.editDocument);
@@ -140,7 +179,7 @@
   }
 
   function editAnnex(record, horseId, serial, button) {
-    if (!admin() || record.status !== 'draft' || record.draft_pdf_path || record.signed_pdf_path || record.company_authorized_at || record.owner_signed_at) return;
+    if (!admin() || !editable(record)) return;
     const host = document.querySelector(`[data-editor-host="${record.id}"]`);
     if (!host || host.querySelector('form')) return;
     const s = record.contract_snapshot || {};
