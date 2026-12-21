@@ -1,15 +1,20 @@
-/* Hípica de Llívia | Vista de borradores de contratos de pupilaje.
-   Solo lectura. No genera ni firma PDFs, no modifica datos económicos. */
+/* Hípica de Llívia | Documentos de pupilaje.
+   Consulta y edición del anexo en borradores, exclusivamente para Administración.
+   No genera PDFs, no firma ni modifica contratos económicos. */
 (() => {
   'use strict';
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const admin = () => typeof state !== 'undefined' && state?.profile?.active === true && state.profile.role === 'admin';
+  const $ = id => document.getElementById(id);
+  const statusLabels = {draft:'Borrador',pending_signature:'Pendiente de firma',signed:'Firmado',cancelled:'Anulado'};
+  const modalityLabels = {paddock:'Paddock',box:'Box',paddock_box:'Paddock + box'};
   let lastHorseId = null;
   let viewSerial = 0;
-  const status = {draft:'Borrador',pending_signature:'Pendiente de firma',signed:'Firmado',cancelled:'Anulado'};
+  let observing = false;
+
   function injectButton() {
     if (!admin() || !lastHorseId) return;
-    const card = document.getElementById('horseBoardingCard');
+    const card = $('horseBoardingCard');
     if (!card || card.querySelector('#openBoardingDocuments')) return;
     const actions = card.querySelector('.admin-actions');
     if (!actions) return;
@@ -21,10 +26,11 @@
     button.addEventListener('click', () => showDocuments(lastHorseId));
     actions.appendChild(button);
   }
+
   async function showDocuments(horseId) {
-    if (!admin()) return;
+    if (!admin() || !horseId) return;
     const serial = ++viewSerial;
-    const target = document.getElementById('content') || (typeof content !== 'undefined' ? content : null);
+    const target = $('content') || (typeof content !== 'undefined' ? content : null);
     if (!target) return;
     target.innerHTML = '<section class="card muted">Cargando documentos de pupilaje…</section>';
     const [contracts, horse] = await Promise.all([
@@ -33,58 +39,109 @@
     ]);
     if (serial !== viewSerial) return;
     if (contracts.error || horse.error) {
-      console.error('Error leyendo contratos:',contracts.error,horse.error);
-      target.innerHTML='<section class="card error">No se pudieron consultar los contratos.</section>';
+      console.error('Error leyendo contratos:', contracts.error, horse.error);
+      target.innerHTML = '<section class="card error">No se pudieron consultar los contratos.</section>';
       return;
     }
-    const ids=(contracts.data||[]).map(c=>c.id);
-    let docs=[];
-    if(ids.length){
-      const result=await db.from('boarding_contract_documents')
+    const ids = (contracts.data || []).map(c => c.id);
+    let docs = [];
+    if (ids.length) {
+      const result = await db.from('boarding_contract_documents')
         .select('id,boarding_contract_id,version,status,contract_snapshot,draft_pdf_path,signed_pdf_path,created_at,company_authorized_at,owner_signed_at')
         .in('boarding_contract_id',ids).order('created_at',{ascending:false});
-      if(serial !== viewSerial) return;
-      if(result.error){console.error(result.error);target.innerHTML='<section class="card error">No se pudieron leer los borradores. Comprueba los permisos.</section>';return;}
-      docs=result.data||[];
+      if (serial !== viewSerial) return;
+      if (result.error) {
+        console.error('Error leyendo documentos:', result.error);
+        target.innerHTML = '<section class="card error">No se pudieron leer los borradores. Comprueba los permisos.</section>';
+        return;
+      }
+      docs = result.data || [];
     }
-    target.innerHTML=`<button id="boardingDocsBack" class="ghost" type="button">← Volver al caballo</button>
-      <section class="hero"><h2>📄 Contratos de pupilaje</h2><div>${esc(horse.data?.name||'Caballo')}</div></section>
-      <p class="muted">Vista administrativa de solo lectura. No se puede firmar ni enviar desde aquí.</p>
-      ${docs.map(d=>{
-        const s=d.contract_snapshot||{};
-        return `<article class="card"><div class="row"><strong>Versión ${esc(d.version)}</strong><span class="status">${esc(status[d.status]||d.status)}</span></div>
-          <p><strong>Propietario:</strong> ${esc(s.owner?.name||'Pendiente')}</p>
-          <p><strong>Modalidad:</strong> ${esc(({paddock:'Paddock',box:'Box',paddock_box:'Paddock + box'})[s.boarding?.modality]||s.boarding?.modality||'Pendiente')}</p>
-          <p><strong>Inicio:</strong> ${esc(s.boarding?.start_description||'Pendiente')}</p>
-          <p><strong>Servicios adicionales:</strong> ${esc(s.additional_services||'Pendiente de completar')}</p>
-          <p><strong>Personas autorizadas:</strong> ${esc(s.authorized_handlers||'Pendiente de completar')}</p>
-          <p><strong>Observaciones:</strong> ${esc(s.special_needs||'Pendiente de completar')}</p>
-          <p class="muted">PDF borrador: ${d.draft_pdf_path?'Registrado':'No generado'} · PDF firmado: ${d.signed_pdf_path?'Registrado':'No firmado'}</p>
+    target.innerHTML = `<button id="boardingDocsBack" class="ghost" type="button">← Volver al caballo</button>
+      <section class="hero"><h2>📄 Contratos de pupilaje</h2><div>${esc(horse.data?.name || 'Caballo')}</div></section>
+      <p class="muted">Puedes editar las condiciones particulares mientras el documento sea un borrador sin PDF. No se puede firmar ni enviar desde aquí.</p>
+      ${docs.map(d => {
+        const s = d.contract_snapshot || {};
+        const editable = d.status === 'draft' && !d.draft_pdf_path && !d.signed_pdf_path && !d.company_authorized_at && !d.owner_signed_at;
+        return `<article class="card" data-document-card="${esc(d.id)}">
+          <div class="row"><strong>Versión ${esc(d.version)}</strong><span class="status">${esc(statusLabels[d.status] || d.status)}</span></div>
+          <p><strong>Propietario:</strong> ${esc(s.owner?.name || 'Pendiente')}</p>
+          <p><strong>Modalidad:</strong> ${esc(modalityLabels[s.boarding?.modality] || s.boarding?.modality || 'Pendiente')}</p>
+          <p><strong>Inicio:</strong> ${esc(s.boarding?.start_description || 'Pendiente')}</p>
+          <p><strong>Servicios adicionales:</strong> ${esc(s.additional_services || 'Pendiente de completar')}</p>
+          <p><strong>Personas autorizadas:</strong> ${esc(s.authorized_handlers || 'Pendiente de completar')}</p>
+          <p><strong>Observaciones:</strong> ${esc(s.special_needs || 'Pendiente de completar')}</p>
+          <p class="muted">PDF borrador: ${d.draft_pdf_path ? 'Registrado' : 'No generado'} · PDF firmado: ${d.signed_pdf_path ? 'Registrado' : 'No firmado'}</p>
+          ${editable ? `<button type="button" class="secondary" data-edit-document="${esc(d.id)}">✏️ Editar anexo</button>` : ''}
+          <div data-editor-host="${esc(d.id)}"></div>
         </article>`;
-      }).join('')||'<div class="card muted">Todavía no hay documentos de pupilaje.</div>'}`;
-    document.getElementById('boardingDocsBack').onclick=()=>window.reopenHorseDetail?.(horseId);
-    const title=document.getElementById('pageTitle');if(title)title.textContent='Contratos de pupilaje';
+      }).join('') || '<div class="card muted">Todavía no hay documentos de pupilaje.</div>'}`;
+    $('boardingDocsBack').addEventListener('click', () => window.reopenHorseDetail?.(horseId));
+    const title = $('pageTitle'); if (title) title.textContent = 'Contratos de pupilaje';
+    target.querySelectorAll('[data-edit-document]').forEach(button => {
+      button.addEventListener('click', () => {
+        const record = docs.find(d => d.id === button.dataset.editDocument);
+        if (!record) return;
+        editAnnex(record, horseId, serial, button);
+      });
+    });
   }
-  // Integración no invasiva con la función ya exportada por admin-horses-v2.js.
+
+  function editAnnex(record, horseId, serial, button) {
+    if (!admin() || record.status !== 'draft' || record.draft_pdf_path || record.signed_pdf_path || record.company_authorized_at || record.owner_signed_at) return;
+    const host = document.querySelector(`[data-editor-host="${record.id}"]`);
+    if (!host || host.querySelector('form')) return;
+    const s = record.contract_snapshot || {};
+    button.disabled = true;
+    const form = document.createElement('form');
+    form.innerHTML = `<label>Servicios adicionales<textarea name="services" rows="3" maxlength="2000">${esc(s.additional_services || '')}</textarea></label>
+      <label>Personas autorizadas para manejo<textarea name="handlers" rows="3" maxlength="2000">${esc(s.authorized_handlers || '')}</textarea></label>
+      <label>Observaciones / necesidades especiales<textarea name="needs" rows="3" maxlength="2000">${esc(s.special_needs || '')}</textarea></label>
+      <button type="submit" class="primary">Guardar anexo</button>
+      <button type="button" class="ghost" data-cancel-annex>Cancelar</button>
+      <p role="status" aria-live="polite"></p>`;
+    host.appendChild(form);
+    form.querySelector('[data-cancel-annex]').addEventListener('click', () => { form.remove(); button.disabled = false; });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (!admin() || serial !== viewSerial) return;
+      const submit = form.querySelector('[type="submit"]');
+      const message = form.querySelector('[role="status"]');
+      const values = new FormData(form);
+      submit.disabled = true;
+      message.textContent = 'Guardando…';
+      const {error} = await db.rpc('admin_update_boarding_document_draft', {
+        p_document_id: record.id,
+        p_additional_services: String(values.get('services') || '').trim(),
+        p_authorized_handlers: String(values.get('handlers') || '').trim(),
+        p_special_needs: String(values.get('needs') || '').trim()
+      });
+      if (serial !== viewSerial || !form.isConnected) return;
+      if (error) {
+        console.error('Error guardando anexo:', error);
+        message.textContent = 'No se pudo guardar. El borrador puede estar bloqueado o la sesión no tener permisos.';
+        submit.disabled = false;
+        return;
+      }
+      await showDocuments(horseId);
+    });
+  }
+
   function install() {
-    if(typeof window.reopenHorseDetail!=='function' || window.reopenHorseDetail.__boardingDocsWrapped)return;
-    const original=window.reopenHorseDetail;
-    const wrapped=async function(horseId,...rest){
-      lastHorseId=horseId;
+    if (typeof window.reopenHorseDetail !== 'function' || window.reopenHorseDetail.__boardingDocsWrapped) return;
+    const original = window.reopenHorseDetail;
+    const wrapped = async function(horseId, ...rest) {
+      lastHorseId = horseId;
       ++viewSerial;
-      const result=await original.call(this,horseId,...rest);
+      const result = await original.call(this, horseId, ...rest);
       injectButton();
       return result;
     };
-    wrapped.__boardingDocsWrapped=true;
-    window.reopenHorseDetail=wrapped;
-    // Existing inventory opens via lexical openHorse; observe its rendered detail.
+    wrapped.__boardingDocsWrapped = true;
+    window.reopenHorseDetail = wrapped;
   }
-  const observer=new MutationObserver(()=>{install();if(admin())injectButton();});
-  const root=typeof content!=='undefined'?content:document.body;
-  observer.observe(root,{childList:true,subtree:true});
+  const observer = new MutationObserver(() => { install(); if (admin()) injectButton(); });
+  observer.observe(typeof content !== 'undefined' ? content : document.body, {childList:true,subtree:true});
   install();
-  // For inventory navigation, the current horse ID is not globally exposed.
-  // Set via explicit integration in admin-horses-v2.js: window.setBoardingDocumentHorse(horseId).
-  window.setBoardingDocumentHorse=horseId=>{lastHorseId=horseId;injectButton();};
+  window.setBoardingDocumentHorse = horseId => { lastHorseId = horseId; injectButton(); };
 })();
