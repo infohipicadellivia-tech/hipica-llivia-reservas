@@ -72,6 +72,14 @@
           <p><strong>Personas autorizadas:</strong> ${esc(s.authorized_handlers || 'Pendiente de completar')}</p>
           <p><strong>Observaciones:</strong> ${esc(s.special_needs || 'Pendiente de completar')}</p>
           <p class="muted">PDF borrador: ${d.draft_pdf_path ? 'Registrado' : 'No generado'} · PDF firmado: ${d.signed_pdf_path ? 'Registrado' : 'No firmado'}</p>
+          ${d.draft_pdf_path ? `
+  <button
+    class="secondary"
+    type="button"
+    data-view-boarding-pdf="${esc(d.id)}">
+    📄 Ver PDF
+  </button>
+` : ''}
           ${editable ? `<button type="button" class="secondary" data-edit-document="${esc(d.id)}">✏️ Editar anexo</button>` : ''}
           <div data-editor-host="${esc(d.id)}"></div>
         </article>`;
