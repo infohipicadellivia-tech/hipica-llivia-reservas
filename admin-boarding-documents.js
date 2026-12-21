@@ -1,6 +1,6 @@
 /* Hípica de Llívia | Documentos de pupilaje.
-   Consulta y edición del anexo en borradores, exclusivamente para Administración.
-   No genera PDFs, no firma ni modifica contratos económicos. */
+   Consulta, edición del anexo en borradores y visualización segura de PDF.
+   Solo Administración. No firma ni modifica contratos económicos. */
 (() => {
   'use strict';
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -10,7 +10,6 @@
   const modalityLabels = {paddock:'Paddock',box:'Box',paddock_box:'Paddock + box'};
   let lastHorseId = null;
   let viewSerial = 0;
-  let observing = false;
 
   function injectButton() {
     if (!admin() || !lastHorseId) return;
@@ -48,7 +47,7 @@
     if (ids.length) {
       const result = await db.from('boarding_contract_documents')
         .select('id,boarding_contract_id,version,status,contract_snapshot,draft_pdf_path,signed_pdf_path,created_at,company_authorized_at,owner_signed_at')
-        .in('boarding_contract_id',ids).order('created_at',{ascending:false});
+        .in('boarding_contract_id', ids).order('created_at', {ascending:false});
       if (serial !== viewSerial) return;
       if (result.error) {
         console.error('Error leyendo documentos:', result.error);
@@ -59,7 +58,7 @@
     }
     target.innerHTML = `<button id="boardingDocsBack" class="ghost" type="button">← Volver al caballo</button>
       <section class="hero"><h2>📄 Contratos de pupilaje</h2><div>${esc(horse.data?.name || 'Caballo')}</div></section>
-      <p class="muted">Puedes editar las condiciones particulares mientras el documento sea un borrador sin PDF. No se puede firmar ni enviar desde aquí.</p>
+      <p class="muted">Puedes editar las condiciones particulares mientras el documento sea un borrador sin PDF. Los documentos no se pueden firmar ni enviar desde aquí.</p>
       ${docs.map(d => {
         const s = d.contract_snapshot || {};
         const editable = d.status === 'draft' && !d.draft_pdf_path && !d.signed_pdf_path && !d.company_authorized_at && !d.owner_signed_at;
@@ -72,25 +71,70 @@
           <p><strong>Personas autorizadas:</strong> ${esc(s.authorized_handlers || 'Pendiente de completar')}</p>
           <p><strong>Observaciones:</strong> ${esc(s.special_needs || 'Pendiente de completar')}</p>
           <p class="muted">PDF borrador: ${d.draft_pdf_path ? 'Registrado' : 'No generado'} · PDF firmado: ${d.signed_pdf_path ? 'Registrado' : 'No firmado'}</p>
-          ${d.draft_pdf_path ? `
-  <button
-    class="secondary"
-    type="button"
-    data-view-boarding-pdf="${esc(d.id)}">
-    📄 Ver PDF
-  </button>
-` : ''}
+          ${d.draft_pdf_path ? `<button class="secondary" type="button" data-view-boarding-pdf="${esc(d.id)}">📄 Ver PDF</button>` : ''}
           ${editable ? `<button type="button" class="secondary" data-edit-document="${esc(d.id)}">✏️ Editar anexo</button>` : ''}
           <div data-editor-host="${esc(d.id)}"></div>
         </article>`;
       }).join('') || '<div class="card muted">Todavía no hay documentos de pupilaje.</div>'}`;
+
     $('boardingDocsBack').addEventListener('click', () => window.reopenHorseDetail?.(horseId));
-    const title = $('pageTitle'); if (title) title.textContent = 'Contratos de pupilaje';
+    const title = $('pageTitle');
+    if (title) title.textContent = 'Contratos de pupilaje';
+
+    // Los botones se vinculan por UUID exacto, no por nombre de propietario.
+    target.querySelectorAll('[data-view-boarding-pdf]').forEach(button => {
+      button.addEventListener('click', async () => {
+        if (!admin() || serial !== viewSerial) return;
+        const record = docs.find(d => d.id === button.dataset.viewBoardingPdf);
+        if (!record?.draft_pdf_path) return;
+        const originalText = button.textContent;
+        button.disabled = true;
+        button.textContent = 'Abriendo PDF…';
+        // Abrir la pestaña durante el gesto del usuario para evitar el bloqueo de popups.
+        const preview = window.open('about:blank', '_blank');
+        if (preview) {
+          preview.opener = null;
+          preview.document.title = 'Abriendo contrato…';
+          preview.document.body.textContent = 'Preparando enlace privado del contrato…';
+        }
+        try {
+          const {data, error} = await db.functions.invoke('generate-boarding-contract-pdf-draft', {
+            body: {document_id: record.id}
+          });
+          if (error || !data?.success || !data?.signed_url || data.pdf_path !== record.draft_pdf_path) {
+            throw error || new Error(data?.error || 'PDF_NOT_AVAILABLE');
+          }
+          if (serial !== viewSerial || !admin()) { if (preview && !preview.closed) preview.close(); return; }
+          if (preview && !preview.closed) {
+            preview.location.replace(data.signed_url);
+          } else {
+            // Fallback cuando el navegador bloquea ventanas emergentes.
+            const link = document.createElement('a');
+            link.href = data.signed_url;
+            link.target = '_blank';
+            link.rel = 'noopener noreferrer';
+            link.textContent = 'Abrir PDF del contrato';
+            const card = button.closest('article');
+            if (card) card.appendChild(link);
+            alert('El navegador ha bloqueado la pestaña. Pulsa «Abrir PDF del contrato».');
+          }
+        } catch (error) {
+          if (preview && !preview.closed) preview.close();
+          console.error('Error abriendo contrato:', error);
+          alert('No se pudo abrir el PDF del contrato. Comprueba tu sesión y vuelve a intentarlo.');
+        } finally {
+          if (button.isConnected) {
+            button.disabled = false;
+            button.textContent = originalText;
+          }
+        }
+      });
+    });
+
     target.querySelectorAll('[data-edit-document]').forEach(button => {
       button.addEventListener('click', () => {
         const record = docs.find(d => d.id === button.dataset.editDocument);
-        if (!record) return;
-        editAnnex(record, horseId, serial, button);
+        if (record) editAnnex(record, horseId, serial, button);
       });
     });
   }
@@ -109,7 +153,7 @@
       <button type="button" class="ghost" data-cancel-annex>Cancelar</button>
       <p role="status" aria-live="polite"></p>`;
     host.appendChild(form);
-    form.querySelector('[data-cancel-annex]').addEventListener('click', () => { form.remove(); button.disabled = false; });
+    form.querySelector('[data-cancel-annex]').addEventListener('click', () => {form.remove(); button.disabled = false;});
     form.addEventListener('submit', async event => {
       event.preventDefault();
       if (!admin() || serial !== viewSerial) return;
@@ -148,8 +192,8 @@
     wrapped.__boardingDocsWrapped = true;
     window.reopenHorseDetail = wrapped;
   }
-  const observer = new MutationObserver(() => { install(); if (admin()) injectButton(); });
+  const observer = new MutationObserver(() => {install(); if (admin()) injectButton();});
   observer.observe(typeof content !== 'undefined' ? content : document.body, {childList:true,subtree:true});
   install();
-  window.setBoardingDocumentHorse = horseId => { lastHorseId = horseId; injectButton(); };
+  window.setBoardingDocumentHorse = horseId => {lastHorseId = horseId; injectButton();};
 })();
