@@ -1836,7 +1836,7 @@ content
     } else {
       const rows=data||[];
       // Each validity is computed by the existing server-side rule. Fail closed on any error.
-      const checks=await Promise.all(rows.map(r=>db.rpc('is_consent_acceptance_valid',{p_acceptance_id:r.acceptance_id})));
+      const checks=await Promise.all(rows.map(r=>db.rpc('admin_is_consent_acceptance_valid',{p_acceptance_id:r.acceptance_id})));
       const validity=new Map(rows.map((r,i)=>[r.acceptance_id,
         !checks[i].error && checks[i].data === true]));
       checks.forEach((result,i)=>{if(result.error)console.error('Vigencia no verificable:',rows[i].acceptance_id,result.error);});
@@ -1883,7 +1883,7 @@ content
     button.disabled=true;
     try {
       // Re-check immediately before the mutation. The RPC must enforce permissions too.
-      const check=await db.rpc('is_consent_acceptance_valid',{p_acceptance_id:acceptanceId});
+      const check=await db.rpc('admin_is_consent_acceptance_valid',{p_acceptance_id:acceptanceId});
       if(check.error||check.data!==true)throw new Error('CONSENT_NOT_VALID');
       const {data,error}=await db.rpc('admin_revoke_consent_acceptance',{p_acceptance_id:acceptanceId,p_reason:reason});
       if(error)throw error;
