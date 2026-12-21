@@ -319,7 +319,7 @@
           return showValidation('No se pudo guardar la firma. Revisa la conexión y vuelve a intentarlo.');
         }
         submitButton.textContent = 'Registrando consentimiento…';
-        const {data: acceptanceRows, error: acceptanceError} = await db.rpc(tokenMode === 'correction' ? 'accept_activity_liability_correction_by_token' : 'accept_activity_liability_by_token', {
+        const {data: acceptanceRows, error: acceptanceError} = await db.rpc(tokenMode === 'correction'   ? 'accept_activity_liability_correction_by_token'   : tokenMode === 'renewal'     ? 'accept_activity_liability_renewal_by_token'     : 'accept_activity_liability_by_token', {
           p_token: consentToken,
           p_signer_name: signerName,
           p_signer_role: signerRole,
@@ -370,7 +370,7 @@
     renderLoading();
     // Fail closed: never route a correction token through the normal acceptance RPC.
     const modeResult = await db.rpc('get_consent_token_mode', {p_token: consentToken});
-    if (modeResult.error || !['normal','correction'].includes(modeResult.data)) {
+    if (modeResult.error || !['normal','correction','renewal'].includes(modeResult.data)) {
       console.error('No se pudo clasificar el enlace:', modeResult.error);
       return renderUnavailable();
     }
