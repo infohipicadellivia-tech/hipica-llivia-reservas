@@ -194,8 +194,8 @@
         if (!host) return;
         host.replaceChildren();
         const notice = document.createElement('p'); notice.className = 'muted'; notice.textContent = 'TOKEN DE PRUEBA. No enviar: todavía no está implementada la firma definitiva. Caduca: ' + new Date(data[0].expires_at).toLocaleString('es-ES');
-        const field = document.createElement('textarea');field.readOnly = true;field.rows = 3;field.setAttribute('aria-label','Token de prueba');field.value = data[0].token;
-        const copy = document.createElement('button');copy.type = 'button';copy.className = 'secondary';copy.textContent = 'Copiar token de prueba';
+        const field = document.createElement('textarea');field.readOnly = true;field.rows = 3;field.setAttribute('aria-label','Token de prueba');field.value =   'https://infohipicadellivia-tech.github.io/hipica-llivia-reservas/?boarding_sign_token='   + encodeURIComponent(data[0].token);
+        const copy = document.createElement('button');copy.type = 'button';copy.className = 'secondary';copy.textContent = 'Copiar enlace de prueba';
         copy.addEventListener('click', async () => {try {await navigator.clipboard.writeText(field.value);copy.textContent = 'Copiado';} catch (_) {field.focus();field.select();alert('Copia el token seleccionado manualmente.');}});
         host.append(notice,field,copy);
       } catch (err) {console.error('Error generando token:',err);alert('No se pudo generar el token de prueba.');}
