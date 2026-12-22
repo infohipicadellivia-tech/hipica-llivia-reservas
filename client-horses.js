@@ -195,16 +195,70 @@ if (id === renderId && boardingDocsSection.isConnected) {
     boardingDocsSection.appendChild(message);
   } else {
     boardingDocs.forEach(doc => {
-      const row = document.createElement('p');
+  const row = document.createElement('div');
+  row.style.marginBottom = '14px';
 
-      row.textContent =
-        `Versión ${doc.contract_version}: ` +
-        (doc.document_status === 'signed'
-          ? 'Firmado'
-          : 'Pendiente de firma');
+  const title = document.createElement('p');
+  title.textContent =
+    `Versión ${doc.contract_version}: ` +
+    (doc.document_status === 'signed'
+      ? 'Firmado'
+      : 'Pendiente de firma');
 
-      boardingDocsSection.appendChild(row);
+  row.appendChild(title);
+
+  if (doc.document_status === 'signed' && doc.has_signed_pdf) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'secondary';
+    button.textContent = '📄 Ver contrato firmado';
+
+    button.addEventListener('click', async () => {
+      const popup = window.open('about:blank', '_blank');
+      button.disabled = true;
+
+      try {
+        const { data, error } = await db.functions.invoke(
+          'get-my-boarding-signed-pdf',
+          {
+            body: {
+              document_id: doc.document_id
+            }
+          }
+        );
+
+        if (error || data?.success !== true ||
+            data.document_id !== doc.document_id ||
+            !data.signed_pdf_url) {
+          throw error || new Error('PDF_NOT_AVAILABLE');
+        }
+
+        const url = new URL(data.signed_pdf_url);
+
+        if (url.protocol !== 'https:') {
+          throw new Error('INVALID_PDF_URL');
+        }
+
+        if (popup && !popup.closed) {
+          popup.location.replace(url.href);
+        } else {
+          alert('El navegador ha bloqueado la ventana. Permite las ventanas emergentes e inténtalo de nuevo.');
+        }
+
+      } catch (error) {
+        console.error('Error abriendo contrato firmado:', error);
+        if (popup && !popup.closed) popup.close();
+        alert('No se pudo abrir el contrato firmado.');
+      } finally {
+        if (button.isConnected) button.disabled = false;
+      }
     });
+
+    row.appendChild(button);
+  }
+
+  boardingDocsSection.appendChild(row);
+});
   }
 }
     const back=document.getElementById('myHorseBack');
