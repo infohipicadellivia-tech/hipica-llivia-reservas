@@ -88,7 +88,7 @@
     let pdfUrl = '', pdfUntil = 0, loadedDocumentId = '', busy = false, openedPdf = false, submitted = false;
     let drawing = false, hasInk = false, lastX = 0, lastY = 0;
     const ctx = canvas.getContext('2d');
-    const allowed = () => loadedDocumentId === TEST_DOCUMENT_ID && !submitted;
+    const allowed = () => false;
     const updateSign = () => { sign.disabled = !allowed() || busy; };
     if (!/^[0-9a-f]{64}$/.test(token)) { status.textContent = 'Enlace no válido.'; return; }
 
