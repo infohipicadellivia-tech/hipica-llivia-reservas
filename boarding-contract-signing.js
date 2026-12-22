@@ -152,7 +152,7 @@
         const expiry = new Date(r.expires_at);
         el('bs-expires').textContent = Number.isNaN(expiry.getTime()) ? 'No disponible' : expiry.toLocaleString('es-ES');
         content.hidden = false;
-        form.hidden = !allowed();
+        form.hidden = false;
         if (allowed()) {
           el('bs-name').value = 'BLANCA SERRANO ALGUERO';
           el('bs-document').value = 'TEST-BLANCA';
