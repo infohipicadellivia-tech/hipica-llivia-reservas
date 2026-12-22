@@ -37,7 +37,7 @@
           </div>
           <form id="bs-form" novalidate hidden>
             <h2>Firma manuscrita de prueba</h2>
-            <p class="bs-muted">Solo para el documento ficticio de Blanca, sin validez contractual.</p>
+            <p class="bs-muted">Solo para el documento ficticio de , sin validez contractual.</p>
             <label for="bs-name">Nombre y apellidos</label>
             <input id="bs-name" name="signer_name" autocomplete="name" maxlength="200" required />
             <label for="bs-document">Identificador de prueba</label>
@@ -153,11 +153,12 @@
         el('bs-expires').textContent = Number.isNaN(expiry.getTime()) ? 'No disponible' : expiry.toLocaleString('es-ES');
         content.hidden = false;
         form.hidden = false;
-        if (allowed()) {
-          el('bs-name').value = 'BLANCA SERRANO ALGUERO';
-          el('bs-document').value = 'TEST-BLANCA';
-          if (!canvas.width || !hasInk) prepareCanvas();
-        }
+       el('bs-name').value = String(r.owner_name || '').trim();
+el('bs-document').value = '';
+
+if (!canvas.width || !hasInk) {
+  prepareCanvas();
+}
         status.textContent = 'Enlace válido. Consulta el PDF antes de continuar.';
         return true;
       } catch (error) {
