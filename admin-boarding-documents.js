@@ -77,7 +77,7 @@
           <p><strong>Personas autorizadas:</strong> ${esc(s.authorized_handlers || 'Pendiente de completar')}</p>
           <p><strong>Observaciones:</strong> ${esc(s.special_needs || 'Pendiente de completar')}</p>
           <p class="muted">PDF borrador: ${d.draft_pdf_path ? 'Registrado' : 'No generado'} · PDF firmado: ${d.signed_pdf_path ? 'Registrado' : 'No firmado'}</p>
-          ${d.draft_pdf_path ? `<button class="secondary" type="button" data-view-pdf="${esc(d.id)}">📄 Ver PDF</button>` : ''}
+          ${d.draft_pdf_path ? `<button class="secondary" type="button" data-view-pdf="${esc(d.id)}">📄 Ver borrador (sin firma)</button>` : ''}
           ${canViewSigned ? `<button class="secondary" type="button" data-view-signed-pdf="${esc(d.id)}">✅ Ver PDF firmado</button>` : ''}
           ${editable(d) ? `<button class="secondary" type="button" data-edit-document="${esc(d.id)}">✏️ Editar anexo</button>` : ''}
           ${editable(d) && isLatest ? `<button class="secondary" type="button" data-generate-pdf="${esc(d.id)}">📄 Generar PDF borrador</button>` : ''}
