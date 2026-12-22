@@ -105,7 +105,7 @@
     }
     const point = event => { const r = canvas.getBoundingClientRect(); return { x: event.clientX - r.left, y: event.clientY - r.top }; };
     canvas.addEventListener('pointerdown', event => {
-      if (!allowed()) return;
+      if (!loadedDocumentId || submitted) return;
       event.preventDefault(); drawing = true;
       const p = point(event); lastX = p.x; lastY = p.y;
       try { canvas.setPointerCapture(event.pointerId); } catch (_) {}
