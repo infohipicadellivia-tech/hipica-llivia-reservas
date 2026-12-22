@@ -1,7 +1,8 @@
 /* Hipica de Llivia | Documentos de pupilaje.
    Versiones, anexo, PDF, autorizacion y enlaces de firma.
+   Incluye consulta segura de PDF firmado para Administracion.
    No modifica contratos economicos ni consentimientos.
-   IMPORTANTE: los enlaces no deben compartirse hasta implementar la firma definitiva. */
+   Enlaces de firma: SOLO PRUEBAS hasta validar circuito real. */
 (() => {
   'use strict';
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -66,6 +67,7 @@
         const canVersion = isLatest && d.status === 'draft' && !!d.draft_pdf_path && !d.signed_pdf_path && !d.company_authorized_at && !d.owner_signed_at && !locked.has(d.boarding_contract_id);
         const canAuthorize = isLatest && d.status === 'draft' && !!d.draft_pdf_path && !d.signed_pdf_path && !d.company_authorized_at && !d.owner_signed_at && !locked.has(d.boarding_contract_id) && handlersConfirmed(s);
         const canToken = isLatest && d.status === 'pending_signature' && !!d.company_authorized_at && !d.owner_signed_at && !d.signed_pdf_path;
+        const canViewSigned = d.status === 'signed' && !!d.signed_pdf_path && !!d.owner_signed_at;
         return `<article class="card" data-document-card="${esc(d.id)}">
           <div class="row"><strong>Versión ${esc(d.version)}</strong><span class="status">${esc(labels[d.status] || d.status)}</span></div>
           <p><strong>Propietario:</strong> ${esc(s.owner?.name || 'Pendiente')}</p>
@@ -76,6 +78,7 @@
           <p><strong>Observaciones:</strong> ${esc(s.special_needs || 'Pendiente de completar')}</p>
           <p class="muted">PDF borrador: ${d.draft_pdf_path ? 'Registrado' : 'No generado'} · PDF firmado: ${d.signed_pdf_path ? 'Registrado' : 'No firmado'}</p>
           ${d.draft_pdf_path ? `<button class="secondary" type="button" data-view-pdf="${esc(d.id)}">📄 Ver PDF</button>` : ''}
+          ${canViewSigned ? `<button class="secondary" type="button" data-view-signed-pdf="${esc(d.id)}">✅ Ver PDF firmado</button>` : ''}
           ${editable(d) ? `<button class="secondary" type="button" data-edit-document="${esc(d.id)}">✏️ Editar anexo</button>` : ''}
           ${editable(d) && isLatest ? `<button class="secondary" type="button" data-generate-pdf="${esc(d.id)}">📄 Generar PDF borrador</button>` : ''}
           ${canVersion ? `<button class="secondary" type="button" data-new-version="${esc(d.id)}">＋ Crear nueva versión</button>` : ''}
@@ -108,6 +111,46 @@
       } catch (err) { if (preview && !preview.closed) preview.close(); console.error('Error con PDF:',err); alert('No se pudo ' + (generating?'generar':'abrir') + ' el PDF.'); }
       finally { if (button.isConnected) {button.disabled = false;button.textContent = original;} }
     }
+
+    // NUEVO: el enlace se crea solo en servidor, tras validar el rol admin.
+    async function openSignedPdf(record, button) {
+      if (!admin() || serial !== viewSerial || record.status !== 'signed' || !record.signed_pdf_path) return;
+      const original = button.textContent;
+      button.disabled = true;
+      button.textContent = 'Abriendo PDF firmado…';
+      const preview = window.open('about:blank', '_blank');
+      if (preview) {
+        preview.opener = null;
+        preview.document.title = 'Preparando PDF firmado';
+        preview.document.body.textContent = 'Comprobando permisos y preparando el documento privado…';
+      }
+      try {
+        const {data, error} = await db.functions.invoke('get-boarding-signed-pdf', {body:{document_id:record.id}});
+        if (error || data?.success !== true || !data?.signed_pdf_url || data.document_id !== record.id)
+          throw error || new Error(data?.error || 'SIGNED_PDF_NOT_AVAILABLE');
+        if (serial !== viewSerial || !admin()) { if (preview && !preview.closed) preview.close(); return; }
+        if (preview && !preview.closed) preview.location.replace(data.signed_pdf_url);
+        else {
+          const link = document.createElement('a');
+          link.href = data.signed_pdf_url;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.textContent = 'Abrir PDF firmado (enlace temporal)';
+          button.closest('article')?.appendChild(link);
+          alert('El navegador bloqueó la pestaña. Pulsa «Abrir PDF firmado (enlace temporal)».');
+        }
+      } catch (err) {
+        if (preview && !preview.closed) preview.close();
+        console.error('Error abriendo PDF firmado:',err);
+        alert('No se pudo abrir el PDF firmado. Comprueba tu sesión de Administración.');
+      } finally {
+        if (button.isConnected) { button.disabled = false; button.textContent = original; }
+      }
+    }
+    target.querySelectorAll('[data-view-signed-pdf]').forEach(b => b.addEventListener('click', () => {
+      const d = docs.find(x => x.id === b.dataset.viewSignedPdf);
+      if (d?.status === 'signed') openSignedPdf(d,b);
+    }));
     target.querySelectorAll('[data-view-pdf]').forEach(b => b.addEventListener('click', () => {const d = docs.find(x => x.id === b.dataset.viewPdf); if (d?.draft_pdf_path) openPdf(d,b,false);}));
     target.querySelectorAll('[data-generate-pdf]').forEach(b => b.addEventListener('click', () => {
       const d = docs.find(x => x.id === b.dataset.generatePdf);
