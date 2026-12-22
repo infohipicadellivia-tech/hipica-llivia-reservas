@@ -4,7 +4,7 @@
 (() => {
   'use strict';
   const PARAM = 'boarding_sign_token';
-  const TEST_DOCUMENT_ID = 'fd571f60-11c9-4d78-b41a-add07939ac92';
+  const TEST_DOCUMENT_ID = '7fe27418-cf43-4159-ab6c-0fb9a1d43766';
   const TEST_NAME = 'BLANCA SERRANO ALGUERO';
   const TEST_ID = 'TEST-BLANCA';
   const query = new URLSearchParams(location.search);
