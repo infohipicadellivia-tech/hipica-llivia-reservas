@@ -158,6 +158,55 @@
         </form>
       </section>` : ''}
       ${files.map(x=>`<article class="card row"><div><strong>${safe(x.original_name)}</strong><div class="muted">${safe(docLabel[x.document_type]||x.document_type)}</div></div><button class="secondary" type="button" data-my-doc="${safe(x.id)}">Ver</button></article>`).join('')||'<div class="card muted">No hay documentos compartidos.</div>'}`;
+    // Contratos de pupilaje del propietario autenticado
+const boardingDocsSection = document.createElement('section');
+boardingDocsSection.className = 'card';
+boardingDocsSection.innerHTML =
+  '<h3>📄 Contratos de pupilaje</h3>' +
+  '<p class="muted">Consultando contratos…</p>';
+
+const boardingHeading = [...content.querySelectorAll('h2')]
+  .find(el => el.textContent.includes('Pupilaje'));
+
+if (boardingHeading) {
+  boardingHeading.nextElementSibling?.after(boardingDocsSection);
+}
+
+const { data: boardingDocs, error: boardingDocsError } =
+  await db.rpc('customer_get_my_boarding_documents', {
+    p_horse_id: h.horse_id
+  });
+
+if (id === renderId && boardingDocsSection.isConnected) {
+  boardingDocsSection.replaceChildren();
+
+  const title = document.createElement('h3');
+  title.textContent = '📄 Contratos de pupilaje';
+  boardingDocsSection.appendChild(title);
+
+  if (boardingDocsError) {
+    const message = document.createElement('p');
+    message.textContent = 'No se pudieron consultar los contratos.';
+    boardingDocsSection.appendChild(message);
+  } else if (!boardingDocs?.length) {
+    const message = document.createElement('p');
+    message.className = 'muted';
+    message.textContent = 'No hay contratos disponibles.';
+    boardingDocsSection.appendChild(message);
+  } else {
+    boardingDocs.forEach(doc => {
+      const row = document.createElement('p');
+
+      row.textContent =
+        `Versión ${doc.contract_version}: ` +
+        (doc.document_status === 'signed'
+          ? 'Firmado'
+          : 'Pendiente de firma');
+
+      boardingDocsSection.appendChild(row);
+    });
+  }
+}
     const back=document.getElementById('myHorseBack');
     if(back) back.onclick=renderMyHorse;
     content.querySelectorAll('[data-my-doc]').forEach(button=>button.onclick=()=>openDocument(files.find(x=>x.id===button.dataset.myDoc)));
