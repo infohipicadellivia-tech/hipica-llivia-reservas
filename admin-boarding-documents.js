@@ -175,7 +175,7 @@
       if (!d || latest.get(d.boarding_contract_id)?.id !== d.id || locked.has(d.boarding_contract_id) || !handlersConfirmed(d.contract_snapshot)) return;
       if (!confirm(`¿Has revisado el PDF de la versión ${d.version} y confirmado las condiciones particulares? Esta acción registrará la autorización administrativa y bloqueará nuevas versiones.`)) return;
       const old = b.textContent; b.disabled = true; b.textContent = 'Autorizando…';
-      try {const {error} = await db.rpc('admin_authorize_boarding_document',{p_document_id:d.id});if (error) throw error;if (serial === viewSerial) await showDocuments(horseId);}
+      try {const {data, error} = await db.functions.invoke(   'authorize-boarding-contract-pdf',   {     body: {       document_id: d.id     }   } );  if (!error && data?.success !== true) {   throw new Error(data?.error || 'AUTHORIZATION_FAILED'); }if (error) throw error;if (serial === viewSerial) await showDocuments(horseId);}
       catch (err) {console.error('Error autorizando contrato:',err);alert('No se pudo autorizar el contrato. Revisa las condiciones y tu sesión.');}
       finally {if (b.isConnected) {b.disabled = false;b.textContent = old;}}
     }));
