@@ -1,22 +1,22 @@
-/* Hípica de Llívia | Firma de contratos de pupilaje por enlace.
-   Sustituye íntegramente boarding-contract-signing.js en firma-pupilaje-pruebas.
-   Seguridad: la firma permanece bloqueada hasta validar un flujo de prueba
-   con token válido, PDF final, evidencias y recuperación. */
+/* Hípica de Llívia | Firma de pupilaje | PRUEBA CONTROLADA.
+   Solo se habilita el formulario para el documento ficticio de Blanca.
+   IMPORTANTE: la restricción de frontend no sustituye una restricción de servidor.
+   No publicar en main ni compartir enlaces reales antes de validar el circuito. */
 (() => {
   'use strict';
   const PARAM = 'boarding_sign_token';
   const TOKEN_PATTERN = /^[0-9a-f]{64}$/;
-  const ENABLE_SIGNATURE_SUBMISSION = false; // NO activar sin validación end-to-end.
-  const query = new URLSearchParams(window.location.search);
+  const ENABLE_SIGNATURE_SUBMISSION = true;
+  const TEST_DOCUMENT_ID = 'fd571f60-11c9-4d78-b41a-add07939ac92';
+  const TEST_SIGNER_NAME = 'BLANCA SERRANO ALGUERO';
+  const TEST_SIGNER_DOCUMENT = 'TEST-BLANCA';
+  const query = new URLSearchParams(location.search);
   const token = query.get(PARAM);
   if (token === null) return;
-
-  // Quitar el secreto de la barra de direcciones antes de cargar la vista.
   query.delete(PARAM);
-  const cleanUrl = location.pathname + (query.toString() ? '?' + query.toString() : '') + location.hash;
-  history.replaceState(history.state, '', cleanUrl);
+  history.replaceState(history.state, '', location.pathname + (query.toString() ? '?' + query.toString() : '') + location.hash);
 
-  const init = () => {
+  function init() {
     const app = document.getElementById('app');
     if (app) app.hidden = true;
     const root = document.createElement('main');
@@ -39,18 +39,18 @@
             <button id="bs-refresh" type="button" class="bs-secondary">Renovar acceso al PDF</button>
           </div>
           <form id="bs-form" novalidate>
-            <h2>Identificación y aceptación</h2>
-            <p class="bs-muted">Comprueba los datos y lee el contrato completo antes de aceptar.</p>
+            <h2>Identificación y aceptación de prueba</h2>
+            <p class="bs-muted">Esta prueba usa un documento ficticio sin validez contractual.</p>
             <label for="bs-name">Nombre y apellidos del firmante</label>
             <input id="bs-name" name="signer_name" autocomplete="name" maxlength="200" required />
-            <label for="bs-document">Documento de identidad</label>
+            <label for="bs-document">Identificador de prueba</label>
             <input id="bs-document" name="signer_document" maxlength="50" autocomplete="off" required />
             <label class="bs-check"><input id="bs-reviewed" type="checkbox" required /> He abierto y revisado el PDF de esta versión.</label>
-            <label class="bs-check"><input id="bs-accepted" type="checkbox" required /> Acepto expresamente el contrato de pupilaje mostrado.</label>
-            <button id="bs-sign" type="submit" disabled>Firmar contrato</button>
+            <label class="bs-check"><input id="bs-accepted" type="checkbox" required /> Acepto expresamente el documento ficticio de prueba mostrado.</label>
+            <button id="bs-sign" type="submit" disabled>Firmar documento de prueba</button>
             <p id="bs-sign-status" role="status" aria-live="polite" class="bs-muted"></p>
           </form>
-          <p class="bs-warning">La firma todavía está deshabilitada en esta versión de pruebas. No compartas enlaces con propietarios.</p>
+          <p class="bs-warning" id="bs-warning">SOLO PRUEBAS. No compartir enlaces con propietarios ni utilizar como firma contractual real.</p>
         </section>
       </section>`;
     const style = document.createElement('style');
@@ -79,54 +79,34 @@
     `;
     document.head.appendChild(style);
     document.body.appendChild(root);
-
     const el = id => root.querySelector('#' + id);
-    const status = el('bs-status');
-    const content = el('bs-content');
-    const open = el('bs-open');
-    const refresh = el('bs-refresh');
-    const form = el('bs-form');
-    const sign = el('bs-sign');
-    let pdfUrl = '';
-    let pdfUntil = 0;
-    let loadedDocumentId = '';
-    let busy = false;
-    let hasOpenedPdf = false;
-
-    if (!TOKEN_PATTERN.test(token)) {
-      status.textContent = 'Enlace no válido. Solicita uno nuevo a Administración.';
-      return;
-    }
+    const status = el('bs-status'), content = el('bs-content');
+    const open = el('bs-open'), refresh = el('bs-refresh');
+    const form = el('bs-form'), sign = el('bs-sign');
+    let pdfUrl = '', pdfUntil = 0, loadedDocumentId = '', busy = false, hasOpenedPdf = false, submitted = false;
+    const allowed = () => ENABLE_SIGNATURE_SUBMISSION && loadedDocumentId === TEST_DOCUMENT_ID && !submitted;
+    const updateSignButton = () => { sign.disabled = !allowed() || busy; };
+    if (!TOKEN_PATTERN.test(token)) { status.textContent = 'Enlace no válido. Solicita uno nuevo a Administración.'; return; }
 
     async function invoke(functionName, body) {
       if (typeof db === 'undefined' || !db?.functions?.invoke) throw new Error('CLIENT_NOT_READY');
       const { data, error } = await db.functions.invoke(functionName, { body });
       if (error) {
         let code = 'SERVICE_UNAVAILABLE';
-        try {
-          if (error.context?.clone) {
-            const payload = await error.context.clone().json();
-            code = payload?.error || code;
-          }
-        } catch (_) { /* Respuesta no JSON */ }
+        try { const payload = await error.context?.clone()?.json(); code = payload?.error || code; } catch (_) {}
         throw new Error(code);
       }
       if (!data?.success) throw new Error(data?.error || 'DOCUMENT_UNAVAILABLE');
       return data;
     }
-
     function showError(error) {
-      const code = error?.message || '';
-      status.textContent = code === 'TOKEN_INVALID_OR_EXPIRED'
+      status.textContent = error?.message === 'TOKEN_INVALID_OR_EXPIRED'
         ? 'Enlace inválido, caducado o revocado.'
         : 'No se pudo consultar el contrato. Contacta con Administración.';
     }
-
     async function load() {
       if (busy) return false;
-      busy = true;
-      open.disabled = true;
-      refresh.disabled = true;
+      busy = true; open.disabled = true; refresh.disabled = true; updateSignButton();
       status.textContent = 'Comprobando el enlace y el documento…';
       try {
         const result = await invoke('view-boarding-contract-for-signing', { token });
@@ -142,70 +122,62 @@
         const expires = new Date(result.expires_at);
         el('bs-expires').textContent = Number.isNaN(expires.getTime()) ? 'No disponible' : expires.toLocaleString('es-ES');
         content.hidden = false;
+        if (allowed()) {
+          el('bs-name').value = TEST_SIGNER_NAME;
+          el('bs-document').value = TEST_SIGNER_DOCUMENT;
+        }
+        el('bs-form').hidden = !allowed();
         status.textContent = 'Enlace válido. Consulta el PDF antes de continuar.';
         return true;
       } catch (error) {
-        pdfUrl = '';
-        content.hidden = true;
-        showError(error);
-        return false;
-      } finally {
-        busy = false;
-        open.disabled = false;
-        refresh.disabled = false;
-      }
+        pdfUrl = ''; content.hidden = true; showError(error); return false;
+      } finally { busy = false; open.disabled = false; refresh.disabled = false; updateSignButton(); }
     }
-
     open.addEventListener('click', async () => {
       const preview = window.open('about:blank', '_blank');
-      if (preview) {
-        preview.opener = null;
-        preview.document.title = 'Contrato de pupilaje';
-        preview.document.body.textContent = 'Preparando PDF privado…';
-      }
+      if (preview) { preview.opener = null; preview.document.title = 'Contrato de pupilaje'; preview.document.body.textContent = 'Preparando PDF privado…'; }
       if (!pdfUrl || Date.now() >= pdfUntil - 5000) {
         if (!(await load())) { if (preview && !preview.closed) preview.close(); return; }
       }
-      hasOpenedPdf = true;
       if (preview && !preview.closed) preview.location.replace(pdfUrl);
       else {
         const link = document.createElement('a');
-        link.href = pdfUrl;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
-        link.textContent = 'Abrir PDF privado';
+        link.href = pdfUrl; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'Abrir PDF privado';
         content.appendChild(link);
-        status.textContent = 'El navegador ha bloqueado la pestaña. Pulsa «Abrir PDF privado».';
+        status.textContent = 'El navegador bloqueó la pestaña. Pulsa «Abrir PDF privado».';
       }
+      hasOpenedPdf = true;
     });
     refresh.addEventListener('click', load);
-
-    // La UI y los datos se preparan, pero el envío queda deliberadamente bloqueado.
-    // Un checkbox o un click en "Consultar PDF" NO demuestran lectura ni identidad.
     form.addEventListener('submit', async event => {
       event.preventDefault();
-      if (!ENABLE_SIGNATURE_SUBMISSION) {
-        el('bs-sign-status').textContent = 'Firma deshabilitada hasta validar el circuito completo.';
+      if (!allowed() || !hasOpenedPdf || !form.reportValidity()) {
+        el('bs-sign-status').textContent = 'Revisa el PDF y completa las casillas de aceptación.';
         return;
       }
-      if (!hasOpenedPdf || !form.reportValidity()) return;
-      sign.disabled = true;
-      el('bs-sign-status').textContent = 'Procesando firma…';
+      const name = el('bs-name').value.trim(), documentValue = el('bs-document').value.trim();
+      if (name !== TEST_SIGNER_NAME || documentValue !== TEST_SIGNER_DOCUMENT) {
+        el('bs-sign-status').textContent = 'Esta prueba solo admite la identidad ficticia TEST-BLANCA registrada previamente.';
+        return;
+      }
+      if (!confirm('PRUEBA SIN VALIDEZ CONTRACTUAL: ¿Enviar la aceptación del documento ficticio y generar el PDF de prueba?')) return;
+      submitted = true; updateSignButton();
+      el('bs-sign-status').textContent = 'Procesando firma de prueba…';
       try {
         const response = await invoke('complete-boarding-contract-signature', {
-          token,
-          signer_name: el('bs-name').value.trim(),
-          signer_document: el('bs-document').value.trim(),
-          accepted: el('bs-accepted').checked === true
+          token, signer_name: name, signer_document: documentValue, accepted: true
         });
-        if (response.status !== 'signed') throw new Error('SIGNATURE_NOT_FINALIZED');
-        el('bs-sign-status').textContent = 'Firma registrada. Solicita a Administración la copia definitiva firmada.';
+        if (response.status !== 'signed' || response.document_id !== TEST_DOCUMENT_ID) throw new Error('SIGNATURE_NOT_FINALIZED');
+        el('bs-sign-status').textContent = 'Firma de prueba registrada. Verifica el PDF definitivo y las evidencias en Administración.';
+        sign.textContent = 'Prueba completada';
       } catch (error) {
-        el('bs-sign-status').textContent = 'No se ha podido confirmar la firma. No repitas la operación; contacta con Administración.';
-      } finally { sign.disabled = !ENABLE_SIGNATURE_SUBMISSION; }
+        // No permitir reintentos automáticos: puede existir un PDF subido pero no finalizado.
+        el('bs-sign-status').textContent = 'No se ha confirmado el cierre. No repitas la operación: revisa el estado en Supabase antes de recuperar.';
+        console.warn('Resultado de firma de prueba no confirmado:', error?.message);
+      }
     });
     load();
-  };
+  }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
   else init();
 })();
