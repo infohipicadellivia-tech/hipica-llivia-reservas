@@ -2,7 +2,7 @@
    Versiones, anexo, PDF, autorizacion y enlaces de firma.
    Incluye consulta segura de PDF firmado para Administracion.
    No modifica contratos economicos ni consentimientos.
-   Enlaces de firma: SOLO PRUEBAS hasta validar circuito real. */
+   Enlaces de firma: SOLO PRUEBAS hasta validar los controles de seguridad pendientes. */
 (() => {
   'use strict';
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -60,7 +60,7 @@
     const locked = new Set(docs.filter(d => ['pending_signature','signed'].includes(d.status) || d.company_authorized_at || d.owner_signed_at).map(d => d.boarding_contract_id));
     target.innerHTML = `<button id="boardingDocsBack" class="ghost" type="button">← Volver al caballo</button>
       <section class="hero"><h2>📄 Contratos de pupilaje</h2><div>${esc(horse.data?.name || 'Caballo')}</div></section>
-      <p class="muted">El anexo solo se edita antes de generar PDF. Los enlaces de firma son de prueba y NO deben compartirse hasta completar el circuito de firma y archivo definitivo.</p>
+      <p class="muted">El anexo solo se edita antes de generar PDF. La firma está implementada, pero los enlaces siguen reservados a pruebas hasta completar las validaciones de seguridad pendientes. No compartir con clientes reales.</p>
       ${docs.map(d => {
         const s = d.contract_snapshot || {};
         const isLatest = latest.get(d.boarding_contract_id)?.id === d.id;
@@ -112,7 +112,7 @@
       finally { if (button.isConnected) {button.disabled = false;button.textContent = original;} }
     }
 
-    // NUEVO: el enlace se crea solo en servidor, tras validar el rol admin.
+    // El enlace se crea solo en servidor, tras validar el rol admin.
     async function openSignedPdf(record, button) {
       if (!admin() || serial !== viewSerial || record.status !== 'signed' || !record.signed_pdf_path) return;
       const original = button.textContent;
@@ -175,8 +175,11 @@
       if (!d || latest.get(d.boarding_contract_id)?.id !== d.id || locked.has(d.boarding_contract_id) || !handlersConfirmed(d.contract_snapshot)) return;
       if (!confirm(`¿Has revisado el PDF de la versión ${d.version} y confirmado las condiciones particulares? Esta acción registrará la autorización administrativa y bloqueará nuevas versiones.`)) return;
       const old = b.textContent; b.disabled = true; b.textContent = 'Autorizando…';
-      try {const {data, error} = await db.functions.invoke(   'authorize-boarding-contract-pdf',   {     body: {       document_id: d.id     }   } );  if (!error && data?.success !== true) {   throw new Error(data?.error || 'AUTHORIZATION_FAILED'); }if (error) throw error;if (serial === viewSerial) await showDocuments(horseId);}
-      catch (err) {console.error('Error autorizando contrato:',err);alert('No se pudo autorizar el contrato. Revisa las condiciones y tu sesión.');}
+      try {
+        const {data,error} = await db.functions.invoke('authorize-boarding-contract-pdf',{body:{document_id:d.id}});
+        if (error || data?.success !== true) throw error || new Error(data?.error || 'AUTHORIZATION_FAILED');
+        if (serial === viewSerial) await showDocuments(horseId);
+      } catch (err) {console.error('Error autorizando contrato:',err);alert('No se pudo autorizar el contrato. Revisa las condiciones y tu sesión.');}
       finally {if (b.isConnected) {b.disabled = false;b.textContent = old;}}
     }));
 
@@ -184,8 +187,8 @@
       if (!admin() || serial !== viewSerial) return;
       const d = docs.find(x => x.id === b.dataset.signingToken);
       if (!d || d.status !== 'pending_signature' || !d.company_authorized_at) return;
-      if (!confirm('Generar un token de PRUEBA revocará cualquier token anterior. NO lo compartas: todavía no existe el circuito de firma definitiva. ¿Continuar?')) return;
-      const old = b.textContent; b.disabled = true; b.textContent = 'Generando token…';
+      if (!confirm('Generar un enlace de PRUEBA revocará cualquier enlace anterior. No compartir con clientes reales hasta completar las validaciones de seguridad pendientes. ¿Continuar?')) return;
+      const old = b.textContent; b.disabled = true; b.textContent = 'Generando enlace…';
       try {
         const {data,error} = await db.rpc('admin_create_boarding_signing_token',{p_document_id:d.id,p_valid_hours:72});
         if (error || !data?.[0]?.token) throw error || new Error('TOKEN_NOT_CREATED');
@@ -193,12 +196,18 @@
         const host = target.querySelector(`[data-token-host="${d.id}"]`);
         if (!host) return;
         host.replaceChildren();
-        const notice = document.createElement('p'); notice.className = 'muted'; notice.textContent = 'TOKEN DE PRUEBA. No enviar: todavía no está implementada la firma definitiva. Caduca: ' + new Date(data[0].expires_at).toLocaleString('es-ES');
-        const field = document.createElement('textarea');field.readOnly = true;field.rows = 3;field.setAttribute('aria-label','Token de prueba');field.value =   'https://infohipicadellivia-tech.github.io/hipica-llivia-reservas/?boarding_sign_token='   + encodeURIComponent(data[0].token);
-        const copy = document.createElement('button');copy.type = 'button';copy.className = 'secondary';copy.textContent = 'Copiar enlace de prueba';
-        copy.addEventListener('click', async () => {try {await navigator.clipboard.writeText(field.value);copy.textContent = 'Copiado';} catch (_) {field.focus();field.select();alert('Copia el token seleccionado manualmente.');}});
+        const notice = document.createElement('p');
+        notice.className = 'muted';
+        notice.textContent = 'ENLACE DE FIRMA EN PRUEBAS. No compartir con clientes reales hasta completar las validaciones de seguridad pendientes. Caduca: ' + new Date(data[0].expires_at).toLocaleString('es-ES');
+        const field = document.createElement('textarea');
+        field.readOnly = true; field.rows = 3;
+        field.setAttribute('aria-label','Enlace de firma de prueba');
+        field.value = 'https://infohipicadellivia-tech.github.io/hipica-llivia-reservas/?boarding_sign_token=' + encodeURIComponent(data[0].token);
+        const copy = document.createElement('button');
+        copy.type = 'button';copy.className = 'secondary';copy.textContent = 'Copiar enlace de prueba';
+        copy.addEventListener('click', async () => {try {await navigator.clipboard.writeText(field.value);copy.textContent = 'Copiado';} catch (_) {field.focus();field.select();alert('Copia el enlace seleccionado manualmente.');}});
         host.append(notice,field,copy);
-      } catch (err) {console.error('Error generando token:',err);alert('No se pudo generar el token de prueba.');}
+      } catch (err) {console.error('Error generando enlace:',err);alert('No se pudo generar el enlace de prueba.');}
       finally {if (b.isConnected) {b.disabled = false;b.textContent = old;}}
     }));
   }
