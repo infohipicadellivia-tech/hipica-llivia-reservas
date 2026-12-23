@@ -1,7 +1,8 @@
 /* Hipica de Llivia | Documentos de pupilaje.
    Versiones, anexo, PDF, autorizacion y enlaces de firma.
+   Incluye consulta segura de PDF firmado para Administracion.
    No modifica contratos economicos ni consentimientos.
-   IMPORTANTE: los enlaces no deben compartirse hasta implementar la firma definitiva. */
+   Enlaces de firma: SOLO PRUEBAS hasta validar los controles de seguridad pendientes. */
 (() => {
   'use strict';
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -59,13 +60,14 @@
     const locked = new Set(docs.filter(d => ['pending_signature','signed'].includes(d.status) || d.company_authorized_at || d.owner_signed_at).map(d => d.boarding_contract_id));
     target.innerHTML = `<button id="boardingDocsBack" class="ghost" type="button">← Volver al caballo</button>
       <section class="hero"><h2>📄 Contratos de pupilaje</h2><div>${esc(horse.data?.name || 'Caballo')}</div></section>
-      <p class="muted">El anexo solo se edita antes de generar PDF. Los enlaces de firma son de prueba y NO deben compartirse hasta completar el circuito de firma y archivo definitivo.</p>
+      <p class="muted">El anexo solo se edita antes de generar PDF. La firma está implementada, pero los enlaces siguen reservados a pruebas hasta completar las validaciones de seguridad pendientes. No compartir con clientes reales.</p>
       ${docs.map(d => {
         const s = d.contract_snapshot || {};
         const isLatest = latest.get(d.boarding_contract_id)?.id === d.id;
         const canVersion = isLatest && d.status === 'draft' && !!d.draft_pdf_path && !d.signed_pdf_path && !d.company_authorized_at && !d.owner_signed_at && !locked.has(d.boarding_contract_id);
         const canAuthorize = isLatest && d.status === 'draft' && !!d.draft_pdf_path && !d.signed_pdf_path && !d.company_authorized_at && !d.owner_signed_at && !locked.has(d.boarding_contract_id) && handlersConfirmed(s);
         const canToken = isLatest && d.status === 'pending_signature' && !!d.company_authorized_at && !d.owner_signed_at && !d.signed_pdf_path;
+        const canViewSigned = d.status === 'signed' && !!d.signed_pdf_path && !!d.owner_signed_at;
         return `<article class="card" data-document-card="${esc(d.id)}">
           <div class="row"><strong>Versión ${esc(d.version)}</strong><span class="status">${esc(labels[d.status] || d.status)}</span></div>
           <p><strong>Propietario:</strong> ${esc(s.owner?.name || 'Pendiente')}</p>
@@ -75,7 +77,8 @@
           <p><strong>Personas autorizadas:</strong> ${esc(s.authorized_handlers || 'Pendiente de completar')}</p>
           <p><strong>Observaciones:</strong> ${esc(s.special_needs || 'Pendiente de completar')}</p>
           <p class="muted">PDF borrador: ${d.draft_pdf_path ? 'Registrado' : 'No generado'} · PDF firmado: ${d.signed_pdf_path ? 'Registrado' : 'No firmado'}</p>
-          ${d.draft_pdf_path ? `<button class="secondary" type="button" data-view-pdf="${esc(d.id)}">📄 Ver PDF</button>` : ''}
+          ${d.draft_pdf_path ? `<button class="secondary" type="button" data-view-pdf="${esc(d.id)}">📄 Ver borrador (sin firma)</button>` : ''}
+          ${canViewSigned ? `<button class="secondary" type="button" data-view-signed-pdf="${esc(d.id)}">✅ Ver PDF firmado</button>` : ''}
           ${editable(d) ? `<button class="secondary" type="button" data-edit-document="${esc(d.id)}">✏️ Editar anexo</button>` : ''}
           ${editable(d) && isLatest ? `<button class="secondary" type="button" data-generate-pdf="${esc(d.id)}">📄 Generar PDF borrador</button>` : ''}
           ${canVersion ? `<button class="secondary" type="button" data-new-version="${esc(d.id)}">＋ Crear nueva versión</button>` : ''}
@@ -108,6 +111,46 @@
       } catch (err) { if (preview && !preview.closed) preview.close(); console.error('Error con PDF:',err); alert('No se pudo ' + (generating?'generar':'abrir') + ' el PDF.'); }
       finally { if (button.isConnected) {button.disabled = false;button.textContent = original;} }
     }
+
+    // El enlace se crea solo en servidor, tras validar el rol admin.
+    async function openSignedPdf(record, button) {
+      if (!admin() || serial !== viewSerial || record.status !== 'signed' || !record.signed_pdf_path) return;
+      const original = button.textContent;
+      button.disabled = true;
+      button.textContent = 'Abriendo PDF firmado…';
+      const preview = window.open('about:blank', '_blank');
+      if (preview) {
+        preview.opener = null;
+        preview.document.title = 'Preparando PDF firmado';
+        preview.document.body.textContent = 'Comprobando permisos y preparando el documento privado…';
+      }
+      try {
+        const {data, error} = await db.functions.invoke('get-boarding-signed-pdf', {body:{document_id:record.id}});
+        if (error || data?.success !== true || !data?.signed_pdf_url || data.document_id !== record.id)
+          throw error || new Error(data?.error || 'SIGNED_PDF_NOT_AVAILABLE');
+        if (serial !== viewSerial || !admin()) { if (preview && !preview.closed) preview.close(); return; }
+        if (preview && !preview.closed) preview.location.replace(data.signed_pdf_url);
+        else {
+          const link = document.createElement('a');
+          link.href = data.signed_pdf_url;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.textContent = 'Abrir PDF firmado (enlace temporal)';
+          button.closest('article')?.appendChild(link);
+          alert('El navegador bloqueó la pestaña. Pulsa «Abrir PDF firmado (enlace temporal)».');
+        }
+      } catch (err) {
+        if (preview && !preview.closed) preview.close();
+        console.error('Error abriendo PDF firmado:',err);
+        alert('No se pudo abrir el PDF firmado. Comprueba tu sesión de Administración.');
+      } finally {
+        if (button.isConnected) { button.disabled = false; button.textContent = original; }
+      }
+    }
+    target.querySelectorAll('[data-view-signed-pdf]').forEach(b => b.addEventListener('click', () => {
+      const d = docs.find(x => x.id === b.dataset.viewSignedPdf);
+      if (d?.status === 'signed') openSignedPdf(d,b);
+    }));
     target.querySelectorAll('[data-view-pdf]').forEach(b => b.addEventListener('click', () => {const d = docs.find(x => x.id === b.dataset.viewPdf); if (d?.draft_pdf_path) openPdf(d,b,false);}));
     target.querySelectorAll('[data-generate-pdf]').forEach(b => b.addEventListener('click', () => {
       const d = docs.find(x => x.id === b.dataset.generatePdf);
@@ -132,8 +175,11 @@
       if (!d || latest.get(d.boarding_contract_id)?.id !== d.id || locked.has(d.boarding_contract_id) || !handlersConfirmed(d.contract_snapshot)) return;
       if (!confirm(`¿Has revisado el PDF de la versión ${d.version} y confirmado las condiciones particulares? Esta acción registrará la autorización administrativa y bloqueará nuevas versiones.`)) return;
       const old = b.textContent; b.disabled = true; b.textContent = 'Autorizando…';
-      try {const {error} = await db.rpc('admin_authorize_boarding_document',{p_document_id:d.id});if (error) throw error;if (serial === viewSerial) await showDocuments(horseId);}
-      catch (err) {console.error('Error autorizando contrato:',err);alert('No se pudo autorizar el contrato. Revisa las condiciones y tu sesión.');}
+      try {
+        const {data,error} = await db.functions.invoke('authorize-boarding-contract-pdf',{body:{document_id:d.id}});
+        if (error || data?.success !== true) throw error || new Error(data?.error || 'AUTHORIZATION_FAILED');
+        if (serial === viewSerial) await showDocuments(horseId);
+      } catch (err) {console.error('Error autorizando contrato:',err);alert('No se pudo autorizar el contrato. Revisa las condiciones y tu sesión.');}
       finally {if (b.isConnected) {b.disabled = false;b.textContent = old;}}
     }));
 
@@ -141,8 +187,8 @@
       if (!admin() || serial !== viewSerial) return;
       const d = docs.find(x => x.id === b.dataset.signingToken);
       if (!d || d.status !== 'pending_signature' || !d.company_authorized_at) return;
-      if (!confirm('Generar un token de PRUEBA revocará cualquier token anterior. NO lo compartas: todavía no existe el circuito de firma definitiva. ¿Continuar?')) return;
-      const old = b.textContent; b.disabled = true; b.textContent = 'Generando token…';
+      if (!confirm('Generar un enlace de PRUEBA revocará cualquier enlace anterior. No compartir con clientes reales hasta completar las validaciones de seguridad pendientes. ¿Continuar?')) return;
+      const old = b.textContent; b.disabled = true; b.textContent = 'Generando enlace…';
       try {
         const {data,error} = await db.rpc('admin_create_boarding_signing_token',{p_document_id:d.id,p_valid_hours:72});
         if (error || !data?.[0]?.token) throw error || new Error('TOKEN_NOT_CREATED');
@@ -150,12 +196,18 @@
         const host = target.querySelector(`[data-token-host="${d.id}"]`);
         if (!host) return;
         host.replaceChildren();
-        const notice = document.createElement('p'); notice.className = 'muted'; notice.textContent = 'TOKEN DE PRUEBA. No enviar: todavía no está implementada la firma definitiva. Caduca: ' + new Date(data[0].expires_at).toLocaleString('es-ES');
-        const field = document.createElement('textarea');field.readOnly = true;field.rows = 3;field.setAttribute('aria-label','Token de prueba');field.value = data[0].token;
-        const copy = document.createElement('button');copy.type = 'button';copy.className = 'secondary';copy.textContent = 'Copiar token de prueba';
-        copy.addEventListener('click', async () => {try {await navigator.clipboard.writeText(field.value);copy.textContent = 'Copiado';} catch (_) {field.focus();field.select();alert('Copia el token seleccionado manualmente.');}});
+        const notice = document.createElement('p');
+        notice.className = 'muted';
+        notice.textContent = 'ENLACE DE FIRMA EN PRUEBAS. No compartir con clientes reales hasta completar las validaciones de seguridad pendientes. Caduca: ' + new Date(data[0].expires_at).toLocaleString('es-ES');
+        const field = document.createElement('textarea');
+        field.readOnly = true; field.rows = 3;
+        field.setAttribute('aria-label','Enlace de firma de prueba');
+        field.value = 'https://infohipicadellivia-tech.github.io/hipica-llivia-reservas/?boarding_sign_token=' + encodeURIComponent(data[0].token);
+        const copy = document.createElement('button');
+        copy.type = 'button';copy.className = 'secondary';copy.textContent = 'Copiar enlace de prueba';
+        copy.addEventListener('click', async () => {try {await navigator.clipboard.writeText(field.value);copy.textContent = 'Copiado';} catch (_) {field.focus();field.select();alert('Copia el enlace seleccionado manualmente.');}});
         host.append(notice,field,copy);
-      } catch (err) {console.error('Error generando token:',err);alert('No se pudo generar el token de prueba.');}
+      } catch (err) {console.error('Error generando enlace:',err);alert('No se pudo generar el enlace de prueba.');}
       finally {if (b.isConnected) {b.disabled = false;b.textContent = old;}}
     }));
   }
