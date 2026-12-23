@@ -7,7 +7,7 @@ const escapeHtml=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const staffAllowed=()=>!!state?.profile&&['staff','admin'].includes(state.profile.role);
 const time=v=>new Intl.DateTimeFormat('es-ES',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Madrid'}).format(new Date(v));
 const dayKey=v=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(v)).map(x=>[x.type,x.value]));return `${p.year}-${p.month}-${p.day}`;};
-let enriching=false,lastCalendarDate=null,returnCalendarDate=null,returnCalendarTime=null,origin='calendar',detailGeneration=0;
+let enriching=false,lastCalendarDate=null,returnCalendarDate=null,returnCalendarTime=null,origin='calendar',detailGeneration=0,returnClientId=null;
 const style=document.createElement('style');style.id='calendarDetailsStyles';style.textContent=`
 .calendar-session-summary{margin:8px 0;padding:10px;border:1px solid #edf0ee;border-radius:11px;background:#fff}
 .calendar-session-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:8px 0}
@@ -98,7 +98,13 @@ async function enrichCalendar(){
 }
 function participantSummary(booking,participants){const total=Number(booking.participant_count||participants.length||1),minors=participants.filter(x=>x.is_minor);if(!minors.length)return `${total} participante${total===1?'':'s'}`;const adults=Math.max(0,total-minors.length);return `${total} participantes (${[adults?`${adults} adulto${adults===1?'':'s'}`:null,...minors.map(x=>x.age?`${Number(x.age)} años`:'menor')].filter(Boolean).join(', ')})`;}
 window.openBookingDetailFromHome=async bookingId=>{origin='home';return openBookingDetail(bookingId);};
-window.openCalendarBookingDetail=bookingId=>{origin='calendar';return openBookingDetail(bookingId);};
+window.openCalendarBookingDetail=bookingId=>{origin='calendar';returnClientId=null;return openBookingDetail(bookingId);};
+// Reutilizar el visor existente desde la ficha del cliente, sin exponerlo a usuarios customer.
+window.openBookingDetailFromClientHistory=(bookingId,clientId)=>{
+ if(!staffAllowed()||!bookingId||!clientId)return;
+ origin='client_history';returnClientId=clientId;
+ return openBookingDetail(bookingId);
+};
 async function openBookingDetail(bookingId){
  if(!staffAllowed())return;
  const generation=++detailGeneration;returnCalendarDate=lastCalendarDate;
@@ -113,6 +119,10 @@ async function openBookingDetail(bookingId){
   document.getElementById('bookingDetailBackError').onclick=returnToCalendar;return;
  }
  const b=bRes.data,participants=pRes.data||[],raw=rRes.data,guarantee=Array.isArray(gRes.data)?gRes.data[0]||null:gRes.data||null;
+ if(origin==='client_history'&&b.client_id!==returnClientId){
+  content.innerHTML='<button id="bookingDetailBackError" class="ghost" type="button">← Volver</button><div class="card error">Esta reserva no pertenece a la ficha del cliente.</div>';
+  document.getElementById('bookingDetailBackError').onclick=returnToCalendar;return;
+ }
  const hasPass=!!raw?.pass_id&&Number(raw.credit_cost||0)>0,stripe=!!guarantee?.id&&!hasPass;
  const visibleStatus=b.status==='confirmed'&&stripe?'Confirmada con garantía':STATUSES[b.status]||b.status;
  const money=n=>Number(n||0).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -123,7 +133,11 @@ async function openBookingDetail(bookingId){
  else document.getElementById('bookingConsentActionsPanel').innerHTML='<h3>📄 Consentimientos</h3><p class="error">No se ha cargado el módulo de consentimientos.</p>';
 }
 function scrollBackToSlot(){if(!returnCalendarTime)return;let attempts=0;const run=()=>{attempts++;const slot=[...content.querySelectorAll('.calendar-slot')].find(x=>x.querySelector('.calendar-slot-time')?.textContent?.trim()===returnCalendarTime);if(slot){slot.scrollIntoView({behavior:'smooth',block:'center'});slot.style.boxShadow='0 0 0 3px rgba(23,107,58,.22)';setTimeout(()=>slot.style.boxShadow='',1600);}else if(attempts<12)setTimeout(run,100);};setTimeout(run,80);}
-function returnToCalendar(){++detailGeneration;if(origin==='home'){origin='calendar';for(const name of ['openSharedHomeV3','openStaffHome','renderStaffHomeV2'])if(typeof window[name]==='function'){window[name]();return;}}if(typeof window.openAdminCalendarAtDate==='function'&&returnCalendarDate){Promise.resolve(window.openAdminCalendarAtDate(returnCalendarDate,'today')).then(scrollBackToSlot);return;}if(typeof window.reopenAdminCalendar==='function'){Promise.resolve(window.reopenAdminCalendar('today')).then(scrollBackToSlot);return;}setView('admin');}
+function returnToCalendar(){++detailGeneration;if(origin==='client_history'){
+ const clientId=returnClientId;origin='calendar';returnClientId=null;
+ if(clientId&&typeof window.openAdminClient==='function'){window.openAdminClient(clientId);return;}
+ setView('admin');return;
+ }if(origin==='home'){origin='calendar';for(const name of ['openSharedHomeV3','openStaffHome','renderStaffHomeV2'])if(typeof window[name]==='function'){window[name]();return;}}if(typeof window.openAdminCalendarAtDate==='function'&&returnCalendarDate){Promise.resolve(window.openAdminCalendarAtDate(returnCalendarDate,'today')).then(scrollBackToSlot);return;}if(typeof window.reopenAdminCalendar==='function'){Promise.resolve(window.reopenAdminCalendar('today')).then(scrollBackToSlot);return;}setView('admin');}
 const observer=new MutationObserver(()=>setTimeout(enrichCalendar,0));observer.observe(content,{childList:true,subtree:true});
 const timer=setInterval(()=>{if(state?.profile){enrichCalendar();clearInterval(timer);}},250);
 })();
