@@ -71,6 +71,9 @@
       property.ownership_type==='hipica_loan'?line('Responsable de la cesión',property.responsible_name||'No informado'):'',
       property.ownership_type==='hipica' && (regular.data||[]).length ? line('Relación contigo','Usuario habitual · propiedad de la Hípica'):''
     ].join(''):'<p class="muted">Información de propiedad no disponible.</p>';
+    // La RPC verifica además la titularidad mediante auth.uid() y horses.client_id.
+    const canAddHealth = property?.ownership_type === 'private';
+    const canUploadDocuments = property?.ownership_type === 'private';
     const canUploadPhoto = property?.ownership_type === 'private' ||
       property?.ownership_type === 'hipica_loan';
     const allDocs=docs.data||[];
@@ -112,142 +115,168 @@
           ${present(h.boarding_monthly_price)?line('Cuota mensual',money(h.boarding_monthly_price)):''}
         `:'<p class="muted">No consta un contrato de pupilaje visible en esta ficha. Si el caballo está alojado, consulta con la Hípica.</p>'}
       </section>
+      <section class="card" id="myHorseBoardingContracts" aria-label="Contratos de pupilaje">
+        <h3>📄 Contratos de pupilaje</h3><p class="muted" id="myHorseBoardingStatus">Consultando contratos…</p>
+      </section>
       <h2>🩺 Salud y cuidados</h2>
-      ${(health.data||[]).map(e=>`<article class="card"><strong>${safe(healthLabel[e.event_type]||e.event_type)}</strong><div class="muted">${safe(dateLabel(e.event_date))}${e.next_due_date?' · Próxima: '+safe(dateLabel(e.next_due_date)):''}</div>${e.description?`<p>${safe(e.description)}</p>`:''}${e.notes?`<p class="muted">${safe(e.notes)}</p>`:''}</article>`).join('')||'<div class="card muted">No hay información de salud compartida.</div>'}
+      ${canAddHealth ? `<section class="card">
+        <button type="button" class="secondary" id="myHorseAddHealth" aria-expanded="false" aria-controls="myHorseHealthForm">＋ Añadir registro de salud</button>
+        <form id="myHorseHealthForm" class="hidden" style="margin-top:14px">
+          <label>Tipo de actuación *
+            <select name="event_type" required>
+              ${Object.entries(healthLabel).map(([key,label])=>`<option value="${key}">${safe(label)}</option>`).join('')}
+            </select>
+          </label>
+          <label>Fecha de realización *<input name="event_date" type="date" required></label>
+          <label>Próxima fecha prevista (opcional)<input name="next_due_date" type="date"></label>
+          <label>Profesional (opcional)<input name="professional" type="text" maxlength="200" autocomplete="off"></label>
+          <label>Descripción (opcional)<textarea name="description" rows="2" maxlength="2000"></textarea></label>
+          <label>Observaciones (opcional)<textarea name="notes" rows="2" maxlength="2000"></textarea></label>
+          <p class="muted" style="font-size:12px">El registro quedará visible para ti y para Administración. No genera ningún cargo.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="submit" class="primary" id="myHorseSaveHealth">Guardar registro</button>
+            <button type="button" class="ghost" id="myHorseCancelHealth">Cancelar</button>
+          </div>
+          <p id="myHorseHealthStatus" class="muted" aria-live="polite" style="font-size:12px"></p>
+        </form>
+      </section>` : ''}
+      ${(health.data||[]).map(e=>`<article class="card"><strong>${safe(healthLabel[e.event_type]||e.event_type)}</strong><div class="muted">${safe(dateLabel(e.event_date))}${e.next_due_date?' · Próxima: '+safe(dateLabel(e.next_due_date)):''}</div>${e.professional?`<p><strong>Profesional:</strong> ${safe(e.professional)}</p>`:''}${e.description?`<p>${safe(e.description)}</p>`:''}${e.notes?`<p class="muted">${safe(e.notes)}</p>`:''}</article>`).join('')||'<div class="card muted">No hay información de salud compartida.</div>'}
       <h2>📎 Documentos</h2>
+      ${canUploadDocuments ? `<section class="card">
+        <button type="button" id="myHorseAddDocument" class="secondary" aria-expanded="false" aria-controls="myHorseDocumentForm">＋ Subir documento</button>
+        <form id="myHorseDocumentForm" class="hidden" style="margin-top:14px">
+          <label>Tipo de documento *
+            <select name="document_type" required>
+              ${Object.entries(docLabel).filter(([type])=>type!=='photo').map(([type,label])=>`<option value="${type}">${safe(label)}</option>`).join('')}
+            </select>
+          </label>
+          <label>Archivo *<input type="file" name="document" accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp" required></label>
+          <label>Observaciones (opcional)<textarea name="notes" rows="2" maxlength="2000"></textarea></label>
+          <p class="muted" style="font-size:12px">PDF, JPG, PNG o WebP. Máximo 10 MB. El documento quedará visible para ti y para Administración.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="submit" id="myHorseSaveDocument" class="primary">Subir documento</button>
+            <button type="button" id="myHorseCancelDocument" class="ghost">Cancelar</button>
+          </div>
+          <p id="myHorseDocumentStatus" class="muted" aria-live="polite" style="font-size:12px"></p>
+        </form>
+      </section>` : ''}
       ${files.map(x=>`<article class="card row"><div><strong>${safe(x.original_name)}</strong><div class="muted">${safe(docLabel[x.document_type]||x.document_type)}</div></div><button class="secondary" type="button" data-my-doc="${safe(x.id)}">Ver</button></article>`).join('')||'<div class="card muted">No hay documentos compartidos.</div>'}`;
-    // Contratos de pupilaje: consulta limitada al propietario autenticado por RPC.
-    // La firma y la descarga se autorizan nuevamente en sus Edge Functions.
-    const boardingDocsSection = document.createElement('section');
-    boardingDocsSection.className = 'card';
-    boardingDocsSection.setAttribute('aria-label', 'Contratos de pupilaje');
-    const boardingHeading = [...content.querySelectorAll('h2')]
-      .find(el => el.textContent.includes('Pupilaje'));
-    if (boardingHeading?.nextElementSibling) {
-      boardingHeading.nextElementSibling.after(boardingDocsSection);
-    }
-    if (boardingDocsSection.isConnected) {
-      const title = document.createElement('h3');
-      title.textContent = '📄 Contratos de pupilaje';
-      const notice = document.createElement('p');
-      notice.className = 'muted';
-      notice.textContent = 'Consultando contratos…';
-      boardingDocsSection.append(title, notice);
-      try {
-        const {data:boardingDocs,error:boardingDocsError} = await db.rpc(
-          'customer_get_my_boarding_documents', {p_horse_id:h.horse_id}
-        );
-        if (id === renderId && state.view === 'my-horse' && boardingDocsSection.isConnected) {
-          notice.remove();
-          if (boardingDocsError) {
-            console.warn('Contratos de pupilaje no disponibles:', boardingDocsError);
-            const msg = document.createElement('p');
-            msg.className = 'muted';
-            msg.textContent = 'No se pudieron consultar los contratos.';
-            boardingDocsSection.appendChild(msg);
-          } else if (!boardingDocs?.length) {
-            const msg = document.createElement('p');
-            msg.className = 'muted';
-            msg.textContent = 'No hay contratos disponibles.';
-            boardingDocsSection.appendChild(msg);
-          } else {
-            for (const doc of boardingDocs) {
-              const row = document.createElement('div');
-              row.style.cssText = 'margin:12px 0;padding:12px;border:1px solid #e2ebe5;border-radius:10px';
-              const label = document.createElement('p');
-              label.textContent = `Versión ${doc.contract_version}: ` +
-                (doc.document_status === 'signed' ? 'Firmado' : 'Pendiente de firma');
-              row.appendChild(label);
-              const feedback = document.createElement('p');
-              feedback.className = 'muted';
-              feedback.setAttribute('role', 'status');
-              feedback.setAttribute('aria-live', 'polite');
-              const action = document.createElement('button');
-              action.type = 'button';
-              action.className = doc.document_status === 'signed' ? 'secondary' : 'primary';
-              if (doc.document_status === 'signed' && doc.has_signed_pdf) {
-                action.textContent = '📄 Ver contrato firmado';
-                action.addEventListener('click', async () => {
-                  // Abrir antes del await para evitar bloqueadores de ventanas.
-                  const popup = window.open('about:blank', '_blank');
-                  if (popup) popup.opener = null;
-                  action.disabled = true;
-                  feedback.textContent = 'Preparando PDF privado…';
-                  try {
-                    const {data,error} = await db.functions.invoke('get-my-boarding-signed-pdf', {
-                      body:{document_id:doc.document_id}
-                    });
-                    if (error || data?.success !== true || data.document_id !== doc.document_id || !data.signed_pdf_url)
-                      throw error || new Error(data?.error || 'PDF_NOT_AVAILABLE');
-                    const url = new URL(data.signed_pdf_url);
-                    if (url.protocol !== 'https:') throw new Error('INVALID_PDF_URL');
-                    if (popup && !popup.closed) popup.location.replace(url.href);
-                    else {
-                      const link = document.createElement('a');
-                      link.href = url.href;
-                      link.target = '_blank';
-                      link.rel = 'noopener noreferrer';
-                      link.textContent = 'Abrir PDF firmado (enlace temporal)';
-                      row.appendChild(link);
-                      feedback.textContent = 'Permite las ventanas emergentes o pulsa el enlace temporal.';
-                    }
-                    if (popup && !popup.closed) feedback.textContent = 'PDF abierto.';
-                  } catch (error) {
-                    console.warn('No se pudo abrir el PDF firmado:', error);
-                    if (popup && !popup.closed) popup.close();
-                    feedback.textContent = 'No se pudo abrir el contrato firmado.';
-                  } finally { if (action.isConnected) action.disabled = false; }
-                });
-                row.append(action, feedback);
-              } else if (doc.document_status === 'pending_signature') {
-                action.textContent = '✍️ Firmar contrato';
-                action.addEventListener('click', async () => {
-                  const popup = window.open('about:blank', '_blank');
-                  if (popup) popup.opener = null;
-                  action.disabled = true;
-                  feedback.textContent = 'Preparando acceso de firma…';
-                  try {
-                    const {data,error} = await db.functions.invoke('get-my-boarding-signing-link', {
-                      body:{document_id:doc.document_id}
-                    });
-                    if (error || data?.success !== true || data.document_id !== doc.document_id || !data.signing_url)
-                      throw error || new Error(data?.error || 'SIGNING_LINK_FAILED');
-                    const url = new URL(data.signing_url);
-                    if (url.protocol !== 'https:' || url.origin !== 'https://infohipicadellivia-tech.github.io' ||
-                        url.pathname !== '/hipica-llivia-reservas/' || !/^[0-9a-f]{64}$/.test(url.searchParams.get('boarding_sign_token') || ''))
-                      throw new Error('INVALID_SIGNING_URL');
-                    if (popup && !popup.closed) popup.location.replace(url.href);
-                    else {
-                      const link = document.createElement('a');
-                      link.href = url.href;
-                      link.target = '_blank';
-                      link.rel = 'noopener noreferrer';
-                      link.textContent = 'Abrir firma (enlace temporal)';
-                      row.appendChild(link);
-                      feedback.textContent = 'El navegador bloqueó la pestaña. Pulsa el enlace temporal.';
-                    }
-                    if (popup && !popup.closed) feedback.textContent = 'Acceso de firma abierto.';
-                  } catch (error) {
-                    console.warn('No se pudo preparar la firma:', error);
-                    if (popup && !popup.closed) popup.close();
-                    feedback.textContent = 'No se pudo preparar la firma. Si ya existe un enlace activo, contacta con Administración.';
-                  } finally { if (action.isConnected) action.disabled = false; }
-                });
-                row.append(action, feedback);
-              }
-              boardingDocsSection.appendChild(row);
-            }
-          }
-        }
-      } catch (error) {
-        console.warn('Error consultando contratos:', error);
-        if (id === renderId && boardingDocsSection.isConnected)
-          notice.textContent = 'No se pudieron consultar los contratos.';
-      }
-    }
+
     const back=document.getElementById('myHorseBack');
     if(back) back.onclick=renderMyHorse;
     content.querySelectorAll('[data-my-doc]').forEach(button=>button.onclick=()=>openDocument(files.find(x=>x.id===button.dataset.myDoc)));
+
+    // Los contratos se consultan sin bloquear los formularios de salud y documentos.
+    // La RPC y las Edge Functions aplican los controles de titularidad en servidor.
+    loadBoardingContracts(h.horse_id,id);
+
+    const healthToggle=content.querySelector('#myHorseAddHealth');
+    const healthForm=content.querySelector('#myHorseHealthForm');
+    if(healthToggle && healthForm){
+      const closeForm=()=>{
+        healthForm.classList.add('hidden');
+        healthToggle.setAttribute('aria-expanded','false');
+      };
+      healthToggle.onclick=()=>{
+        const opening=healthForm.classList.contains('hidden');
+        healthForm.classList.toggle('hidden',!opening);
+        healthToggle.setAttribute('aria-expanded',String(opening));
+        if(opening){
+          const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Madrid'}).format(new Date());
+          healthForm.elements.namedItem('event_date').value=today;
+          healthForm.elements.namedItem('event_type').focus();
+        }
+      };
+      content.querySelector('#myHorseCancelHealth').onclick=closeForm;
+      healthForm.onsubmit=async event=>{
+        event.preventDefault();
+        if(!healthForm.reportValidity())return;
+        const fields=healthForm.elements;
+        const get=name=>fields.namedItem(name).value.trim();
+        const eventDate=get('event_date'),nextDueDate=get('next_due_date');
+        const status=healthForm.querySelector('#myHorseHealthStatus');
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(eventDate)){
+          status.textContent='Indica una fecha de realización válida.';return;
+        }
+        if(nextDueDate && nextDueDate<eventDate){
+          status.textContent='La próxima fecha no puede ser anterior a la actuación.';return;
+        }
+        const button=healthForm.querySelector('#myHorseSaveHealth');
+        button.disabled=true;
+        status.textContent='Guardando registro…';
+        try{
+          const {data,error}=await db.rpc('customer_add_horse_health_event',{
+            p_horse_id:h.horse_id,
+            p_event_type:get('event_type'),
+            p_event_date:eventDate,
+            p_next_due_date:nextDueDate||null,
+            p_professional:get('professional')||null,
+            p_description:get('description')||null,
+            p_notes:get('notes')||null
+          });
+          if(error)throw error;
+          if(!data)throw new Error('EVENT_ID_MISSING');
+          status.textContent='Registro guardado correctamente.';
+          await renderHorse(h);
+        }catch(error){
+          console.error('Error registrando salud del caballo:',error);
+          status.textContent=error.message?.includes('HORSE_NOT_OWNED')||error.message?.includes('ACCESS_DENIED')
+            ? 'No tienes permiso para registrar la salud de este caballo.'
+            : 'No se pudo guardar el registro. No se ha añadido al historial.';
+        }finally{
+          if(button.isConnected)button.disabled=false;
+        }
+      };
+    }
+    const documentToggle=content.querySelector('#myHorseAddDocument');
+    const documentForm=content.querySelector('#myHorseDocumentForm');
+    if(documentToggle && documentForm){
+      const closeDocumentForm=()=>{
+        documentForm.classList.add('hidden');
+        documentToggle.setAttribute('aria-expanded','false');
+      };
+      documentToggle.onclick=()=>{
+        const opening=documentForm.classList.contains('hidden');
+        documentForm.classList.toggle('hidden',!opening);
+        documentToggle.setAttribute('aria-expanded',String(opening));
+        if(opening)documentForm.elements.namedItem('document_type').focus();
+      };
+      content.querySelector('#myHorseCancelDocument').onclick=closeDocumentForm;
+      documentForm.onsubmit=async event=>{
+        event.preventDefault();
+        if(!documentForm.reportValidity())return;
+        const fields=documentForm.elements;
+        const file=fields.namedItem('document').files?.[0];
+        const kind=fields.namedItem('document_type').value;
+        const notes=fields.namedItem('notes').value.trim();
+        const status=documentForm.querySelector('#myHorseDocumentStatus');
+        const button=documentForm.querySelector('#myHorseSaveDocument');
+        const formats=['application/pdf','image/jpeg','image/png','image/webp'];
+        const kinds=['passport','vaccine','veterinary_report','insurance','authorization','other'];
+        if(!file||file.size<16||file.size>10_000_000||!formats.includes(file.type)||!kinds.includes(kind)){
+          status.textContent='Selecciona un PDF o imagen válida de hasta 10 MB.';
+          return;
+        }
+        button.disabled=true;
+        status.textContent='Subiendo documento…';
+        try{
+          const form=new FormData();
+          form.append('horse_id',h.horse_id);
+          form.append('document_type',kind);
+          form.append('document',file,file.name);
+          if(notes)form.append('notes',notes);
+          const {data,error}=await db.functions.invoke('upload-my-horse-document',{body:form});
+          if(error||data?.success!==true)throw error||new Error(data?.error||'DOCUMENT_UPLOAD_FAILED');
+          status.textContent='Documento subido correctamente.';
+          await renderHorse(h);
+        }catch(error){
+          console.error('Error subiendo documento del caballo:',error);
+          status.textContent='No se pudo subir el documento. Comprueba el archivo y vuelve a intentarlo.';
+        }finally{
+          if(button.isConnected)button.disabled=false;
+        }
+      };
+    }
     const uploadInput = document.getElementById('myHorsePhotoUpload');
     if (uploadInput) uploadInput.onchange = async () => {
       const file = uploadInput.files?.[0];
@@ -284,6 +313,102 @@
       }
     };
     if(photo) renderPhoto(photo,id);
+  }
+
+  async function loadBoardingContracts(horseId,id) {
+    const section=document.getElementById('myHorseBoardingContracts');
+    if(!section)return;
+    const current=()=>id===renderId && state.view==='my-horse' && section.isConnected;
+    const notice=section.querySelector('#myHorseBoardingStatus');
+    try {
+      const {data:boardingDocs,error}=await db.rpc('customer_get_my_boarding_documents',{p_horse_id:horseId});
+      if(!current())return;
+      if(error){
+        console.warn('Contratos de pupilaje no disponibles:',error);
+        notice.textContent='No se pudieron consultar los contratos.';
+        return;
+      }
+      notice.remove();
+      if(!boardingDocs?.length){
+        const msg=document.createElement('p');
+        msg.className='muted';msg.textContent='No hay contratos disponibles.';
+        section.appendChild(msg);return;
+      }
+      for(const doc of boardingDocs){
+        const row=document.createElement('div');
+        row.style.cssText='margin:12px 0;padding:12px;border:1px solid #e2ebe5;border-radius:10px';
+        const label=document.createElement('p');
+        label.textContent=`Versión ${doc.contract_version}: `+(doc.document_status==='signed'?'Firmado':'Pendiente de firma');
+        row.appendChild(label);
+        const feedback=document.createElement('p');
+        feedback.className='muted';feedback.setAttribute('role','status');feedback.setAttribute('aria-live','polite');
+        const action=document.createElement('button');
+        action.type='button';action.className=doc.document_status==='signed'?'secondary':'primary';
+        if(doc.document_status==='signed' && doc.has_signed_pdf){
+          action.textContent='📄 Ver contrato firmado';
+          action.addEventListener('click',async()=>{
+            const popup=window.open('about:blank','_blank');
+            if(popup)popup.opener=null;
+            action.disabled=true;feedback.textContent='Preparando PDF privado…';
+            try{
+              const {data,error}=await db.functions.invoke('get-my-boarding-signed-pdf',{body:{document_id:doc.document_id}});
+              if(error||data?.success!==true||data.document_id!==doc.document_id||!data.signed_pdf_url)
+                throw error||new Error(data?.error||'PDF_NOT_AVAILABLE');
+              const url=new URL(data.signed_pdf_url);
+              if(url.protocol!=='https:')throw new Error('INVALID_PDF_URL');
+              if(popup&&!popup.closed)popup.location.replace(url.href);
+              else{
+                const link=document.createElement('a');
+                link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';
+                link.textContent='Abrir PDF firmado (enlace temporal)';
+                row.appendChild(link);
+                feedback.textContent='Permite las ventanas emergentes o pulsa el enlace temporal.';
+              }
+              if(popup&&!popup.closed)feedback.textContent='PDF abierto.';
+            }catch(error){
+              console.warn('No se pudo abrir el PDF firmado:',error);
+              if(popup&&!popup.closed)popup.close();
+              feedback.textContent='No se pudo abrir el contrato firmado.';
+            }finally{if(action.isConnected)action.disabled=false;}
+          });
+          row.append(action,feedback);
+        }else if(doc.document_status==='pending_signature'){
+          action.textContent='✍️ Firmar contrato';
+          action.addEventListener('click',async()=>{
+            const popup=window.open('about:blank','_blank');
+            if(popup)popup.opener=null;
+            action.disabled=true;feedback.textContent='Preparando acceso de firma…';
+            try{
+              const {data,error}=await db.functions.invoke('get-my-boarding-signing-link',{body:{document_id:doc.document_id}});
+              if(error||data?.success!==true||data.document_id!==doc.document_id||!data.signing_url)
+                throw error||new Error(data?.error||'SIGNING_LINK_FAILED');
+              const url=new URL(data.signing_url);
+              if(url.protocol!=='https:'||url.origin!=='https://infohipicadellivia-tech.github.io'||
+                 url.pathname!=='/hipica-llivia-reservas/'||!/^[0-9a-f]{64}$/.test(url.searchParams.get('boarding_sign_token')||''))
+                throw new Error('INVALID_SIGNING_URL');
+              if(popup&&!popup.closed)popup.location.replace(url.href);
+              else{
+                const link=document.createElement('a');
+                link.href=url.href;link.target='_blank';link.rel='noopener noreferrer';
+                link.textContent='Abrir firma (enlace temporal)';
+                row.appendChild(link);
+                feedback.textContent='El navegador bloqueó la pestaña. Pulsa el enlace temporal.';
+              }
+              if(popup&&!popup.closed)feedback.textContent='Acceso de firma abierto.';
+            }catch(error){
+              console.warn('No se pudo preparar la firma:',error);
+              if(popup&&!popup.closed)popup.close();
+              feedback.textContent='No se pudo preparar la firma. Si ya existe un enlace activo, contacta con Administración.';
+            }finally{if(action.isConnected)action.disabled=false;}
+          });
+          row.append(action,feedback);
+        }
+        section.appendChild(row);
+      }
+    }catch(error){
+      console.warn('Error consultando contratos:',error);
+      if(current())notice.textContent='No se pudieron consultar los contratos.';
+    }
   }
 
   async function renderPhoto(doc,id) {
