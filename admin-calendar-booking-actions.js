@@ -71,28 +71,109 @@
     }
   }
 
-  /* MODIFICAR RESERVA: primera integración, solo selector visual.
-   * Ninguno de estos botones llama aún a las RPC de modificación.
+  /* MODIFICACIONES ADMINISTRATIVAS: cada operación usa su RPC validada.
+   * Solo reservas futuras confirmadas, sin bono ni garantía Stripe.
    */
-  async function openReschedule(bookingId) {
-    if (!isStaff()) return toast('No tienes permisos.');
+  const madridParts = date => Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+    }).formatToParts(date).map(part => [part.type, part.value])
+  );
+
+  function madridLocalToIso(dateText, timeText) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateText) || !/^\d{2}:\d{2}$/.test(timeText)) return null;
+    const [y, m, d] = dateText.split('-').map(Number);
+    const [hh, mm] = timeText.split(':').map(Number);
+    if (y < 2020 || y > 2100 || m < 1 || m > 12 || d < 1 || d > 31 || hh > 23 || mm > 59) return null;
+    const naive = Date.UTC(y, m - 1, d, hh, mm);
+    const valid = new Date(naive);
+    if (valid.getUTCFullYear() !== y || valid.getUTCMonth() !== m - 1 || valid.getUTCDate() !== d) return null;
+    // Madrid uses UTC+1 in winter and UTC+2 in summer.
+    // Reject ambiguous or nonexistent DST local times instead of guessing.
+    const candidates = [naive - 3600000, naive - 7200000].filter(ms => {
+      const parts = madridParts(new Date(ms));
+      return parts.year === dateText.slice(0, 4) && parts.month === dateText.slice(5, 7) &&
+        parts.day === dateText.slice(8, 10) && parts.hour === timeText.slice(0, 2) &&
+        parts.minute === timeText.slice(3, 5);
+    });
+    return candidates.length === 1 ? new Date(candidates[0]).toISOString() : null;
+  }
+
+  function errorText(error) {
+    const message = String(error?.message || error || '');
+    if (/ECONOMIC_MODIFICATION_NOT_SUPPORTED/.test(message)) return 'La reserva tiene bono o garantía Stripe y aún no admite esta modificación.';
+    if (/CAPACITY_NOT_ALLOWED|SLOT_FULL|PRIVATE_|PONYCLUB_/.test(message)) return 'El cambio incumple el aforo o las condiciones de la actividad.';
+    if (/PARTICIPANT_NOT_FOUND_OR_FORBIDDEN|DUPLICATE_PARTICIPANT/.test(message)) return 'El participante no pertenece al cliente o ya figura en la reserva.';
+    if (/AGE_NOT_ALLOWED|MINOR_AGE_REQUIRED/.test(message)) return 'Comprueba la edad del participante.';
+    if (/TIME_OVERLAP|SLOT_NOT_AVAILABLE|SLOT_CLOSED|OUTSIDE_OPENING_HOURS/.test(message)) return 'La nueva fecha no está disponible.';
+    if (/PAST_BOOKING_NOT_MODIFIABLE|NEW_DATE_MUST_BE_FUTURE/.test(message)) return 'La reserva o la nueva fecha ya han pasado.';
+    if (/CANNOT_REMOVE_LAST_PARTICIPANT/.test(message)) return 'No puedes retirar al último participante.';
+    if (/FORBIDDEN/.test(message)) return 'No tienes permisos para realizar esta operación.';
+    return 'No se pudo guardar el cambio. Revisa los datos e inténtalo de nuevo.';
+  }
+
+  async function loadModificationContext(bookingId) {
     const [scheduleResult, bookingResult, guaranteeResult] = await Promise.all([
       db.from('booking_schedule').select('*').eq('booking_id', bookingId).single(),
       db.from('bookings').select('id,status,pass_id,credit_cost').eq('id', bookingId).single(),
       db.rpc('admin_get_booking_payment_guarantee', { p_booking_id: bookingId })
     ]);
     if (scheduleResult.error || bookingResult.error || guaranteeResult.error) {
-      console.error('No se pudo comprobar la reserva:', scheduleResult.error, bookingResult.error, guaranteeResult.error);
-      return toast('No se pudo comprobar la reserva.');
+      console.error('Error comprobando reserva:', scheduleResult.error, bookingResult.error, guaranteeResult.error);
+      throw new Error('BOOKING_LOAD_FAILED');
     }
     const booking = bookingResult.data;
     const schedule = scheduleResult.data;
     const guarantee = Array.isArray(guaranteeResult.data) ? guaranteeResult.data[0] : guaranteeResult.data;
     const hasEconomicDependency = booking.pass_id != null || Number(booking.credit_cost || 0) !== 0 || Boolean(guarantee?.id);
-    const canModify = booking.status === 'confirmed' && !hasEconomicDependency && new Date(schedule.starts_at).getTime() > Date.now();
+    return { booking, schedule, canModify: booking.status === 'confirmed' && !hasEconomicDependency && new Date(schedule.starts_at).getTime() > Date.now() };
+  }
+
+  function backToDetail(bookingId) {
+    if (typeof window.openCalendarBookingDetail === 'function') window.openCalendarBookingDetail(bookingId);
+    else window.reopenAdminCalendar?.('today');
+  }
+
+  function modifyShell(bookingId, title, body) {
     content.innerHTML = `
       <button id="modifyBookingBack" class="ghost" type="button">← Volver al detalle</button>
-      <h2>Modificar reserva</h2>
+      <h2>${safe(title)}</h2>
+      ${body}`;
+    document.getElementById('modifyBookingBack').onclick = () => backToDetail(bookingId);
+  }
+
+  async function saveModification(button, operation, successMessage, bookingId) {
+    if (!confirm('¿Confirmas esta modificación? Se guardará en la reserva y en su historial.')) return;
+    button.disabled = true;
+    const label = button.textContent;
+    button.textContent = 'Guardando…';
+    try {
+      // Revalidate before submitting; SQL RPC independently enforces all rules.
+      const context = await loadModificationContext(bookingId);
+      if (!context.canModify) throw new Error('ECONOMIC_MODIFICATION_NOT_SUPPORTED');
+      const { error } = await operation();
+      if (error) throw error;
+      toast(successMessage);
+      backToDetail(bookingId);
+    } catch (error) {
+      console.error('Error modificando reserva:', error);
+      toast(errorText(error));
+    } finally {
+      if (button.isConnected) {
+        button.disabled = false;
+        button.textContent = label;
+      }
+    }
+  }
+
+  async function openReschedule(bookingId) {
+    if (!isStaff()) return toast('No tienes permisos.');
+    let context;
+    try { context = await loadModificationContext(bookingId); }
+    catch (error) { console.error(error); return toast('No se pudo comprobar la reserva.'); }
+    const { booking, schedule, canModify } = context;
+    modifyShell(bookingId, 'Modificar reserva', `
       <section class="card">
         <h3>${safe(schedule.service_name || 'Actividad')}</h3>
         <p>Cliente: <strong>${safe(schedule.client_name || 'No informado')}</strong></p>
@@ -100,8 +181,8 @@
       </section>
       ${!canModify ? `
         <section class="card">
-          <p class="error">Esta reserva todavía no admite modificaciones mediante el nuevo circuito administrativo.</p>
-          <p class="muted">Por ahora solo se admiten reservas futuras confirmadas sin bono ni garantía Stripe.</p>
+          <p class="error">Esta reserva no admite modificaciones con el circuito actual.</p>
+          <p class="muted">Solo reservas futuras confirmadas sin bono ni garantía Stripe.</p>
         </section>` : `
         <section class="card">
           <h3>¿Qué quieres modificar?</h3>
@@ -110,16 +191,119 @@
             <button id="modifyBookingAdd" class="secondary" type="button">➕ Añadir participante</button>
             <button id="modifyBookingRemove" class="secondary" type="button">➖ Retirar participante</button>
           </div>
-          <p class="muted">Los formularios de estas tres operaciones están pendientes de conectar. No se guardará ningún cambio desde esta pantalla.</p>
-        </section>`}`;
-    document.getElementById('modifyBookingBack').onclick = () => {
-      if (typeof window.openCalendarBookingDetail === 'function') window.openCalendarBookingDetail(bookingId);
-      else window.reopenAdminCalendar?.('today');
-    };
+        </section>`}`);
     if (!canModify) return;
-    document.getElementById('modifyBookingDate').onclick = () => toast('Cambio de fecha: formulario pendiente de conectar.');
-    document.getElementById('modifyBookingAdd').onclick = () => toast('Alta de participantes: formulario pendiente de conectar.');
-    document.getElementById('modifyBookingRemove').onclick = () => toast('Retirada de participantes: formulario pendiente de conectar.');
+    document.getElementById('modifyBookingDate').onclick = () => openModifyDate(bookingId, schedule);
+    document.getElementById('modifyBookingAdd').onclick = () => openModifyAdd(bookingId);
+    document.getElementById('modifyBookingRemove').onclick = () => openModifyRemove(bookingId);
+  }
+
+  async function openModifyRemove(bookingId) {
+    const { data: participants, error } = await db.from('booking_participants')
+      .select('id,full_name').eq('booking_id', bookingId).is('removed_at', null).order('created_at');
+    if (error) { console.error(error); return toast('No se pudieron cargar los participantes.'); }
+    const list = participants || [];
+    modifyShell(bookingId, 'Retirar participante', `
+      <section class="card">
+        <p class="muted">La retirada conserva el historial y revoca enlaces de firma pendientes de este participante.</p>
+        <label for="removeParticipantId">Participante</label>
+        <select id="removeParticipantId" ${list.length <= 1 ? 'disabled' : ''}>
+          <option value="">Selecciona un participante</option>
+          ${list.map(p => `<option value="${safe(p.id)}">${safe(p.full_name || 'Participante')}</option>`).join('')}
+        </select>
+        <label for="removeParticipantReason">Motivo de la retirada</label>
+        <textarea id="removeParticipantReason" rows="3" maxlength="500" required></textarea>
+        <button id="confirmRemoveParticipant" class="primary" type="button" ${list.length <= 1 ? 'disabled' : ''}>Guardar retirada</button>
+        ${list.length <= 1 ? '<p class="muted">No se puede retirar al último participante.</p>' : ''}
+      </section>`);
+    if (list.length <= 1) return;
+    document.getElementById('confirmRemoveParticipant').onclick = async event => {
+      const participantId = document.getElementById('removeParticipantId').value;
+      const reason = document.getElementById('removeParticipantReason').value.trim();
+      if (!list.some(p => p.id === participantId)) return toast('Selecciona un participante válido.');
+      if (!reason) return toast('Indica el motivo de la retirada.');
+      const name = list.find(p => p.id === participantId).full_name;
+      if (!confirm(`Vas a retirar a ${name} de esta reserva. ¿Quieres continuar?`)) return;
+      await saveModification(event.currentTarget,
+        () => db.rpc('admin_modify_booking_v2', { p_booking_id: bookingId, p_remove_participant_id: participantId, p_reason: reason }),
+        'Participante retirado correctamente.', bookingId);
+    };
+  }
+
+  async function openModifyAdd(bookingId) {
+    modifyShell(bookingId, 'Añadir participante', `
+      <section class="card">
+        <p class="muted">Introduce los datos del participante. En Poni Club se requiere una identidad habitual vinculada al cliente.</p>
+        <label for="addParticipantName">Nombre completo</label>
+        <input id="addParticipantName" type="text" maxlength="150" autocomplete="off" required>
+        <label for="addParticipantIdentity">ID de participante habitual (opcional salvo Poni Club)</label>
+        <input id="addParticipantIdentity" type="text" placeholder="UUID, si ya está registrado" autocomplete="off">
+        <label for="addParticipantLevel">Nivel de equitación</label>
+        <select id="addParticipantLevel">
+          <option value="none">Sin experiencia</option>
+          <option value="beginner">Iniciación</option>
+          <option value="intermediate">Intermedio</option>
+          <option value="advanced">Avanzado</option>
+        </select>
+        <label><input id="addParticipantMinor" type="checkbox"> Es menor</label>
+        <label for="addParticipantAge">Edad (obligatoria para menores)</label>
+        <input id="addParticipantAge" type="number" min="0" max="120" step="1">
+        <label for="addParticipantNotes">Observaciones (opcional)</label>
+        <textarea id="addParticipantNotes" rows="2" maxlength="500"></textarea>
+        <label for="addParticipantReason">Motivo de la modificación</label>
+        <textarea id="addParticipantReason" rows="2" maxlength="500" required></textarea>
+        <button id="confirmAddParticipant" class="primary" type="button">Guardar participante</button>
+      </section>`);
+    document.getElementById('confirmAddParticipant').onclick = async event => {
+      const name = document.getElementById('addParticipantName').value.trim();
+      const identity = document.getElementById('addParticipantIdentity').value.trim();
+      const minor = document.getElementById('addParticipantMinor').checked;
+      const ageText = document.getElementById('addParticipantAge').value.trim();
+      const age = ageText === '' ? null : Number(ageText);
+      const reason = document.getElementById('addParticipantReason').value.trim();
+      if (!name || !reason) return toast('Indica nombre y motivo del cambio.');
+      if (identity && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(identity)) return toast('El identificador habitual no es un UUID válido.');
+      if (minor && age === null) return toast('Indica la edad del menor.');
+      if (age !== null && (!Number.isInteger(age) || age < 0 || age > 120)) return toast('Indica una edad válida.');
+      const participant = {
+        full_name: name, customer_participant_id: identity || null,
+        is_minor: minor, age, rider_level: document.getElementById('addParticipantLevel').value,
+        notes: document.getElementById('addParticipantNotes').value.trim() || null
+      };
+      await saveModification(event.currentTarget,
+        () => db.rpc('admin_add_booking_participant_v1', { p_booking_id: bookingId, p_participant: participant, p_reason: reason }),
+        'Participante añadido correctamente.', bookingId);
+    };
+  }
+
+  async function openModifyDate(bookingId, schedule) {
+    const current = madridParts(new Date(schedule.starts_at));
+    const currentDate = `${current.year}-${current.month}-${current.day}`;
+    const currentTime = `${current.hour}:${current.minute}`;
+    modifyShell(bookingId, 'Cambiar fecha y hora', `
+      <section class="card">
+        <p>Horario actual: <strong>${safe(currentDate)} · ${safe(currentTime)}</strong> (Llívia)</p>
+        <label for="modifyDateValue">Nueva fecha</label>
+        <input id="modifyDateValue" type="date" value="${safe(currentDate)}" required>
+        <label for="modifyTimeValue">Nueva hora (Europe/Madrid)</label>
+        <input id="modifyTimeValue" type="time" value="${safe(currentTime)}" step="60" required>
+        <label for="modifyDateReason">Motivo del cambio</label>
+        <textarea id="modifyDateReason" rows="3" maxlength="500" required></textarea>
+        <button id="confirmModifyDate" class="primary" type="button">Guardar nueva fecha</button>
+      </section>`);
+    document.getElementById('confirmModifyDate').onclick = async event => {
+      const date = document.getElementById('modifyDateValue').value;
+      const time = document.getElementById('modifyTimeValue').value;
+      const reason = document.getElementById('modifyDateReason').value.trim();
+      const iso = madridLocalToIso(date, time);
+      if (!iso) return toast('Fecha u hora inválida o ambigua por el cambio de horario.');
+      if (Date.parse(iso) <= Date.now()) return toast('Selecciona una fecha futura.');
+      if (iso === new Date(schedule.starts_at).toISOString()) return toast('Selecciona un horario diferente.');
+      if (!reason) return toast('Indica el motivo del cambio.');
+      await saveModification(event.currentTarget,
+        () => db.rpc('admin_reschedule_booking_v2', { p_booking_id: bookingId, p_new_start_at: iso, p_reason: reason }),
+        'Reserva reprogramada. Google Calendar se sincronizará automáticamente.', bookingId);
+    };
   }
 
   /* CANCELAR RESERVA: se conserva el circuito existente de bonos y Stripe. */
